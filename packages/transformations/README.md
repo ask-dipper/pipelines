@@ -494,7 +494,9 @@ That first parse uses `dbt build`'s flags, since dbt does not reparse for
 another command and a model's configuration can read `flags.WHICH`.
 When `ANALYTICS_DBT_STATE_PATH` names a folder, which Compose sets, a
 successful build keeps its manifest there, under the namespace's name, with
-the settings that rendered it and a digest of the profile, of the `dbt_project.yml` and
+the settings that rendered it and a digest of the profile, of the `DBT_`
+variables that set dbt flags, save those naming a run's folders, of the
+`dbt_project.yml` and
 `vars.yml` of the project, the toolkit and each package, whose `vars` dbt does
 not compare, and of each variable their files name in an `env_var` call and
 its value; a project with a call whose name is not a whole literal, or where a
@@ -506,7 +508,8 @@ DuckLake compares the project with it (`state:modified+`) and leaves in place
 each toolkit view that is in the warehouse, that build built, and that neither
 changed nor reads a node that changed. Such a view still shows the rows loaded since,
 since DuckDB reads its tables when it is read, and its data tests still run. A
-view that unions a source's connections is always re-created, as is a view a
+view that unions a source's connections, directly or through a macro that
+calls `union_connections`, is always re-created, as is a view a
 unit test tests, a client's own view, every view of a project that names a
 default selector, and every view on Snowflake, on a build of a `ref`, after a
 change of settings, of `dbt_project.yml`, of a variable the project reads or
@@ -643,7 +646,7 @@ each node from one that unions a source's connections to a changed one, and
 toolkit staging that build left out that has loaded since, with their
 tests. It reads every other node from
 that build's relations in the environment's namespace (dbt's `--defer
---favor-state`), and its `deferred_to` metadata names that namespace. A
+--favor-state --defer-state`), and its `deferred_to` metadata names that namespace. A
 breakage downstream of the draft still fails the check. A draft that changes
 nothing dbt builds but toolkit staging left out for unloaded raw tables, or a
 check with no kept build, builds everything, and

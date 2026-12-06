@@ -333,8 +333,9 @@ class Narrowing:
         found = ["--select", *self.select] if self.select else []
         if self.state is not None:
             found += ["--state", str(self.state)]
-        if self.defer:
-            found += ["--defer", "--favor-state"]
+        if self.defer and self.state is not None:
+            # Defer to this state, whatever DBT_DEFER_STATE says.
+            found += ["--defer", "--favor-state", "--defer-state", str(self.state)]
         return found
 
 

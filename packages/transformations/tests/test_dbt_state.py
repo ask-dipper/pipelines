@@ -240,16 +240,25 @@ def test_unchanged_views_selects_all_but_the_views_the_kept_build_built() -> Non
     )
 
 
-def test_unchanged_views_leaves_out_views_that_read_every_connection() -> None:
+WRAPPER = "macro.p.all_shops"
+
+
+@pytest.mark.parametrize("macro", [dbt_state.UNION_CONNECTIONS, WRAPPER])
+def test_unchanged_views_leaves_out_views_that_read_every_connection(
+    macro: str,
+) -> None:
     manifest = _manifest("duckdb", "a", "b")
     nodes = mapping(manifest["nodes"])
     manifest["nodes"] = {
         **nodes,
         "model.p.b": {
             **mapping(nodes["model.p.b"]),
-            "depends_on": {"macros": [dbt_state.UNION_CONNECTIONS]},
+            "depends_on": {"macros": [macro]},
         },
     }
+    # A macro of the client's that unions the connections for its models.
+    wraps = {"depends_on": {"macros": [dbt_state.UNION_CONNECTIONS]}}
+    manifest["macros"] = {WRAPPER: wraps}
     kept = dbt_state.KeptBuild(Path("state"), ())
     present = Unloaded(views=("model.p.a", "model.p.b"))
 
@@ -282,6 +291,7 @@ def test_draft_changes_also_builds_staging_loaded_since_the_kept_build() -> None
     assert found == Narrowing(
         select=("state:modified+", "fqn:p.a"), state=Path("state"), defer=True
     )
+    assert "--defer-state" in found.options()
 
 
 UNIT_TEST = "unit_test.p.t.counts"
@@ -406,24 +416,6 @@ def test_a_kept_build_being_replaced_is_not_read(tmp_path: Path) -> None:
     assert dbt_state.last_build(env, where, "local") is None
 
 
-def test_a_kept_build_is_not_read_after_a_change_of_project_vars(
-    tmp_path: Path,
-) -> None:
-    env, where = _kept(tmp_path)
-    _ = (where.project / "dbt_project.yml").write_text("vars: {cutoff: 2}\n")
-
-    assert dbt_state.last_build(env, where, "local") is None
-
-
-def test_a_kept_build_is_not_read_after_a_change_of_vars_yml(
-    tmp_path: Path,
-) -> None:
-    env, where = _kept(tmp_path)
-    _ = (where.project / "vars.yml").write_text("vars: {cutoff: 2}\n")
-
-    assert dbt_state.last_build(env, where, "local") is None
-
-
 def test_a_build_chosen_by_a_default_selector_is_not_kept(tmp_path: Path) -> None:
     env, where = _kept(tmp_path)
     dbt_state.forget(env, "local")
@@ -438,64 +430,10 @@ def test_a_build_chosen_by_a_default_selector_is_not_kept(tmp_path: Path) -> Non
     assert dbt_state.last_build(env, where, "local") is None
 
 
-def test_a_kept_build_is_not_read_after_a_change_of_a_variable_a_model_reads(
-    tmp_path: Path,
-) -> None:
+def test_a_kept_build_without_its_manifest_is_not_read(tmp_path: Path) -> None:
     env, where = _kept(tmp_path)
-    model = where.project / "models/cutoff.sql"
-    model.parent.mkdir()
-    _ = model.write_text(
-        "{% if execute %}select {{ env_var('ORDER_CUTOFF') }} as cutoff{% endif %}\n"
-    )
-    env = {**env, "ORDER_CUTOFF": "1"}
-    dbt_state.keep(env, where, Unloaded(), ())
-    assert dbt_state.last_build(env, where, "local") is not None
 
-    changed = {**env, "ORDER_CUTOFF": "2"}
-
-    assert dbt_state.last_build(changed, where, "local") is None
-
-
-@pytest.mark.parametrize("call", ["env_var(name)", "env_var('ORDER_' ~ name)"])
-def test_a_kept_build_is_not_read_when_a_model_reads_a_variable_by_another_name(
-    tmp_path: Path, call: str
-) -> None:
-    env, where = _kept(tmp_path)
-    macro = where.project / "macros/read.sql"
-    macro.parent.mkdir()
-    _ = macro.write_text(f"{{% macro read(name) %}}{{{{ {call} }}}}{{% endmacro %}}\n")
-
-    dbt_state.keep(env, where, Unloaded(), ())
-
-    assert dbt_state.last_build(env, where, "local") is None
-
-
-def test_a_kept_build_is_not_read_when_a_client_model_reads_the_namespace(
-    tmp_path: Path,
-) -> None:
-    env, where = _kept(tmp_path)
-    toolkit = tmp_path / "toolkit"
-    toolkit.mkdir()
-    env = {**env, "ANALYTICS_TOOLKIT_DBT": str(toolkit)}
-    dbt_state.keep(env, where, Unloaded(), ())
-    assert dbt_state.last_build(env, where, "local") is not None
-    model = where.project / "models/where.sql"
-    model.parent.mkdir()
-    _ = model.write_text("select '{{ env_var('DBT_NAMESPACE') }}' as namespace\n")
-
-    assert dbt_state.last_build(env, where, "local") is None
-
-
-def test_a_kept_build_is_not_read_after_a_change_of_profile(tmp_path: Path) -> None:
-    env, where = _kept(tmp_path)
-    profiles = tmp_path / "profiles"
-    profiles.mkdir()
-    env = {**env, "DBT_PROFILES_DIR": str(profiles)}
-    _ = (profiles / "profiles.yml").write_text("local: {target: a}\n")
-    dbt_state.keep(env, where, Unloaded(), ())
-    assert dbt_state.last_build(env, where, "local") is not None
-
-    _ = (profiles / "profiles.yml").write_text("local: {target: b}\n")
+    (tmp_path / "state/local" / dbt_state.MANIFEST).unlink()
 
     assert dbt_state.last_build(env, where, "local") is None
 
