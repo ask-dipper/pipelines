@@ -66,6 +66,7 @@ from analytics_transformations.dbt_state import (
     forget,
     keep,
     last_build,
+    narrowable,
     unchanged_views,
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
@@ -237,7 +238,7 @@ def _after_loads(
     """Leave in place the views that need no re-creating since the namespace's
     last successful build; with none kept, build everything (ADR 0078)."""
     kept = last_build(env, where, where.namespace)
-    if kept is None:
+    if kept is None or not narrowable(manifest):
         return AfterLoads(EVERYTHING)
     return unchanged_views(manifest, kept, skipped)
 

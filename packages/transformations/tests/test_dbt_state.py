@@ -285,8 +285,10 @@ def test_a_check_a_build_overlaps_builds_everything(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, env = _sample(tmp_path)
-    commit = _commit(repo, DAILY, (repo / DAILY).read_text() + "\n", branch="draft")
+    body = (repo / DAILY).read_text() + "-- Reviewed.\n"
+    commit = _commit(repo, DAILY, body, branch="draft")
     build = dbt_check.dbt_build
+    attempts: list[Narrowing] = []
 
     def overlapped(
         env: Mapping[str, str],
@@ -295,6 +297,7 @@ def test_a_check_a_build_overlaps_builds_everything(
         narrowing: Narrowing = EVERYTHING,
     ) -> None:
         # A build of the environment's namespace starts meanwhile.
+        attempts.append(narrowing)
         dbt_state.forget(env, "local")
         build(env, where, skip, narrowing)
 
@@ -305,6 +308,8 @@ def test_a_check_a_build_overlaps_builds_everything(
     meta = report.metadata()
     assert meta["deferred_to"] == dg.MetadataValue.text("")
     assert "model.analytics_toolkit.stg_shopify_orders__orders" in _nodes(meta)
+    assert attempts[0].defer
+    assert attempts[1:] == [Narrowing(full_refresh=True)]
 
 
 def test_a_check_that_changes_nothing_dbt_builds_builds_everything(
@@ -324,6 +329,7 @@ def _manifest(adapter: str, *views: str) -> dict[str, object]:
     nodes: dict[str, object] = {
         f"model.p.{view}": {
             "resource_type": "model",
+            "package_name": dbt_state.TOOLKIT_PACKAGE,
             "fqn": ["p", view],
             "config": {"materialized": "view"},
         }
@@ -425,6 +431,49 @@ def test_draft_changes_builds_the_model_of_a_changed_unit_test() -> None:
     found = dbt_state.draft_changes(manifest, kept, Unloaded(), [UNIT_TEST])
 
     assert found.select == ("state:modified+", "fqn:p.t")
+
+
+def test_unchanged_views_selects_a_clients_views() -> None:
+    manifest = _manifest("duckdb", "a", "b")
+    nodes = mapping(manifest["nodes"])
+    manifest["nodes"] = {
+        **nodes,
+        "model.p.b": {**mapping(nodes["model.p.b"]), "package_name": "client"},
+    }
+    kept = dbt_state.KeptBuild(Path("state"), ())
+    present = Unloaded(views=("model.p.a", "model.p.b"))
+
+    found = dbt_state.unchanged_views(manifest, kept, present)
+
+    assert found.views == ("model.p.a",)
+
+
+def test_a_project_with_a_default_selector_is_not_narrowed() -> None:
+    manifest = _manifest("duckdb", "a")
+
+    assert dbt_state.narrowable(manifest)
+    assert not dbt_state.narrowable(
+        {**manifest, "selectors": {"nightly": {"default": True}}}
+    )
+
+
+def test_draft_changes_builds_the_path_from_every_connection() -> None:
+    manifest = _manifest("duckdb", "union", "between", "other")
+    nodes = mapping(manifest["nodes"])
+    union = {**mapping(nodes["model.p.union"])}
+    union["depends_on"] = {"macros": [dbt_state.UNION_CONNECTIONS]}
+    manifest["nodes"] = {**nodes, "model.p.union": union}
+    manifest["parent_map"] = {
+        "model.p.t": ["model.p.between", "model.p.other"],
+        "model.p.between": ["model.p.union"],
+        "model.p.union": ["source.p.raw.orders"],
+        "model.p.other": [],
+    }
+    kept = dbt_state.KeptBuild(Path("state"), ())
+
+    found = dbt_state.draft_changes(manifest, kept, Unloaded(), ["model.p.t"])
+
+    assert found.select == ("state:modified+", "fqn:p.between", "fqn:p.union")
 
 
 def test_unchanged_views_selects_a_view_a_unit_test_tests() -> None:
