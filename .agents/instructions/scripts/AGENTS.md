@@ -51,7 +51,11 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
   configuration. `test_run_context.py` covers it.
 - `queue.sh` runs one heavy command at a time on a developer machine, sharing
   its lock file with Dipper's copy; the dispatcher puts `check` and `verify`
-  in it outside CI.
+  in it outside CI. It runs them at low priority, after `active_runs.py`
+  waits for the machine's Dagster runs and one-off load or dbt containers
+  (`deploy/compose/README.md`). It groups the command with `setsid` on Linux,
+  since `set -m` needs a terminal, and signals a group as `kill -TERM "-$pid"`
+  (dash rejects `kill --`). `test-queue.sh` and `test_active_runs.py` cover them.
 - `container-entrypoint.sh` is the container entrypoint
   (`test-container-entrypoint.sh` covers it), `worktree-setup.sh` prepares a
   new worktree, and `test-release.sh` covers `platform.d/release.sh`.
