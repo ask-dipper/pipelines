@@ -24,7 +24,6 @@
   "packages/ingestion/tests/test_shopify_reports.py": 2,
   "packages/transformations/src/analytics_transformations/defs/dbt_docs.py": 2,
   "packages/transformations/src/analytics_transformations/defs/health.py": 1,
-  "packages/transformations/src/analytics_transformations/manifest_values.py": 3,
   "packages/transformations/tests/conftest.py": 4,
   "packages/transformations/tests/dbt_selection.py": 2,
   "packages/transformations/tests/test_check_client.py": 1,
