@@ -8,7 +8,7 @@ meaning. Temporal value tests establish conversion correctness separately.
 import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from analytics_transformations.layer_dependencies import governed_projects
+from analytics_transformations.layer_dependencies import governed_projects, model_layer
 from analytics_transformations.manifest_values import (
     Problem,
     check_blocking,
@@ -60,6 +60,10 @@ def _columns(node: dict[str, object]) -> dict[str, dict[str, object]]:
     return columns
 
 
+def _is_mart(node: dict[str, object]) -> bool:
+    return model_layer(str(node.get("original_file_path", ""))) == "marts"
+
+
 def _meta(column: dict[str, object]) -> dict[str, object]:
     return mapping(mapping(column.get("config", {})).get("meta", {}))
 
@@ -106,7 +110,7 @@ def _currency(
     parent_name = currency.get("model")
     target_columns = columns
     if parent_name is not None:
-        if str(node.get("original_file_path", "")).startswith("models/marts/"):
+        if _is_mart(node):
             raise ValueError("mart currency must be exposed locally")
         parent_name = text(parent_name)
         parents = [
@@ -243,7 +247,7 @@ def _column(
 ) -> None:
     _check_declaration(name, column)
     meta = _meta(column)
-    published = str(node.get("original_file_path", "")).startswith("models/marts/")
+    published = _is_mart(node)
     if column.get("data_type") is None and not _needs_type(name, meta, published):
         return
     data_type = normalize_data_type(column.get("data_type"))

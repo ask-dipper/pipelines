@@ -7,6 +7,17 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- The Loop Returns dbt source is named `loop_returns`, after its source, as
+  every other toolkit source is; it was `loop_return_headers`. The model
+  checks now fail a staging model that reads another source's raw tables.
+  They decide a model's layer one way, by its folder under `models/`: a
+  model under another top folder, such as `src/marts/`, used to pass the
+  layer checks as a mart and skip the mart column checks, and now fails as
+  outside every layer. Upgrade step: a client model that calls
+  `source('loop_return_headers', 'returns')` calls
+  `source('loop_returns', 'returns')`, or better, `ref`s
+  `stg_loop_returns__headers`.
+
 - Each load of `discount_ids` now deletes from raw `discounts`, and its
   nested tables, the discounts Shopify no longer has, as customers and
   orders already did. Staging used to filter every discount model against

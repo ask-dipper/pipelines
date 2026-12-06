@@ -30,12 +30,8 @@ SNAPSHOTS = Path("packages/ingestion/tests/fixtures/raw_schema")
 SNAPSHOT_INDEX = Path("packages/ingestion/tests/fixtures/raw_schema_sources.json")
 PREFIX = "source.analytics_toolkit."
 
-# dbt source name -> ingestion source name, where dbt names it differently.
-RENAMED = {"loop_return_headers": "loop_returns"}
 # dbt source name -> why ingestion has no static column declaration for it.
 NOT_COVERED: dict[str, str] = {}
-# dbt tables that read dlt's own tables, which ingestion does not declare.
-DLT_TABLES = {("loop_return_headers", "loads")}
 
 Inventory = Mapping[str, Sequence[str]]
 Snapshots = Mapping[str, Mapping[str, Sequence[str]]]
@@ -78,8 +74,6 @@ def compare(
             )
             continue
         for table, names in sorted(tables.items()):
-            if (source, table) in DLT_TABLES:
-                continue
             if table not in snapshot:
                 problems.append(
                     f"{source}.{table}: dbt declares a table ingestion does not write"
@@ -136,7 +130,6 @@ def problems(root: Path) -> list[str]:
         }
     index = root / SNAPSHOT_INDEX
     covered = {source: _text(name, index) for source, name in _read(index).items()}
-    covered |= {dbt: covered[source] for dbt, source in RENAMED.items()}
     return compare(inventory, snapshots, covered, NOT_COVERED)
 
 

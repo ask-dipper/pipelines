@@ -513,7 +513,7 @@
     "name",
     "updated"
   ],
-  "source.analytics_toolkit.loop_return_headers.returns": [
+  "source.analytics_toolkit.loop_returns.returns": [
     "created_at",
     "currency",
     "exchange_total",

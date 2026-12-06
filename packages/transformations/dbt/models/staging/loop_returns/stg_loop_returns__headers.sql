@@ -2,7 +2,7 @@
 -- latest state a load read: each load merges the returns updated in its window.
 -- No legacy table fallback is allowed. A missing feed is not a zero fee.
 with headers as (
-    select * from {{ source('loop_return_headers', 'returns') }}
+    select * from {{ source('loop_returns', 'returns') }}
 )
 
 select
