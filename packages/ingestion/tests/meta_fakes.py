@@ -46,8 +46,7 @@ def meta_error(raised: BaseException) -> MetaApiError:
 
 
 def decoded(text: str) -> object:
-    value: object = json.loads(text)  # pyright: ignore[reportAny] Test JSON; asserts check its shape.
-    return value
+    return cast(object, json.loads(text))
 
 
 def updated(row: Row) -> int:
