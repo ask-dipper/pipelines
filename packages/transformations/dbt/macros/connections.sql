@@ -28,7 +28,9 @@
 {#- Every enabled connection's rows of source table table_name, with the
     connection's name first as connection and then the table's declared
     columns, in declared order and by name, never by position: dlt orders a
-    table's columns as it first sees them, so two connections can differ. A
+    table's columns as it first sees them, so two connections can differ.
+    Columns are named unquoted, as every staging model reads raw columns:
+    Snowflake folds them to upper case, which a quoted name would miss. A
     connection that has not created the table yet is left out. When none has,
     it reads the first connection's, so a run fails as for any missing source
     table, and the build after loads leaves the model out first. -#}
@@ -37,7 +39,7 @@
     {%- if not execute -%}{{- return('select 1 as connection') -}}{%- endif -%}
     {%- set columns = [] -%}
     {%- for node in graph.sources.values() if node.source_name == source_name and node.name == table_name -%}
-        {%- for column in node.columns -%}{%- do columns.append(adapter.quote(column)) -%}{%- endfor -%}
+        {%- for column in node.columns -%}{%- do columns.append(column) -%}{%- endfor -%}
     {%- endfor -%}
     {%- set names = enabled_connections(source_name) -%}
     {%- set parts = [] -%}
