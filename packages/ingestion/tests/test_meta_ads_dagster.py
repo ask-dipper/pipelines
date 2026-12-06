@@ -7,7 +7,7 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.sources import for_source
+from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.kit import partitioned
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.meta_ads.fields import (
@@ -59,7 +59,8 @@ def test_hourly_dagster_run_rejects_out_of_retention_window_without_publishing_c
         tmp_path,
         f"sources:\n  {HOURLY_SOURCE}:\n    history_start: {old_day}\n",
     )
-    job = for_source(HOURLY_SOURCE)(cfg, env).resolve_job_def(f"{HOURLY_SOURCE}_load")
+    defs = build_definitions(cfg, env, sources=(HOURLY_SOURCE,))
+    job = defs.resolve_job_def(f"{HOURLY_SOURCE}_load")
     hourly_asset = key(HOURLY_SOURCE, "ad_insights_hourly")
 
     with dg.instance_for_test() as instance:
@@ -105,7 +106,8 @@ def _configured_job(
         f"sources:\n  {source_name}:\n    history_start: {start}\n",
         zone=zone,
     )
-    job = for_source(source_name)(cfg, env).resolve_job_def(f"{source_name}_load")
+    defs = build_definitions(cfg, env, sources=(source_name,))
+    job = defs.resolve_job_def(f"{source_name}_load")
     return job, root / f"state/{source_name}/local/{source_name}.duckdb"
 
 
