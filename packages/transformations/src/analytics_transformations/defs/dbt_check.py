@@ -126,15 +126,20 @@ class Report:
         }
 
 
+def _scratch_name(name: str) -> str:
+    """``name`` as its scratch namespace ends: each run of underscores as one,
+    none at the end. A staging model's name, stg_<source>__<entity>, has two
+    underscores in a row, which generate_schema_name refuses in a namespace."""
+    return re.sub("_+", "_", name).rstrip("_")
+
+
 def scratch_namespace(env: Mapping[str, str], name: str) -> str:
     if not NAME.fullmatch(name):
         raise ValueError(
             f"{name!r} must be lowercase letters, digits and underscores, "
             "starting with a letter, at most 40 characters"
         )
-    # A staging model's name, stg_<source>__<entity>, has two underscores in a
-    # row, which generate_schema_name refuses in a namespace.
-    return f"{docs_namespace(env)}_check_{re.sub('_+', '_', name).rstrip('_')}"
+    return f"{docs_namespace(env)}_check_{_scratch_name(name)}"
 
 
 def check(
@@ -217,10 +222,12 @@ def check_dbt_draft(
 
 
 def active_check(instance: dg.DagsterInstance, name: str) -> dg.DagsterRun | None:
-    """A check named ``name`` that is queued or running, and so still builds
-    into its scratch namespace; None when there is none."""
+    """A check that is queued or running and so still builds into ``name``'s
+    scratch namespace, whatever its own name's underscores; None when there
+    is none."""
     for run in active_runs(instance, JOB_NAME):
-        if run_setting(run, check_dbt_draft.name, "name") == name:
+        other = run_setting(run, check_dbt_draft.name, "name")
+        if isinstance(other, str) and _scratch_name(other) == _scratch_name(name):
             return run
     return None
 
