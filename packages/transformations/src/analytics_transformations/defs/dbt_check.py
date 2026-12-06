@@ -47,6 +47,7 @@ from pydantic import Field
 
 from analytics_transformations.client_project import client_project
 from analytics_transformations.dbt_runs import (
+    EVERYTHING,
     BuiltRelation,
     Narrowing,
     NodeResult,
@@ -63,9 +64,11 @@ from analytics_transformations.dbt_runs import (
 )
 from analytics_transformations.dbt_state import (
     CHECKED_TYPES,
+    KeptBuild,
     changed,
     draft_changes,
     last_build,
+    still_kept,
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
 from analytics_transformations.drops import active_runs, run_setting
@@ -159,17 +162,42 @@ def check(
     return run_check(env, draft, build=True)
 
 
-def _narrowing(
+@dataclass(frozen=True)
+class _Plan:
+    """What a check builds, and the kept build it reads the rest from."""
+
+    narrowing: Narrowing = EVERYTHING
+    kept: KeptBuild | None = None
+    deferred_to: str = ""
+
+
+def _plan(
     env: Mapping[str, str], where: Where, skipped: Unloaded, manifest: object
-) -> tuple[Narrowing, str]:
+) -> _Plan:
     """Build only what the draft changes when the environment's namespace
     keeps a build to read the rest from; build everything when it keeps
     none or the draft changes nothing dbt builds (ADR 0078)."""
     namespace = docs_namespace(env)
-    kept = last_build(env, namespace, where.target / "state")
-    if kept is None or not changed(env, where, kept, CHECKED_TYPES):
-        return Narrowing(), ""
-    return draft_changes(manifest, kept, skipped), namespace
+    kept = last_build(env, where, namespace)
+    modified = [] if kept is None else changed(env, where, kept, CHECKED_TYPES)
+    if kept is None or not modified:
+        return _Plan()
+    return _Plan(draft_changes(manifest, kept, skipped, modified), kept, namespace)
+
+
+def _built(
+    env: Mapping[str, str], where: Where, skipped: Unloaded, plan: _Plan
+) -> bool:
+    """Build as ``plan`` says; False when a build wrote to the namespace the
+    check read from meanwhile, so the result does not count."""
+    kept = plan.kept
+    try:
+        dbt_build(env, where, skipped, plan.narrowing)
+    except RuntimeError:
+        if kept is None or still_kept(env, plan.deferred_to, kept):
+            raise
+        return False
+    return kept is None or still_kept(env, plan.deferred_to, kept)
 
 
 def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Report:
@@ -195,8 +223,11 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
                 step = "build"
                 skipped = unloaded(dbt_env, where)
                 reject_skipped_dependents(manifest, skipped)
-                narrowing, deferred_to = _narrowing(dbt_env, where, skipped, manifest)
-                dbt_build(dbt_env, where, skipped, narrowing)
+                plan = _plan(dbt_env, where, skipped, manifest)
+                deferred_to = plan.deferred_to
+                if not _built(dbt_env, where, skipped, plan):
+                    deferred_to = ""
+                    dbt_build(dbt_env, where, skipped)
                 if skipped.models and not results(where.target):
                     tables = ", ".join(skipped.tables) or "none"
                     raise RuntimeError(

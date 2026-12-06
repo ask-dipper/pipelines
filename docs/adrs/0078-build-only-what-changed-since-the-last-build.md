@@ -36,26 +36,33 @@ costs repeated on every run, whatever had changed:
   folder, a successful `dbt_build` keeps its manifest there, one folder per
   namespace, with the settings that rendered it: the client settings
   `analytics-dbt` generates, the warehouse and raw-file paths the profile and
-  sources read, and the dbt version. A run whose settings differ, or that
-  finds no kept build, builds everything as before.
+  sources read, the dbt version, and a digest of the project's and the
+  toolkit's `dbt_project.yml`, whose `vars` dbt does not compare. A run whose
+  settings differ, or that finds no kept build, builds everything as before.
+  A build forgets the kept build before it writes, so a build that fails
+  midway leaves none, and the next build builds everything.
 - **A build after loads leaves unchanged views in place.** A `dbt_build`
   without a `ref` compares the project with the kept build. A view that is in
   the warehouse, was built by that build, and neither changed since nor reads
   a node that changed (dbt's `state:modified+`) is left out of the build; its
-  tests still run. Every other model builds as before. A view that unions a
-  source's connections is always re-created: its SQL lists the connections
-  that had loaded when it was built. Only DuckDB and DuckLake leave views in
+  data tests still run. Every other model builds as before. A view that
+  unions a source's connections is always re-created: its SQL lists the
+  connections that had loaded when it was built. So is a view a unit test
+  tests, since dbt runs a unit test only with its model. Only DuckDB and DuckLake leave views in
   place; Snowflake fixes a `select *` view's columns when it creates it, so
   there every build re-creates them.
 - **A build of a `ref` re-creates everything.** Publishing an approved commit
   rebuilds every model, view or not.
 - **A check builds what its draft changes.** `dbt_check` compares the draft
   with the environment namespace's kept build and builds only the changed
-  nodes, what depends on them, and the toolkit staging that build left out
-  that has loaded since, tests included. Each other node it reads comes from
+  nodes, what depends on them, the model of each changed unit test, and the
+  toolkit staging that build left out that has loaded since, tests included. Each other node it reads comes from
   the kept build's relations in the environment's namespace, as dbt's
   `--defer --favor-state` reads them. A draft that changes nothing dbt builds,
-  or a check with no kept build, builds everything as before. The report's
+  or a check with no kept build, builds everything as before. A check that a
+  build of the environment's namespace overlapped, which DuckLake and
+  Snowflake allow, may have read relations of two builds; it builds
+  everything again, and its result is that build's. The report's
   `deferred_to` names the namespace it read from.
 
 ## Consequences

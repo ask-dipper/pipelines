@@ -16,12 +16,15 @@ per namespace (ADR 0078). Two runs read them:
   from the namespace the build wrote.
 
 What dbt's ``state:modified`` misses is a change of the settings that render
-into SQL, such as a new named connection or another reporting time zone. A run
-whose settings differ from the kept ones, or whose dbt version does, therefore
-reads no kept build, as when none is kept: it builds everything. The kept
-files hold no secret and no row of data.
+into SQL, such as a new named connection or another reporting time zone, and
+of a project's ``vars``. A run whose settings, ``dbt_project.yml`` files or dbt
+version differ from the kept ones therefore reads no kept build, as when none
+is kept: it builds everything. A build forgets the kept build before it writes,
+so a failed build leaves none, and a check that a build overlapped builds
+everything again. The kept files hold no secret and no row of data.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -54,6 +57,7 @@ from analytics_transformations.manifest_values import (
 
 STATE_VARIABLE = "ANALYTICS_DBT_STATE_PATH"
 MANIFEST = "manifest.json"
+PROJECT_FILE = "dbt_project.yml"
 BUILD = "build.json"
 # What a check selects beside the toolkit staging the kept build left out.
 CHANGED = "state:modified+"
@@ -88,16 +92,26 @@ class KeptBuild:
 
     folder: Path
     skipped: tuple[str, ...]
+    invocation: str = ""
 
 
-def settings(env: Mapping[str, str]) -> dict[str, str]:
-    """What renders the project besides its files: the client settings
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+
+
+def settings(env: Mapping[str, str], project: Path) -> dict[str, str]:
+    """What renders ``project`` besides what dbt compares: the client settings
     ``analytics-dbt`` generates, the warehouse and raw files the profile and
-    sources name, and the dbt version. None of them is a secret."""
+    sources name, the dbt version, and the project's and the toolkit's
+    ``dbt_project.yml``, whose ``vars`` dbt does not compare. None of them is a
+    secret."""
     generated = dbt_env(env)
+    toolkit = Path(generated.get("ANALYTICS_TOOLKIT_DBT", "") or project)
     return {
         **{name: generated.get(name, "") for name in RENDERING},
         "dbt": version("dbt-core"),
+        "project": _digest(project / PROJECT_FILE),
+        "toolkit": _digest(toolkit / PROJECT_FILE),
     }
 
 
@@ -118,17 +132,17 @@ def _replace(source: Path, destination: Path) -> None:
     os.replace(temporary, destination)
 
 
-def keep(
-    env: Mapping[str, str], namespace: str, target: Path, skipped: Unloaded
-) -> None:
-    """Keep the build in ``target`` as ``namespace``'s last successful one."""
-    folder = _folder(env, namespace)
+def keep(env: Mapping[str, str], where: Where, skipped: Unloaded) -> None:
+    """Keep the build in ``where.target`` as ``where.namespace``'s last
+    successful one."""
+    folder = _folder(env, where.namespace)
     if folder is None:
         return
     folder.mkdir(parents=True, exist_ok=True)
+    target = where.target
     built = {
         "invocation": _invocation(target / MANIFEST),
-        "settings": settings(env),
+        "settings": settings(env, where.project),
         "skipped_models": list(skipped.models),
     }
     _replace(target / MANIFEST, folder / MANIFEST)
@@ -137,20 +151,48 @@ def keep(
     _replace(record, folder / BUILD)
 
 
-def last_build(env: Mapping[str, str], namespace: str, into: Path) -> KeptBuild | None:
-    """Copy ``namespace``'s kept build into ``into``; None when none is kept,
-    when it was rendered with other settings, or when it is being replaced."""
+def forget(env: Mapping[str, str], namespace: str) -> None:
+    """Keep no build for ``namespace``, before a build writes to it."""
     folder = _folder(env, namespace)
-    if folder is None or not (folder / BUILD).is_file():
+    if folder is not None:
+        (folder / BUILD).unlink(missing_ok=True)
+
+
+def _kept(folder: Path) -> Mapping[str, object] | None:
+    try:
+        return mapping(read_json(folder / BUILD))
+    except FileNotFoundError:
         return None
+
+
+def last_build(
+    env: Mapping[str, str], where: Where, namespace: str
+) -> KeptBuild | None:
+    """Copy ``namespace``'s kept build into ``where.target``; None when none
+    is kept, when it rendered ``where.project`` with other settings, or when it
+    is being replaced."""
+    folder = _folder(env, namespace)
+    built = None if folder is None else _kept(folder)
+    if folder is None or built is None:
+        return None
+    into = where.target / "state"
     into.mkdir(parents=True, exist_ok=True)
     _ = shutil.copyfile(folder / MANIFEST, into / MANIFEST)
-    built = mapping(read_json(folder / BUILD))
-    if built["invocation"] != _invocation(into / MANIFEST):
+    invocation = _invocation(into / MANIFEST)
+    if built["invocation"] != invocation:
         return None
-    if built["settings"] != settings(env):
+    if built["settings"] != settings(env, where.project):
         return None
-    return KeptBuild(into, tuple(map(text, sequence(built["skipped_models"]))))
+    skipped = tuple(map(text, sequence(built["skipped_models"])))
+    return KeptBuild(into, skipped, invocation)
+
+
+def still_kept(env: Mapping[str, str], namespace: str, kept: KeptBuild) -> bool:
+    """Whether ``namespace`` still keeps ``kept``: no build has written to it
+    since ``kept`` was read."""
+    folder = _folder(env, namespace)
+    built = None if folder is None else _kept(folder)
+    return built is not None and built["invocation"] == kept.invocation
 
 
 def _listed(output: str) -> list[str]:
@@ -195,6 +237,18 @@ def _is_view(node: object) -> bool:
     return view and not reads_warehouse
 
 
+def _tested(manifest: object, unit_tests: Iterable[str] | None = None) -> set[str]:
+    """The models that ``unit_tests``, or every unit test, test. dbt runs a
+    unit test only when it builds the test's model."""
+    found = mapping(mapping(manifest).get("unit_tests") or {})
+    wanted = found.keys() if unit_tests is None else set(unit_tests) & found.keys()
+    return {
+        text(node)
+        for id_ in wanted
+        for node in sequence(mapping(mapping(found[id_])["depends_on"])["nodes"])
+    }
+
+
 @dataclass(frozen=True)
 class AfterLoads:
     """A build after loads: what it selects, and the views it leaves in place
@@ -207,12 +261,14 @@ class AfterLoads:
 def unchanged_views(manifest: object, kept: KeptBuild, skipped: Unloaded) -> AfterLoads:
     """Select everything but the views in the warehouse that the kept build
     built, on a warehouse that binds a view when it is read; of those, select
-    the ones that changed since or read a node that did (``state:modified+``)."""
+    the ones that changed since or read a node that did (``state:modified+``).
+    A view a unit test tests is selected, so the test runs."""
     metadata = mapping(mapping(manifest)["metadata"])
     if metadata.get("adapter_type") != "duckdb":
         return AfterLoads(EVERYTHING)
     nodes = _nodes(manifest)
     left = set(skipped.views) - set(skipped.models) - set(kept.skipped)
+    left -= _tested(manifest)
     views = sorted(id_ for id_ in left if id_ in nodes and _is_view(nodes[id_]))
     if not views:
         return AfterLoads(EVERYTHING)
@@ -229,12 +285,16 @@ def unchanged_views(manifest: object, kept: KeptBuild, skipped: Unloaded) -> Aft
     return AfterLoads(Narrowing(select=selectors, state=kept.folder), tuple(views))
 
 
-def draft_changes(manifest: object, kept: KeptBuild, skipped: Unloaded) -> Narrowing:
-    """Build what a draft changes, what depends on it, and the toolkit
-    staging the kept build left out that has loaded since; read the rest
-    from the kept build's namespace."""
+def draft_changes(
+    manifest: object, kept: KeptBuild, skipped: Unloaded, modified: Iterable[str]
+) -> Narrowing:
+    """Build what a draft changes, what depends on it, the models whose
+    ``modified`` unit tests changed, and the toolkit staging the kept build
+    left out that has loaded since; read the rest from the kept build's
+    namespace."""
     nodes = _nodes(manifest)
     loaded = set(kept.skipped) - set(skipped.models)
+    loaded |= _tested(manifest, modified)
     restored = sorted(id_ for id_ in loaded if id_ in nodes)
     selectors = (CHANGED, *(_selector(nodes[id_]) for id_ in restored))
     return Narrowing(select=selectors, state=kept.folder, defer=True)
