@@ -22,8 +22,6 @@
   "packages/transformations/tests/test_check_client.py": 1,
   "packages/transformations/tests/test_dbt_docs.py": 1,
   "packages/transformations/tests/test_dbt_selection.py": 2,
-  "packages/transformations/tests/test_klaviyo_staging.py": 6,
-  "packages/transformations/tests/test_project_build.py": 3,
   "packages/transformations/tests/test_shopify_catalog_staging.py": 2,
   "packages/transformations/tests/test_shopify_commercial_staging.py": 2,
   "packages/transformations/tests/test_shopify_payment_staging.py": 2,
