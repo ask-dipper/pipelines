@@ -2,7 +2,7 @@
 
 The `analytics_client_config` package reads a client's `client.yaml`: which sources load, their
 schedules, the warehouse, the reporting time zone, alerts, when the client's dbt project builds,
-and the client's own pipes. Every toolkit service reads the file through it and stops at startup
+how long a DuckLake keeps its history, and the client's own pipes. Every toolkit service reads the file through it and stops at startup
 if it does not parse ([ADR 0030](../../docs/adrs/0030-ship-a-toolkit-with-one-deployment-per-client.md)).
 The [sample client](../../examples/sample-client/README.md) has a complete `client.yaml`.
 
@@ -14,7 +14,7 @@ The [sample client](../../examples/sample-client/README.md) has a complete `clie
 | `blocks.py` | Each source block's shape as JSON Schema, published in `contract.json` ([ADR 0048](../../docs/adrs/0048-publish-the-shape-of-each-source-block.md)) |
 | `pipes.py` | The client's own pipes that load on a schedule ([ADR 0050](../../docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)) |
 | `pipe_repository.py` | Checks the client repository’s commit history for pipe names, including pipes since removed. `load` retains the repository path and pipes folder for this lookup; `parse` has no repository. |
-| `platform.py` | Settings around the sources: failed-run alerts and dbt builds |
+| `platform.py` | Settings around the sources: failed-run alerts, dbt builds and how many days of history a DuckLake keeps ([ADR 0078](../../docs/adrs/0078-keep-a-week-of-ducklake-history.md)) |
 | `tables.py` | The tables a connection lists: BigQuery and Snowflake tables and Google Sheets tabs |
 | `migrations.py` | Canonical raw dataset/target names and resolution of the ordered renames in each source's `legacy_raw_schemas`, including `<connection>` templates (`SchemaRename`, `renames_for_source`, `renames_for_config`, `migration_fingerprint`) |
 | `legacy_state.py` | Payload-free detection of pending legacy dlt load packages and atomic status-file helpers (`pending_legacy_roots`, `pending_migration_sources`, `write_pending_status`, `read_pending_status`) |

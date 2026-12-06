@@ -10,6 +10,10 @@ warehouse: ducklake
 # Build the dbt project in transform/ after loads change raw data.
 dbt:
   build_after_loads: true
+# Keep 7 days of lake history for time travel; nightly maintenance expires
+# older snapshots and deletes the files only they read.
+ducklake:
+  time_travel_days: 7
 sources:
   shopify_orders:
     history_start: 2026-01-01

@@ -98,6 +98,7 @@
       "sources",
       "alerts",
       "dbt",
+      "ducklake",
       "pipes"
     ],
     "alerts": [
@@ -108,6 +109,9 @@
     ],
     "dbt": [
       "build_after_loads"
+    ],
+    "ducklake": [
+      "time_travel_days"
     ],
     "pipes.<pipe>": [
       "schedule"
