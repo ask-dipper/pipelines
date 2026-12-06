@@ -61,8 +61,8 @@ fi
 # for the place, the command, its timer, and everything the command started. Linux's setsid
 # makes one with or without a terminal; without one, job control (set -m) cannot. A background
 # job is not a group leader, so setsid runs in place and the job's process ID names the group.
-# macOS has lockf and Linux has flock. Either one frees the place when the command ends or dies;
-# flock -o keeps what the command leaves behind from holding the place.
+# macOS has lockf and Linux has flock. Either one frees the place when the command and all it left
+# behind end, are stopped below, or die.
 group=
 if command -v setsid >/dev/null 2>&1; then
   group=setsid
@@ -78,7 +78,7 @@ elif command -v flock >/dev/null 2>&1; then
   if ! flock -n "$lock" true; then
     echo "Waiting for another test run on this machine to finish." >&2
   fi
-  $group flock -o "$lock" "$0" --holding "$@" &
+  $group flock "$lock" "$0" --holding "$@" &
 else
   $group "$0" --holding "$@" &
 fi

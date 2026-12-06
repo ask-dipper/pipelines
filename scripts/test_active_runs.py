@@ -9,8 +9,15 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-import active_runs
-from active_runs import DEFAULT_SECONDS, active, main, running_containers, wait
+from active_runs import (
+    DEFAULT_SECONDS,
+    PROBE_FLOOR_SECONDS,
+    PROBE_SECONDS,
+    active,
+    main,
+    running_containers,
+    wait,
+)
 
 # docker ps rows in active_runs.FORMAT: analytics/project, Compose project,
 # Compose service, Compose one-off flag, container name.
@@ -47,8 +54,10 @@ class Listing:
     def __init__(self, outputs: list[str]) -> None:
         self.outputs: list[str] = outputs
         self.calls: int = 0
+        self.timeouts: list[float] = []
 
-    def __call__(self) -> str:
+    def __call__(self, timeout: float) -> str:
+        self.timeouts.append(timeout)
         self.calls += 1
         return self.outputs[min(self.calls, len(self.outputs)) - 1]
 
@@ -105,6 +114,14 @@ class Waiting(unittest.TestCase):
         self.assertGreaterEqual(clock.now, 600 - max(clock.slept))
         self.assertIn("low priority", said[-1])
 
+    def test_probes_end_with_the_wait(self) -> None:
+        clock = Clock()
+        listing = listings([RUN])
+        self.assertFalse(wait(20, listing, clock, lambda _: None))
+        # Probes at 0, 15 and 20 seconds: the last two get the time left, or
+        # the floor that lets docker ps answer.
+        self.assertEqual(listing.timeouts, [PROBE_SECONDS, 5, PROBE_FLOOR_SECONDS])
+
     def test_no_time_reports_without_waiting(self) -> None:
         clock = Clock()
         said: list[str] = []
@@ -115,7 +132,7 @@ class Waiting(unittest.TestCase):
         clock = Clock()
         said: list[str] = []
 
-        def failing() -> str:
+        def failing(_timeout: float) -> str:
             raise OSError("docker: not found")
 
         self.assertTrue(wait(600, failing, clock, said.append))
@@ -132,10 +149,9 @@ class Probe(unittest.TestCase):
             path = f"{directory}{os.pathsep}{os.environ.get('PATH', '')}"
             with (
                 mock.patch.dict(os.environ, {"PATH": path}),
-                mock.patch.object(active_runs, "PROBE_SECONDS", 0.2),
                 self.assertRaisesRegex(OSError, "no answer"),
             ):
-                _ = running_containers()
+                _ = running_containers(0.2)
 
 
 class Command(unittest.TestCase):
