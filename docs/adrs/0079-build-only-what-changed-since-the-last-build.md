@@ -82,8 +82,8 @@ costs repeated on every run, whatever had changed:
   nodes, what depends on them, the model of each changed unit test, each
   node from one that unions a source's connections to a changed one, and the
   toolkit staging that build left out that has loaded since, each node whose
-  `ref` or `source` now resolves to another node, which dbt does not
-  compare, with what depends on it and each node from one that unions a
+  `ref` or `source` now resolves to another node, or whose tags changed,
+  neither of which dbt compares, with what depends on it and each node from one that unions a
   source's connections to those, and every function, since a check writes
   functions where the next one reads them, tests included. Each other node it
   reads comes from
@@ -96,8 +96,10 @@ costs repeated on every run, whatever had changed:
   Snowflake allow, may have read relations of two builds; it fails and asks
   for a rerun. A project that names a default selector, has a versioned model
   with an enforced contract, whose breaking change fails dbt's state
-  comparison, or has a seed over 1 MiB that dbt compares by its path alone,
-  is never narrowed, nor is a run whose environment or project flags make a
+  comparison, has an `on-run-end` hook of its own, which can read every
+  node's result, or has a seed over 1 MiB that dbt compares by its path
+  alone, is never narrowed, nor is one whose profile reads a
+  `DBT_ENV_SECRET_` variable, which is not kept, nor is a run whose environment or project flags make a
   warning fail, since a narrowed selector can match nothing, or filter
   resource types, which the listing of a draft's changes does not: dbt lets
   no option undo either. A narrowed run selects each selected model's tests

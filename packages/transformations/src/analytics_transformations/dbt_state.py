@@ -69,12 +69,12 @@ TOOLKIT_HOOK = "{# toolkit hook #}"
 class KeptBuild:
     """A copy of the last successful build's manifest, for dbt's ``--state``,
     the toolkit models that build left out, and what dbt does not compare:
-    the nodes each node read and each macro's SQL."""
+    the nodes each node read and its tags, and each macro's SQL."""
 
     folder: Path
     skipped: tuple[str, ...]
     invocation: str = ""
-    parents: Mapping[str, list[str]] = field(default_factory=dict[str, list[str]])
+    uncompared: Mapping[str, list[str]] = field(default_factory=dict[str, list[str]])
     macros: Mapping[str, object] = field(default_factory=dict[str, object])
 
 
@@ -174,8 +174,8 @@ def last_build(
     if built["settings"] != now or not comparable(now):
         return None
     skipped = tuple(map(text, sequence(built["skipped_models"])))
-    parents, macros = _parents(manifest), _macro_sql(manifest)
-    return KeptBuild(into, skipped, invocation, parents, macros)
+    uncompared, macros = _uncompared(manifest), _macro_sql(manifest)
+    return KeptBuild(into, skipped, invocation, uncompared, macros)
 
 
 def still_kept(env: Mapping[str, str], namespace: str, kept: KeptBuild) -> bool:
@@ -220,17 +220,26 @@ def _selector(node: object) -> str:
     return "fqn:" + ".".join(map(text, sequence(mapping(node)["fqn"])))
 
 
-def _parents(manifest: object) -> dict[str, list[str]]:
-    return {id_: _depends_on(node, "nodes") for id_, node in _nodes(manifest).items()}
+def _uncompared(manifest: object) -> dict[str, list[str]]:
+    """What dbt's ``state:modified`` does not compare of each node: the nodes
+    it reads and its tags, which its SQL can read."""
+    return {
+        id_: [*_depends_on(node, "nodes"), *(f"tag:{tag}" for tag in _tags(node))]
+        for id_, node in _nodes(manifest).items()
+    }
+
+
+def _tags(node: object) -> list[str]:
+    return sorted(map(text, sequence(mapping(node).get("tags") or [])))
 
 
 def _moved(manifest: object, kept: KeptBuild) -> set[str]:
     """The nodes whose ``ref`` or ``source`` now resolves to another node than
-    in ``kept``, as when a draft removes a model that shadowed a package's:
-    dbt's ``state:modified`` does not compare what a node reads."""
-    now = _parents(manifest)
-    before = kept.parents
-    return {id_ for id_, parents in now.items() if before.get(id_, parents) != parents}
+    in ``kept``, as when a draft removes a model that shadowed a package's,
+    or whose tags changed: dbt's ``state:modified`` compares neither."""
+    now = _uncompared(manifest)
+    before = kept.uncompared
+    return {id_ for id_, found in now.items() if before.get(id_, found) != found}
 
 
 def _descendants(manifest: object, ids: Iterable[str]) -> set[str]:
@@ -315,12 +324,26 @@ def _macro_sql(manifest: object) -> dict[str, object]:
 
 def narrowable(manifest: object) -> bool:
     """Whether a build may select nodes itself: not when the project names a
-    default selector, which a selection would replace, nor when it has a
-    versioned model with an enforced contract, whose breaking change fails
-    dbt's ``state:modified`` though a whole build would pass."""
+    default selector, which a selection would replace, has a versioned model
+    with an enforced contract, whose breaking change fails dbt's
+    ``state:modified`` though a whole build would pass, or reads the run's
+    results in an ``on-run-end`` hook."""
     selectors = mapping(mapping(manifest).get("selectors") or {})
     default = any(mapping(found).get("default") for found in selectors.values())
-    return not default and not any(map(_versioned_contract, _nodes(manifest).values()))
+    nodes = _nodes(manifest).values()
+    return (
+        not default
+        and not any(map(_versioned_contract, nodes))
+        and not any(map(_reads_results, nodes))
+    )
+
+
+def _reads_results(node: object) -> bool:
+    """Whether a node is an ``on-run-end`` hook outside the toolkit, which
+    can read each node's result, and so sees fewer in a narrowed run."""
+    entry = mapping(node)
+    hook = entry["resource_type"] == "operation" and "on-run-end" in text(entry["name"])
+    return hook and entry.get("package_name") != TOOLKIT_PACKAGE
 
 
 def _versioned_contract(node: object) -> bool:
