@@ -53,8 +53,11 @@ read. It says nothing about history before the source's configured start.
 claim describes have completed, and it refuses while a load package is
 pending, so a row never claims data that is not there. A run that fails
 leaves the earlier row. A row only moves forward, so rereading an older
-window changes nothing. The record is written after the load, not inside it,
-because a dlt load is not one transaction on DuckLake or Snowflake.
+window changes nothing. That includes a release that adds a windowed table
+to a source: the source's row keeps its claim, though the new table holds no
+history until a history load fills it, and the row moves on only once it
+does. The record is written after the load, not inside it, because a dlt
+load is not one transaction on DuckLake or Snowflake.
 
 `pipelines.coverage` is a view. Each publish appends one row to
 `pipelines.coverage_records`, and the view shows the furthest claim per
