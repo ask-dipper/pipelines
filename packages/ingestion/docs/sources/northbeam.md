@@ -87,8 +87,8 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   each Sunday, reads today and the 36 days before it: 30 for the longest
   window and 6 more, so every day is read once after its 30-day window has
   closed, whichever weekday it falls on. That run is about 1.7 million rows
-  on Lola's account, about ten minutes; rereading 30 days on every refresh
-  would cost that every day.
+  on one client's account, about ten minutes; rereading 30 days on every
+  refresh would cost that every day.
 
 Another orchestrator can call the same `load` with its own windows.
 
@@ -120,12 +120,12 @@ In `client.yaml`, under `sources.northbeam`:
 - Northbeam's other windows (3, 14, 60 and 90 days) and hourly granularity
   are not read. Northbeam returns only the accrual windows turned on in
   the account's attribution settings, and accepts a request for any other
-  without an error; on 2026-11-27 Lola's account had 1, 7 and 30 days.
+  without an error; on 2026-11-27 one client's account had 1, 7 and 30 days.
 
 ## Checked live
 
-On 2026-11-27 exports against Lola's account took about six seconds each.
-A day is about 47,000 rows with six models, cash and accrual windows of 1,
+On 2026-11-27 exports against one client's account took about six seconds
+each. A day is about 47,000 rows with six models, cash and accrual windows of 1,
 7 and 30 days. A one-day load took about 30 seconds and under 1 GB; a
 97-day window of one export took 11 minutes at 1.35 GB peak, and memory
 stayed flat as the window grew. Exporting a day again returned

@@ -28,8 +28,6 @@ toolkit version and holds its own configuration and custom models
 | Secrets | Environment files; no secret manager in the repo | [0032](docs/adrs/0032-read-secrets-from-environment-files.md) |
 | Releases | Pinned toolkit versions, one client upgrade at a time | [0036](docs/adrs/0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md) |
 
-The first client is **Lola Blankets**.
-
 ## Current focus: raw data pipelines and their staging
 
 Set by the owner on 2026-11-12 and widened on 2026-11-16. Work goes into
@@ -214,15 +212,15 @@ passes its checks offline.
 **Done when** the sample client loads and builds on a DuckLake development
 target with a Postgres catalog, and on a Snowflake development target.
 
-### Phase 4: Run Lola Blankets on a server (paused)
+### Phase 4: Run the first client on a server (paused)
 
 - Compose deployment for one server: Caddy with HTTPS, Postgres (separate
   databases for Dagster and the DuckLake catalog), Dagster, and the lake's
   data folder.
 - Nightly backups of Postgres and the lake's data folder, taken together, with
   a tested restore.
-- Turn on Lola's Shopify and Loop Returns sources with their schedules.
-- Update the "Current stage" section of `AGENTS.md`, because Lola becomes the
+- Turn on the client's Shopify and Loop Returns sources with their schedules.
+- Update the "Current stage" section of `AGENTS.md`, because this becomes the
   first real deployment.
 
 **Done when** a fresh server goes from nothing to a scheduled Shopify run with
@@ -237,8 +235,9 @@ one documented command, and a restore from backup brings back the lake.
 - Dagster runs `edr` after each scheduled build to send Slack alerts and rebuild
   the report, served behind Caddy.
 
-**Done when** a deliberately broken source on Lola's development target, such
-as an unexpected schema change, raises a Slack alert and shows in the report.
+**Done when** a deliberately broken source on a client's development target,
+such as an unexpected schema change, raises a Slack alert and shows in the
+report.
 
 ### Phase 6: Grow the source library (active)
 
@@ -269,7 +268,7 @@ adapters, and is switched on for at least one client.
   API responses for offline tests.
 - First syncs: Klaviyo profile properties and segments, then Meta conversions.
 
-**Done when** a Klaviyo sync for Lola runs on schedule, repeats without
+**Done when** a Klaviyo sync for a client runs on schedule, repeats without
 duplicates, and its dry run matches its real run.
 
 ## Not planned
@@ -280,4 +279,4 @@ toolkit, and a later decision record can bring them back.
 - A metrics layer such as Cube, and dashboards such as Metabase.
 - Generic marts: orders, customers, cohorts and lifetime value, blended ad cost
   per new customer, contribution margin.
-- Business-question outcomes, such as Lola's sales overview.
+- Business-question outcomes, such as a client's sales overview.

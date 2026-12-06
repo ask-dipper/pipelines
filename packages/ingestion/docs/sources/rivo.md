@@ -27,8 +27,8 @@ stay JSON. Points events and redemptions embed their whole customer; only
 `customer__id`, the Shopify customer ID, is kept. A field Rivo adds is
 dropped until it is declared. Times are UTC.
 
-Bonus campaigns, earning drops and cashback offers were empty for Lola in
-November 2026 and are not loaded. Rivo's API has no gift cards or reviews.
+Bonus campaigns, earning drops and cashback offers were empty for one client
+in November 2026 and are not loaded. Rivo's API has no gift cards or reviews.
 
 ## How it reads
 
@@ -111,9 +111,9 @@ In `client.yaml`, under `sources.rivo`:
 
 ## Checked live
 
-On 2026-11-27, read-only requests against Lola's shop: the ledger starts
-2026-10-06 (about 2.5 million events, about 13,600 on 18 November and more
-than 7,500 on Thanksgiving), 1.5 million customers, 80,000 redemptions,
+On 2026-11-27, read-only requests against one client's store: the ledger
+starts 2026-10-06 (about 2.5 million events, about 13,600 on 18 November and
+more than 7,500 on Thanksgiving), 1.5 million customers, 80,000 redemptions,
 5,000 referrals, 324,000 VIP tier memberships, 670,000 widget events from
 2026-06-25, and about 24 day metrics a day from 2021. Pages took 0.4 to 2
 seconds, referrals 6; 40 requests in a row answered in 9 seconds with no

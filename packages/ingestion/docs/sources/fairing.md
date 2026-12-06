@@ -77,15 +77,15 @@ In `client.yaml`, under `sources.fairing`:
 ## Known limits
 
 - Listing every response id reads the whole response list, a thousand a
-  request, at Fairing's 100 requests a minute. On 2026-11-26 Lola's 641,000
-  responses took about seven minutes of a nine-minute run, and the list
-  grows. It shares that limit with the window's reads.
-- Fairing fills `order_total_usd` only for some stores; Lola's is empty.
+  request, at Fairing's 100 requests a minute. On 2026-11-26 one client's
+  641,000 responses took about seven minutes of a nine-minute run, and the
+  list grows. It shares that limit with the window's reads.
+- Fairing fills `order_total_usd` only for some stores; one client's is empty.
 
 ## Checked live
 
-On 2026-11-26 a load of 2026-11-01 to 2026-11-08 against Lola's store read
-84,995 responses, 640,980 response ids and 6 questions with no 429s. Both
+On 2026-11-26 a load of 2026-11-01 to 2026-11-08 against one client's store
+read 84,995 responses, 640,980 response ids and 6 questions with no 429s. Both
 lists hold their rows under `data`; `/responses` answers one empty page with
 `next: null` after the last full or partial page, and its `next` link keeps
 the filters. Response ids are 21-character opaque strings; order and
