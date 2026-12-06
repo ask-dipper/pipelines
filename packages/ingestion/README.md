@@ -236,6 +236,15 @@ before recording completion) and any local copy matches its receipt; unexpected
 dual-schema states or unverified dual files raise `MigrationConflictError`
 without overwriting or deleting data.
 
+After a completed rename, the first snapshot can prune a migrated table before
+that table reloads. `source_table_drop` can also delete a removed table even
+if an older release reloaded only the other tables after the rename. To fill
+missing definitions, the pipeline looks up the schema recorded by the last
+successful dlt load before the rename and checks that the table still has
+its recorded columns. It keeps newer definitions and does not copy cursors.
+If neither schema identifies the named table, the job fails without deleting
+it or its asset history. Check its ownership rather than retrying the drop.
+
 Until migration completes, source loads (`kit.windowed.load` and
 `kit.partitioned`), `dbt_build`, and `dbt_check` all fail
 fast with `PendingMigrationError` whenever an enabled source still has an

@@ -2,6 +2,7 @@
 local DuckDB is the destination, with no credentials or paid queries."""
 
 import json
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -11,10 +12,13 @@ from typing import cast
 import pytest
 import sqlalchemy as sa
 from analytics_client_config import SqlTable
+from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.bigquery.source import connect, engine_from_info
+from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.sql import bounds
 from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.source_data import migrate_source
 from tests.bigquery_fakes import (
     CONNECTION,
     FakeBigQuery,
@@ -22,6 +26,7 @@ from tests.bigquery_fakes import (
     goodday,
     raw_file,
 )
+from tests.client_files import write_client
 from tests.duckdb_reads import raw_rows
 
 START = datetime(2026, 1, 5, tzinfo=UTC)
@@ -124,6 +129,52 @@ def test_the_keys_of_a_windowed_table_prune_rows_deleted_at_the_source(
     assert rows(tmp_path, "select order_id from raw_bigquery_goodday.orders_keys") == [
         (2,)
     ]
+    assert rows(tmp_path, "select order_id from raw_bigquery_goodday.orders") == [(2,)]
+
+
+def test_first_keys_only_load_prunes_migrated_orders(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    fake.run(
+        "insert into orders values (1, 'open', '2026-01-05 01:00:00.000000'),"
+        " (2, 'open', '2026-01-05 02:00:00.000000')"
+    )
+    env = environment(tmp_path)
+    env["ANALYTICS_CLIENT_CONFIG"] = str(
+        write_client(
+            monkeypatch,
+            tmp_path,
+            """\
+            sources:
+              bigquery:
+                goodday:
+                  project: source-project
+                  dataset: merchant_fixture
+                  billing_project: billing-project
+                  location: US
+                  history_start: 2026-01-01
+                  tables:
+                    orders: {window_column: updated_at, primary_key: [order_id]}
+            """,
+        )
+    )
+
+    def old_pipeline(env: Mapping[str, str]) -> Pipeline:
+        return target(env, "goodday").source_pipeline(
+            "raw_goodday", scope="source-project.merchant_fixture"
+        )
+
+    source = goodday()
+    legacy = replace(source, pipeline=old_pipeline)
+    _ = load(legacy, env, (START, END), ["orders"])
+    [migration] = migrate_source(env, source.name)
+    assert "orders" in migration.tables_copied
+    fake.run("delete from orders where order_id = 1")
+
+    report = load(source, env, (START, END), ["orders_keys"])
+
+    assert report["orders_keys_rows"] == 1
     assert rows(tmp_path, "select order_id from raw_bigquery_goodday.orders") == [(2,)]
 
 
