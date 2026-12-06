@@ -94,7 +94,6 @@ from analytics_ingestion.meta_ads.graph import (
 from analytics_ingestion.meta_ads.insights import (
     Pages,
     action_hints,
-    complete_account_day_end,
     insight_pages,
     insight_params,
     insight_row,
@@ -283,9 +282,7 @@ def account_days(account: Row, start: datetime, end: datetime) -> tuple[date, da
     zone = account.get("timezone_name")
     if not isinstance(zone, str):
         raise MetaApiError(f"Meta returned no timezone_name for {account.get('id')}")
-    local = ZoneInfo(zone)
-    last = end - timedelta(microseconds=1)
-    return start.astimezone(local).date(), last.astimezone(local).date()
+    return windowed.local_days(start, end, zone)
 
 
 def _insights_resource(pages: Pages, since: date, until: date) -> DltResource:
@@ -423,7 +420,7 @@ def windowed_source(
         if source_name == OBJECTS_SOURCE:
             return loaded
         since, until = account_days(account, start, end)
-        end_at = complete_account_day_end(
+        end_at = windowed.complete_day_end(
             since, until, str(account["timezone_name"]), min(end, datetime.now(UTC))
         )
         return windowed.WindowRead(loaded, end_at)

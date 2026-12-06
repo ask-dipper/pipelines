@@ -9,13 +9,13 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from analytics_ingestion.kit.windowed import complete_day_end
 from analytics_ingestion.meta_ads.fields import (
     BREAKDOWNS_SOURCE,
     HOURLY_SOURCE,
     INSIGHTS_SOURCE,
     OBJECTS_SOURCE,
 )
-from analytics_ingestion.meta_ads.insights import complete_account_day_end
 from tests.meta_fakes import freeze_meta_clock
 from tests.test_meta_ads import END, ad, decoded, fixture, load, rows
 
@@ -177,20 +177,20 @@ def test_lookups_skip_what_meta_will_not_show(tmp_path: Path) -> None:
 
 def test_complete_account_day_end_caps_at_account_midnight() -> None:
     la = "America/Los_Angeles"
-    assert complete_account_day_end(
+    assert complete_day_end(
         date(2026, 1, 8),
         date(2026, 1, 10),
         la,
         datetime(2026, 1, 10, 10, tzinfo=UTC),
     ) == datetime(2026, 1, 10, 8, tzinfo=UTC)
-    assert complete_account_day_end(
+    assert complete_day_end(
         date(2026, 1, 8),
         date(2026, 1, 9),
         la,
         datetime(2026, 1, 10, 8, tzinfo=UTC),
     ) == datetime(2026, 1, 10, 8, tzinfo=UTC)
     assert (
-        complete_account_day_end(
+        complete_day_end(
             date(2026, 1, 10),
             date(2026, 1, 10),
             la,
@@ -198,7 +198,7 @@ def test_complete_account_day_end_caps_at_account_midnight() -> None:
         )
         is None
     )
-    assert complete_account_day_end(
+    assert complete_day_end(
         date(2026, 1, 1),
         date(2026, 1, 11),
         "Asia/Tokyo",

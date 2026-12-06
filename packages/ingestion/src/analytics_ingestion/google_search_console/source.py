@@ -32,6 +32,7 @@ service account.
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import date, datetime, timedelta
+from functools import partial
 from typing import cast
 from urllib.parse import quote
 
@@ -55,7 +56,12 @@ from analytics_ingestion.kit.google import GoogleAuth, service_account_credentia
 from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import json_value, text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
+from analytics_ingestion.kit.windowed import (
+    Table,
+    WindowedSource,
+    WindowRead,
+    read_days,
+)
 
 SOURCE = "google_search_console"
 SCOPE = "https://www.googleapis.com/auth/webmasters.readonly"
@@ -154,8 +160,8 @@ def windowed() -> WindowedSource:
     """Search Console behind the ``kit.windowed`` interface; a window's days
     are the Pacific days it touches."""
 
-    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        return read(env, local_days(start, end, PACIFIC))
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
+        return read_days(partial(read, env), start, end, PACIFIC)
 
     return WindowedSource(SOURCE, TABLES, pipeline, window)
 

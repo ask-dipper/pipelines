@@ -88,8 +88,10 @@ with the client's `reporting_time_zone`:
   today, the 30 days before it, and snapshots with no daily audit schedule.
 - A first load is a Dagster backfill of the days you want, run from the
   assets' page.
-- Coverage (`google_ads` in `pipelines.coverage`) moves to a window's end once
-  every report has every earlier day and each snapshot table has loaded.
+- Coverage (`google_ads` in `pipelines.coverage`) moves to the end of the
+  window's last finished day, in the reporting time zone, once every report
+  has every earlier day and each snapshot table has loaded; a day still in
+  progress is read but not claimed.
 
 ## Settings
 
