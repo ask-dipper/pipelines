@@ -23,10 +23,11 @@ plans windows and publishes coverage. Client schedules are not freshness targets
 Every source follows ADR 0058. A source module builds a
 `kit.windowed.WindowedSource`: a manifest of `Table`s (key, and filter field
 or snapshot) and `read(env, start, end)`, dlt resources for that window;
-prefer a `rest_api` config. Callers use `kit.windowed.load`. A source imports
-no orchestrator (`tests/test_source_boundary.py`) and keeps no cursors,
-lookbacks, reconciliation, checkpoints, backfills, jobs, schedules or
-client-specific code; client settings arrive as arguments.
+prefer a `rest_api` config with each list a `kit.rest.TableSpec`, its
+columns a `kit.schema.Fields`. Callers use `kit.windowed.load`. A source
+imports no orchestrator (`tests/test_source_boundary.py`) and keeps no
+cursors, lookbacks, reconciliation, checkpoints, backfills, jobs, schedules
+or client-specific code; client settings arrive as arguments.
 
 `kit.partitioned` and `defs/sources.py` are the reference Dagster consumer,
 discovering each connector's `<connector>/source_declaration.py` (ADR 0070)

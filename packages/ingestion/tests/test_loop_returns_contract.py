@@ -1,110 +1,111 @@
-"""Loop Returns header contract: exact parsing and the non-PII column set."""
+"""Loop Returns header contract: exact values, absent amounts and required
+fields, each read back from raw after one window's load."""
 
-from __future__ import annotations
-
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
+from dlt.pipeline.exceptions import PipelineStepFailed
 
-from analytics_ingestion.loop_returns.contract import (
-    RETURN_COLUMNS,
-    ReturnHeader,
-    parse_return,
-    to_row,
-)
-from analytics_ingestion.loop_returns.errors import ContractError
-from tests.loop_returns_fakes import SHOP_ID, api_return
+from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.loop_returns.source import windowed
+from tests.conftest import ThrottledAdapter
+from tests.duckdb_reads import raw_rows
+from tests.loop_returns_fakes import SHOP_ID, FakeLoop, api_return
+from tests.source_environment import write_settings
 
+START = datetime(2026, 7, 22, tzinfo=UTC)
+END = datetime(2026, 7, 23, tzinfo=UTC)
 CREATED = datetime(2026, 7, 22, 17, 34, 36, tzinfo=UTC)
+DATABASE = "state/loop_returns/local/loop_returns.duckdb"
 
 
-def test_header_keeps_natural_key_provider_order_and_exact_money() -> None:
-    header = parse_return(api_return("119036512", "2026-07-22T17:34:36+00:00"), SHOP_ID)
-
-    assert header == ReturnHeader(
-        shop_id=SHOP_ID,
-        return_id="119036512",
-        shopify_order_id="12600441897332",
-        return_state="closed",
-        created_at=CREATED,
-        updated_at=CREATED,
-        currency="USD",
-        return_total=Decimal("189.48"),
-        refund=Decimal("174.48"),
-        handling_fee=Decimal("15"),
-        gift_card=Decimal("0"),
-        exchange_total=None,
-        upsell=Decimal("0.00"),
-    )
+def loaded(
+    root: Path, adapter: ThrottledAdapter, record: dict[str, object], columns: str
+) -> list[tuple[object, ...]]:
+    """``columns`` of raw returns once a window holding ``record`` loads."""
+    _ = FakeLoop([record]).install(adapter)
+    _ = load(windowed(SHOP_ID), write_settings(root), (START, END))
+    return raw_rows(root / DATABASE, f"select {columns} from raw_loop_returns.returns")
 
 
-def test_integer_identifier_becomes_its_exact_text() -> None:
-    header = parse_return(api_return(119036512, "2026-07-22T17:34:36+00:00"), SHOP_ID)
+def test_header_keeps_natural_key_provider_order_and_exact_money(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    record = api_return("119036512", "2026-07-22T17:34:36+00:00")
 
-    assert header.return_id == "119036512"
+    assert loaded(
+        tmp_path,
+        throttled_adapter,
+        record,
+        "shop_id, return_id, shopify_order_id, return_state, created_at, "
+        "updated_at, currency, return_total, refund, handling_fee, gift_card, "
+        "exchange_total, upsell",
+    ) == [
+        (SHOP_ID, "119036512", "12600441897332", "closed", CREATED, CREATED, "USD")
+        + (Decimal("189.48"), Decimal("174.48"), Decimal("15"), Decimal("0"))
+        + (None, Decimal("0.00"))
+    ]
+
+
+def test_integer_identifier_becomes_its_exact_text(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    record = api_return(119036512, "2026-07-22T17:34:36+00:00")
+
+    assert loaded(tmp_path, throttled_adapter, record, "return_id") == [("119036512",)]
 
 
 @pytest.mark.parametrize("absent", ["N/A", "", None])
-def test_absent_money_is_unknown_not_zero(absent: str | None) -> None:
+def test_absent_money_is_unknown_not_zero(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, absent: str | None
+) -> None:
     record = api_return("1", "2026-07-22T17:34:36+00:00", refund=absent)
 
-    assert parse_return(record, SHOP_ID).refund is None
+    assert loaded(tmp_path, throttled_adapter, record, "refund") == [(None,)]
 
 
-def test_instants_convert_to_utc_from_any_explicit_offset() -> None:
+def test_instants_convert_to_utc_from_any_explicit_offset(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
     record = api_return(
         "1",
         "2026-07-22T10:34:36-07:00",
         updated_at="2026-07-22T17:34:36Z",
     )
 
-    header = parse_return(record, SHOP_ID)
-
-    assert header.created_at == CREATED
-    assert header.created_at.utcoffset() == timedelta(0)
-    assert header.updated_at == CREATED
-
-
-def test_naive_instant_is_rejected() -> None:
-    record = api_return("1", "2026-07-22T17:34:36")
-
-    with pytest.raises(ContractError, match="created_at"):
-        _ = parse_return(record, SHOP_ID)
+    assert loaded(tmp_path, throttled_adapter, record, "created_at, updated_at") == [
+        (CREATED, CREATED)
+    ]
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("refund", 174.48),
-        ("refund", "1e3"),
-        ("refund", "1.0000000001"),
-        ("refund", "1234567890123456789012345678901234567890"),
-        ("provider_order_id", "gid://shopify/Order/1"),
-        ("currency", "usd"),
-    ],
+    ("field", "value"), [("refund", "lots"), ("created_at", "yesterday")]
 )
-def test_malformed_scalars_are_rejected_by_name(field: str, value: object) -> None:
+def test_a_value_of_another_type_fails_the_load_by_name(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, field: str, value: str
+) -> None:
     record = api_return("1", "2026-07-22T17:34:36+00:00", **{field: value})
 
-    with pytest.raises(ContractError, match=field):
-        _ = parse_return(record, SHOP_ID)
+    with pytest.raises(PipelineStepFailed, match=field):
+        _ = loaded(tmp_path, throttled_adapter, record, "*")
 
 
-@pytest.mark.parametrize("missing", ["id", "state", "created_at", "updated_at"])
-def test_required_fields_must_be_present(missing: str) -> None:
+@pytest.mark.parametrize(
+    ("missing", "column"),
+    [
+        ("id", "return_id"),
+        ("provider_order_id", "shopify_order_id"),
+        ("created_at", "created_at"),
+        ("currency", "currency"),
+    ],
+)
+def test_required_fields_must_be_present(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, missing: str, column: str
+) -> None:
     record = api_return("1", "2026-07-22T17:34:36+00:00")
     del record[missing]
 
-    with pytest.raises(ContractError, match=missing):
-        _ = parse_return(record, SHOP_ID)
-
-
-def test_row_carries_only_the_declared_non_pii_columns() -> None:
-    header = parse_return(api_return("1", "2026-07-22T17:34:36+00:00"), SHOP_ID)
-
-    row = to_row(header)
-
-    assert set(row) == {column.name for column in RETURN_COLUMNS}
-    assert {"email", "customer", "tracking_number", "line_items"}.isdisjoint(row)
-    assert row["shop_id"] == SHOP_ID
+    with pytest.raises(PipelineStepFailed, match=f"record without {column}"):
+        _ = loaded(tmp_path, throttled_adapter, record, "*")

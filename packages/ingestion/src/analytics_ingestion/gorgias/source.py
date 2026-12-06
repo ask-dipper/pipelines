@@ -15,6 +15,7 @@ teams and tags are snapshots, read in full and replaced. dlt pages, retries
 rows on Gorgias's ids, so reading a window twice is harmless.
 
 Every row carries ``_synced_at``, when the read that last returned it began.
+Gorgias writes times in UTC without an offset, and is asked for them so.
 """
 
 import base64
@@ -25,22 +26,20 @@ from datetime import UTC, datetime
 from dlt.extract.source import DltSource
 from dlt.sources.helpers.requests import Client
 from dlt.sources.rest_api import rest_api_source
-from dlt.sources.rest_api.typing import Endpoint, EndpointResource, RESTAPIConfig
+from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 
 from analytics_ingestion.gorgias.source_declaration import SETTINGS
-from analytics_ingestion.gorgias.tables import KEY, TABLES, Table
-from analytics_ingestion.kit import windowed
-from analytics_ingestion.kit.schema import DECLARED_ONLY
+from analytics_ingestion.gorgias.tables import FILTERED, SPECS, SYNCED_AT
+from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.rest import Row, TableSpec, resource
 from analytics_ingestion.kit.settings_file import text_value
+from analytics_ingestion.kit.windowed import WindowedSource, utc_text
 
 SOURCE = "gorgias"
 # The most Gorgias answers a request.
 PAGE_SIZE = 100
-
-
-def iso(value: datetime) -> str:
-    """``value`` as Gorgias writes times: UTC, without an offset."""
-    return value.astimezone(UTC).replace(tzinfo=None).isoformat()
+# The manifest: what this source can load, for any orchestrator.
+TABLES = tuple(spec.manifest for spec in SPECS)
 
 
 def before(value: datetime) -> str:
@@ -75,53 +74,41 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
             },
             "session": Client(raise_for_status=False).session,
         },
-        "resources": [
-            resource(table, start, end, synced_at) for table in TABLES.values()
-        ],
+        "resources": [_resource(spec, start, end, synced_at) for spec in SPECS],
     }
     return rest_api_source(config, name=SOURCE, max_table_nesting=0)
 
 
-def resource(
-    table: Table, start: datetime, end: datetime, synced_at: datetime
+def _resource(
+    spec: TableSpec, start: datetime, end: datetime, synced_at: datetime
 ) -> EndpointResource:
     params: dict[str, object] = {"limit": PAGE_SIZE}
-    endpoint: Endpoint = {
-        "path": table.path,
-        "data_selector": "data",
-        "params": params,
-    }
-    if table.window is not None and table.filtered:
-        params[f"{table.window}[gte]"] = iso(start)
-        params[f"{table.window}[lt]"] = iso(end)
-        params["order_by"] = f"{table.window}:asc"
-    elif table.window is not None:
-        params["order_by"] = f"{table.window}:desc"
-        params["cursor"] = before(end)
-        endpoint["incremental"] = {
-            "cursor_path": table.window,
-            "initial_value": iso(start),
-            "end_value": iso(end),
+    shape = _synced(spec, synced_at)
+    if spec.window is None:
+        return resource(spec, params, shape)
+    if spec.name in FILTERED:
+        params[f"{spec.window}[gte]"] = utc_text(start, "")
+        params[f"{spec.window}[lt]"] = utc_text(end, "")
+        params["order_by"] = f"{spec.window}:asc"
+        return resource(spec, params, shape)
+    params["order_by"] = f"{spec.window}:desc"
+    params["cursor"] = before(end)
+    return resource(
+        spec,
+        params,
+        shape,
+        {
+            "cursor_path": spec.window,
+            "initial_value": utc_text(start, ""),
+            "end_value": utc_text(end, ""),
             "row_order": "desc",
-        }
-    return {
-        "name": table.name,
-        "primary_key": KEY,
-        "write_disposition": "replace" if table.window is None else "merge",
-        "columns": table.columns(),
-        "schema_contract": DECLARED_ONLY,
-        "endpoint": endpoint,
-        "processing_steps": [{"map": _shape(table, synced_at)}],
-    }
+        },
+    )
 
 
-def _shape(table: Table, synced_at: datetime) -> Callable[[object], dict[str, object]]:
-    """A dlt map step: one argument, since dlt passes ``meta`` to two."""
-    return lambda item: table.row(item, synced_at)
+def _synced(spec: TableSpec, synced_at: datetime) -> Callable[[object], Row]:
+    """A dlt map step: one record's declared columns, read at ``synced_at``."""
+    return lambda item: spec.row({**(json_object(item) or {}), SYNCED_AT: synced_at})
 
 
-GORGIAS = windowed.WindowedSource(
-    SOURCE,
-    tuple(table.manifest for table in TABLES.values()),
-    read,
-)
+GORGIAS = WindowedSource(SOURCE, TABLES, read)

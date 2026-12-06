@@ -7,10 +7,14 @@ The code location registers it when `client.yaml` lists `loop_returns`.
 
 One table, `returns`, in the dataset `raw_loop_returns`. It holds the
 shop, return and Shopify order IDs, state, created and updated times,
-currency and six exact-decimal amounts. `loop_returns.contract` parses each
-record and keeps only those header fields: customer, address, tracking and
-return-line fields are never loaded. Keep the dataset separate from any wider
-returns table.
+currency and six exact-decimal amounts. Each row keeps only those header
+fields, the columns `source.RETURNS` declares (a `kit.rest.TableSpec`):
+customer, address, tracking and return-line fields are never loaded. A
+record without its IDs, state, times or currency fails the read before
+anything loads. Loop writes a value it does not have, such as an amount, as
+`""` or `N/A`; both load as null. A value of another type, such as an
+amount that is not a number, fails the load. Keep the dataset separate from
+any wider returns table.
 
 ## How it reads
 

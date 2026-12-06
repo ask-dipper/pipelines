@@ -39,9 +39,9 @@ SETTINGS = SettingsFile(
 
 
 def _declared() -> Declared:
-    from analytics_ingestion.gorgias import tables as gorgias_tables
+    from analytics_ingestion.gorgias.tables import SPECS
 
-    return {name: table.columns() for name, table in gorgias_tables.TABLES.items()}
+    return {spec.name: spec.columns() for spec in SPECS}
 
 
 def _loader(
