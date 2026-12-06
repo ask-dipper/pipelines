@@ -1,11 +1,13 @@
 """``graphql.rest`` reads the rest of a nested connection for every Shopify
-source: the page that came with its owner, then each following page."""
+source: the page that came with its owner, then each following page.
+``extract.nodes`` pages a connection from its first page or a cursor."""
 
 import pytest
 
 from analytics_ingestion.shopify.errors import SourceError
+from analytics_ingestion.shopify.extract import nodes
 from analytics_ingestion.shopify.graphql import rest
-from analytics_ingestion.shopify.jsonvalue import JsonObject
+from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object
 
 
 def owner(ids: list[str], after: str | None) -> JsonObject:
@@ -54,3 +56,31 @@ def test_a_page_without_an_explicit_end_fails() -> None:
     truncated: JsonObject = {"lines": {"nodes": [], "pageInfo": {}}}
     with pytest.raises(SourceError, match="Invalid lines pageInfo"):
         _ = rest(owner(["1"], "a"), "lines", lambda _: truncated)
+
+
+def _page(ids: list[str], after: str | None) -> JsonObject:
+    return as_object(owner(ids, after)["lines"], "lines")
+
+
+def test_nodes_follow_each_page_from_the_first() -> None:
+    pages = {None: _page(["1"], "a"), "a": _page(["2"], None)}
+    asked: list[str | None] = []
+
+    def fetch(cursor: str | None) -> JsonObject:
+        asked.append(cursor)
+        return pages[cursor]
+
+    assert list(nodes(fetch, "lines")) == [{"id": "1"}, {"id": "2"}]
+    assert asked == [None, "a"]
+
+
+def test_nodes_end_when_the_connections_owner_has_gone() -> None:
+    def fetch(cursor: str | None) -> JsonObject | None:
+        return _page(["1"], "a") if cursor is None else None
+
+    assert list(nodes(fetch, "lines")) == [{"id": "1"}]
+
+
+def test_nodes_from_a_cursor_fail_if_it_comes_back() -> None:
+    with pytest.raises(SourceError, match="Nonadvancing lines cursor"):
+        _ = list(nodes(lambda _: _page(["2"], "a"), "lines", "a"))

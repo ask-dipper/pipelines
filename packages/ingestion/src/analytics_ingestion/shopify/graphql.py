@@ -14,7 +14,12 @@ from dataclasses import dataclass, field
 from analytics_ingestion.shopify.client import ShopifyClient
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.extract import next_cursor
-from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object, objects
+from analytics_ingestion.shopify.jsonvalue import (
+    JsonObject,
+    as_object,
+    objects,
+    required_str,
+)
 from analytics_ingestion.shopify.queries import PAGE_INFO
 
 MONEY_V2 = "{ amount currencyCode }"
@@ -31,6 +36,9 @@ class Nested:
     more: int
     arguments: str = ""
     nested: Mapping[str, Nested] = field(default_factory=dict[str, "Nested"])
+    # The GraphQL type of its nodes, as in their global IDs, when they have
+    # connections of their own (``nested``).
+    kind: str = ""
 
     def select(self, name: str, follow: bool = False) -> str:
         """The connection as a selection: the first page, or a follow page
@@ -97,3 +105,28 @@ def follow(
         return found
 
     return rest(parent, name, fetch)
+
+
+def complete(
+    client: ShopifyClient, node: JsonObject, kind: str, nested: Mapping[str, Nested]
+) -> JsonObject | None:
+    """``node``, of GraphQL type ``kind``, with each connection in ``nested``
+    replaced by all of its nodes, each of them complete in turn; None if it or
+    a node under it was deleted during the read."""
+    node_id = required_str(node, "id")
+    whole = dict(node)
+    for name, connection in nested.items():
+        document = follow_query(kind, name, connection)
+        found = follow(client, node_id, name, node, document, f"{kind}:{name}")
+        if found is None:
+            return None
+        if connection.nested:
+            children: list[JsonObject] = []
+            for child in found:
+                full = complete(client, child, connection.kind, connection.nested)
+                if full is None:
+                    return None
+                children.append(full)
+            found = children
+        whole[name] = found
+    return whole

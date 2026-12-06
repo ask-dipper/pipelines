@@ -115,6 +115,25 @@ def next_cursor(page: JsonObject, seen: set[str], label: str) -> str | None:
     return cursor
 
 
+def nodes(
+    fetch: Callable[[str | None], JsonObject | None],
+    label: str,
+    after: str | None = None,
+) -> Iterator[JsonObject]:
+    """Every node of the ``label`` connection, page by page from the one after
+    ``after``. ``fetch`` reads the connection's page after a cursor, or returns
+    None when the node that holds the connection has gone, which ends it."""
+    cursors: set[str] = set() if after is None else {after}
+    while True:
+        page = fetch(after)
+        if page is None:
+            return
+        yield from objects(page.get("nodes"), label)
+        after = next_cursor(page, cursors, label)
+        if after is None:
+            return
+
+
 def listing(
     client: ShopifyClient, document: str, label: str, search: str
 ) -> Iterator[JsonObject]:

@@ -114,6 +114,7 @@ PRODUCTS = Entity(
             10,
             50,
             nested={"metafields": Nested(METAFIELD_FIELDS, 5, 50)},
+            kind="ProductVariant",
         ),
     },
 )
@@ -128,5 +129,3 @@ COLLECTIONS = Entity(
         "resourcePublicationsV2": _PUBLICATIONS,
     },
 )
-# The GraphQL type that owns a nested connection, by its name under an entity.
-NESTED_KINDS = {"variants": "ProductVariant"}
