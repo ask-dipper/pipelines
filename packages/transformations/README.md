@@ -512,7 +512,8 @@ since DuckDB reads its tables when it is read, and its data tests still run. A
 view that unions a source's connections, directly or through a macro that
 calls `union_connections`, is always re-created, as is a view a
 unit test tests, a client's own view, every view of a project that names a
-default selector or has a versioned model with an enforced contract, and
+default selector or has a versioned model with an enforced contract, every
+view of a run whose environment or project flags make a warning fail, and
 every view on Snowflake, on a build of a `ref`, after a
 change of settings, of `dbt_project.yml`, of a variable the project reads or
 of dbt's version, and when no build
@@ -653,7 +654,10 @@ breakage downstream of the draft still fails the check. A draft that changes
 nothing dbt builds but toolkit staging left out for unloaded raw tables, or a
 check with no kept build, builds everything, and
 `deferred_to` is empty. So does a project that names a default selector, has
-a versioned model with an enforced contract, or has a seed over 1 MiB, which dbt compares by its path alone. A deferred table
+a versioned model with an enforced contract, or has a seed over 1 MiB, which
+dbt compares by its path alone, and a run whose flags make a warning fail. A
+narrowed run selects each selected model's tests (`--indirect-selection
+eager`) whatever the flags say. A deferred table
 holds the rows of that build, not those loaded since. A check that a build of
 the environment's namespace overlapped, on DuckLake or Snowflake, may have
 read two builds: it fails and asks for a rerun. The

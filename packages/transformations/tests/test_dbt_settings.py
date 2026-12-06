@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from analytics_transformations.dbt_runs import Where
-from analytics_transformations.dbt_settings import UNCOMPARABLE, settings
+from analytics_transformations.dbt_settings import UNCOMPARABLE, comparable, settings
 from tests.client_repository import kept_env
 
 
@@ -105,3 +105,24 @@ def test_settings_change_with_a_dbt_flag_but_not_a_runs_folders(
     assert settings({**env, "DBT_EMPTY": "true"}, where) != before
     assert settings({**env, "DBT_LOG_PATH": "/elsewhere"}, where) == before
     assert settings({**env, "DBT_NAMESPACE": "dev_draft"}, where) == before
+
+
+@pytest.mark.parametrize("name", ["DBT_WARN_ERROR", "DBT_ENGINE_WARN_ERROR_OPTIONS"])
+def test_settings_are_not_comparable_when_a_warning_fails_the_run(
+    tmp_path: Path, name: str
+) -> None:
+    env, where = _project(tmp_path)
+    assert comparable(settings(env, where))
+    assert comparable(settings({**env, name: "false"}, where))
+
+    assert not comparable(settings({**env, name: "true"}, where))
+
+
+def test_settings_are_not_comparable_when_project_flags_fail_on_a_warning(
+    tmp_path: Path,
+) -> None:
+    env, where = _project(tmp_path)
+
+    _write(where.project / "dbt_project.yml", "flags:\n  warn_error: true\n")
+
+    assert not comparable(settings(env, where))

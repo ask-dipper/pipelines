@@ -86,7 +86,11 @@ costs repeated on every run, whatever had changed:
   for a rerun. A project that names a default selector, has a versioned model
   with an enforced contract, whose breaking change fails dbt's state
   comparison, or has a seed over 1 MiB that dbt compares by its path alone,
-  is never narrowed. The report's `deferred_to` names the namespace it read
+  is never narrowed, nor is a run whose environment or project flags make a
+  warning fail: a narrowed selector can match nothing, and dbt lets no
+  option undo that flag. A narrowed run selects each selected model's tests
+  (`--indirect-selection eager`) whatever the flags say, as a whole build
+  does. The report's `deferred_to` names the namespace it read
   from. Every check drops its scratch namespace just before it builds, so
   none of an earlier check of its name is left there; a check that fails
   before then leaves the earlier one in place.
