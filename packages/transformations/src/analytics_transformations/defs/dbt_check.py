@@ -60,6 +60,7 @@ from analytics_transformations.dbt_runs import (
     parse_build,
     reject_skipped_dependents,
     results,
+    run_operation,
     unloaded,
 )
 from analytics_transformations.dbt_state import (
@@ -73,7 +74,7 @@ from analytics_transformations.dbt_state import (
     still_kept,
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
-from analytics_transformations.drops import active_runs, run_setting
+from analytics_transformations.drops import DROP_NAMESPACE, active_runs, run_setting
 from analytics_transformations.manifest_checks import ManifestProblems, check_manifest
 from analytics_transformations.manifest_values import Problem, read_json
 
@@ -230,6 +231,9 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
             check_manifest(manifest, namespace=namespace)
             if build:
                 step = "build"
+                # Start from an empty scratch namespace, so none of an
+                # earlier check of this name is left to read.
+                _ = run_operation(dbt_env, DROP_NAMESPACE, {}, where)
                 skipped = unloaded(dbt_env, where)
                 reject_skipped_dependents(manifest, skipped)
                 plan = _plan(dbt_env, where, skipped, manifest)

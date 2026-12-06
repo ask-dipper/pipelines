@@ -365,6 +365,14 @@ def test_unchanged_views_selects_a_view_a_unit_test_tests() -> None:
     assert "fqn:p.b" in found.narrowing.select
 
 
+def _parsed(invocation: str, **nodes: object) -> dict[str, object]:
+    return {
+        "metadata": {"invocation_id": invocation},
+        "nodes": nodes,
+        "functions": {},
+    }
+
+
 def _kept(tmp_path: Path) -> tuple[dict[str, str], Where]:
     """A project and a fake build kept for the namespace ``local``."""
     env = kept_env(tmp_path, tmp_path)
@@ -373,11 +381,9 @@ def _kept(tmp_path: Path) -> tuple[dict[str, str], Where]:
     _ = (project / "dbt_project.yml").write_text("vars: {cutoff: 1}\n")
     target = tmp_path / "target"
     target.mkdir()
-    _ = (target / PARSED_MANIFEST).write_text(
-        json.dumps({"metadata": {"invocation_id": "first"}})
-    )
+    _ = (target / PARSED_MANIFEST).write_text(json.dumps(_parsed("first")))
     where = Where(project, "local", target)
-    dbt_state.keep(env, where, Unloaded())
+    dbt_state.keep(env, where, Unloaded(), ())
     return env, where
 
 
@@ -422,12 +428,12 @@ def test_a_build_chosen_by_a_default_selector_is_not_kept(tmp_path: Path) -> Non
     env, where = _kept(tmp_path)
     dbt_state.forget(env, "local")
     manifest = {
-        "metadata": {"invocation_id": "second"},
+        **_parsed("second"),
         "selectors": {"nightly": {"default": True}},
     }
     _ = (where.target / PARSED_MANIFEST).write_text(json.dumps(manifest))
 
-    dbt_state.keep(env, where, Unloaded())
+    dbt_state.keep(env, where, Unloaded(), ())
 
     assert dbt_state.last_build(env, where, "local") is None
 
@@ -442,7 +448,7 @@ def test_a_kept_build_is_not_read_after_a_change_of_a_variable_a_model_reads(
         "{% if execute %}select {{ env_var('ORDER_CUTOFF') }} as cutoff{% endif %}\n"
     )
     env = {**env, "ORDER_CUTOFF": "1"}
-    dbt_state.keep(env, where, Unloaded())
+    dbt_state.keep(env, where, Unloaded(), ())
     assert dbt_state.last_build(env, where, "local") is not None
 
     changed = {**env, "ORDER_CUTOFF": "2"}
@@ -459,9 +465,24 @@ def test_a_kept_build_is_not_read_when_a_model_reads_a_variable_by_another_name(
     macro.parent.mkdir()
     _ = macro.write_text(f"{{% macro read(name) %}}{{{{ {call} }}}}{{% endmacro %}}\n")
 
-    dbt_state.keep(env, where, Unloaded())
+    dbt_state.keep(env, where, Unloaded(), ())
 
     assert dbt_state.last_build(env, where, "local") is None
+
+
+def test_a_build_that_left_a_relation_out_is_not_kept(tmp_path: Path) -> None:
+    env, where = _kept(tmp_path)
+    dbt_state.forget(env, "local")
+    table = {"resource_type": "model", "config": {"materialized": "table"}}
+    ephemeral = {"resource_type": "model", "config": {"materialized": "ephemeral"}}
+    manifest = _parsed("second", **{"model.p.t": table, "model.p.e": ephemeral})
+    _ = (where.target / PARSED_MANIFEST).write_text(json.dumps(manifest))
+
+    dbt_state.keep(env, where, Unloaded(), ())
+    assert dbt_state.last_build(env, where, "local") is None
+
+    dbt_state.keep(env, where, Unloaded(), ["model.p.t"])
+    assert dbt_state.last_build(env, where, "local") is not None
 
 
 def test_a_forgotten_build_is_no_longer_kept(tmp_path: Path) -> None:

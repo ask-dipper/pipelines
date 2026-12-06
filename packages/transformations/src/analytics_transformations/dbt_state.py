@@ -79,6 +79,8 @@ BUILD = "build.json"
 # What a check selects beside the toolkit staging the kept build left out.
 CHANGED = "state:modified+"
 CHECKED_TYPES = ("model", "seed", "snapshot", "test", "unit_test", "function")
+# The nodes a build writes a relation or function for, unless ephemeral.
+RELATION_TYPES = ("model", "seed", "snapshot", "function")
 # What a build after loads selects whole, beside models.
 NODE_TYPES = ("seed", "snapshot", "test", "unit_test", "function")
 TOOLKIT_PACKAGE = "analytics_toolkit"
@@ -209,14 +211,34 @@ def _replace(source: Path, destination: Path) -> None:
     os.replace(temporary, destination)
 
 
-def keep(env: Mapping[str, str], where: Where, skipped: Unloaded) -> None:
+def _unbuilt(manifest: object, done: Iterable[str]) -> list[str]:
+    """The relations of ``manifest`` that are not in ``done``."""
+    root = mapping(manifest)
+    nodes = {**mapping(root["nodes"]), **mapping(root["functions"])}
+    return sorted(
+        id_
+        for id_, node in nodes.items()
+        if mapping(node)["resource_type"] in RELATION_TYPES
+        and mapping(mapping(node)["config"]).get("materialized") != "ephemeral"
+        and id_ not in done
+    )
+
+
+def keep(
+    env: Mapping[str, str], where: Where, skipped: Unloaded, done: Iterable[str]
+) -> None:
     """Keep the build in ``where.target`` as ``where.namespace``'s last
-    successful one, unless a default selector chose what it built. Its
-    manifest is the one ``parse_build`` kept, without the SQL dbt compiled,
-    which can hold what a query returned."""
+    successful one, unless a default selector chose what it built or a
+    relation is neither in ``done``, what it built or left in place, nor in
+    ``skipped``, as when a dbt setting left it out. Its manifest is the one
+    ``parse_build`` kept, without the SQL dbt compiled, which can hold what a
+    query returned."""
     folder = _folder(env, where.namespace)
     parsed = where.target / PARSED_MANIFEST
-    if folder is None or not narrowable(read_json(parsed)):
+    manifest = read_json(parsed)
+    if folder is None or not narrowable(manifest):
+        return
+    if _unbuilt(manifest, {*done, *skipped.models}):
         return
     folder.mkdir(parents=True, exist_ok=True)
     built = {
