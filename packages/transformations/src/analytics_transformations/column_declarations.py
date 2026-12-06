@@ -12,7 +12,6 @@ from analytics_transformations.layer_dependencies import governed_projects
 from analytics_transformations.manifest_values import (
     Problem,
     check_blocking,
-    first,
     identifier,
     mapping,
     sequence,
@@ -289,8 +288,3 @@ def column_problems(data: object) -> list[Problem]:
                 message = f"{model_id}: column {name}: {error}"
                 found.append(Problem(RULE, model_id, message))
     return found
-
-
-def check_column_declarations(data: object) -> None:
-    """Validate governed model columns in a parsed dbt manifest."""
-    first(column_problems(data))

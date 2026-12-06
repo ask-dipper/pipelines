@@ -1,5 +1,6 @@
 """Explicit classification is required; lineage never supplies a default."""
 
+import re
 from pathlib import Path
 from typing import cast
 
@@ -12,7 +13,8 @@ from analytics_transformations.manifest_values import (
     sequence,
     text,
 )
-from analytics_transformations.pii import check_pii, source_inventory
+from analytics_transformations.pii import pii_problems, source_inventory
+from tests.problems import messages
 
 TOOLKIT = "analytics_toolkit"
 
@@ -41,8 +43,9 @@ def manifest(value: object) -> dict[str, object]:
 
 @pytest.mark.parametrize("value", [None, "false", "true", 0, 1, [], {}])
 def test_missing_or_non_boolean_declaration_fails(value: object) -> None:
-    with pytest.raises(ValueError, match="derived.customer_count.*boolean"):
-        check_pii(manifest(value))
+    assert re.search(
+        "derived.customer_count.*boolean", messages(pii_problems(manifest(value)))
+    )
 
 
 def test_only_dbt_column_config_meta_declares_pii() -> None:
@@ -51,13 +54,12 @@ def test_only_dbt_column_config_meta_declares_pii() -> None:
         "model.pii_fixture.derived"
     ]
     model["columns"] = {"customer_count": {"meta": {"pii": False}}}
-    with pytest.raises(ValueError, match="customer_count.*boolean"):
-        check_pii(data)
+    assert re.search("customer_count.*boolean", messages(pii_problems(data)))
 
 
 @pytest.mark.parametrize("value", [False, True])
 def test_explicit_decision_is_not_inferred_from_upstream(value: bool) -> None:
-    check_pii(manifest(value))
+    assert not pii_problems(manifest(value))
 
 
 def test_disabled_sources_are_not_a_classification_escape() -> None:
@@ -71,8 +73,7 @@ def test_disabled_sources_are_not_a_classification_escape() -> None:
             }
         ]
     }
-    with pytest.raises(ValueError, match="disabled.email"):
-        check_pii(data)
+    assert re.search("disabled.email", messages(pii_problems(data)))
 
 
 def test_empty_column_inventory_fails() -> None:
@@ -84,8 +85,7 @@ def test_empty_column_inventory_fails() -> None:
             "columns": {},
         }
     }
-    with pytest.raises(ValueError, match="empty.*columns"):
-        check_pii(data)
+    assert re.search("empty.*columns", messages(pii_problems(data)))
 
 
 def _toolkit_sources() -> dict[str, object]:
@@ -114,17 +114,15 @@ def test_source_declaration_removal_cannot_reduce_reviewed_coverage(
 ) -> None:
     sources = _toolkit_sources()
     data: dict[str, object] = {"metadata": {"project_name": root}, "sources": sources}
-    check_pii(data)
+    assert not pii_problems(data)
     key = "source.analytics_toolkit.shopify_orders.orders"
     source = mapping(sources[key])
     columns = mapping(source["columns"])
     del columns["email"]
     sources[key] = {**source, "columns": columns}
-    with pytest.raises(ValueError, match="orders.*email.*inventory"):
-        check_pii(data)
+    assert re.search("orders.*email.*inventory", messages(pii_problems(data)))
     del sources[key]
-    with pytest.raises(ValueError, match="orders.*inventory"):
-        check_pii(data)
+    assert re.search("orders.*inventory", messages(pii_problems(data)))
 
 
 @ROOTS
@@ -136,8 +134,12 @@ def test_new_source_fields_must_join_reviewed_inventory(root: str) -> None:
         "package_name": TOOLKIT,
         "columns": {"new_field": {"config": {"meta": {"pii": False}}}},
     }
-    with pytest.raises(ValueError, match="new_field.*source_fields.json"):
-        check_pii({"metadata": {"project_name": root}, "sources": sources})
+    assert re.search(
+        "new_field.*source_fields.json",
+        messages(
+            pii_problems({"metadata": {"project_name": root}, "sources": sources})
+        ),
+    )
 
 
 def test_client_sources_declare_pii_per_column_outside_the_inventory() -> None:
@@ -151,13 +153,11 @@ def test_client_sources_declare_pii_per_column_outside_the_inventory() -> None:
         "columns": columns,
     }
     data = {"metadata": {"project_name": "client"}, "sources": sources}
-    check_pii(data)
+    assert not pii_problems(data)
     columns["owner_email"] = {"description": "Owner"}
-    with pytest.raises(ValueError, match="targets.owner_email.*boolean"):
-        check_pii(data)
+    assert re.search("targets.owner_email.*boolean", messages(pii_problems(data)))
     columns.clear()
-    with pytest.raises(ValueError, match="targets.*declare columns"):
-        check_pii(data)
+    assert re.search("targets.*declare columns", messages(pii_problems(data)))
 
 
 def test_client_models_declare_pii_beside_toolkit_models() -> None:
@@ -168,8 +168,7 @@ def test_client_models_declare_pii_beside_toolkit_models() -> None:
     ]
     model["package_name"] = "client"
     data["sources"] = _toolkit_sources()
-    with pytest.raises(ValueError, match="derived.customer_count.*boolean"):
-        check_pii(data)
+    assert re.search("derived.customer_count.*boolean", messages(pii_problems(data)))
 
 
 def test_source_inventory_proposes_toolkit_sources_including_disabled() -> None:
