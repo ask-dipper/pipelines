@@ -57,7 +57,8 @@ from analytics_transformations.manifest_values import (
 
 STATE_VARIABLE = "ANALYTICS_DBT_STATE_PATH"
 MANIFEST = "manifest.json"
-PROJECT_FILE = "dbt_project.yml"
+# The files that hold a project's vars, which dbt does not compare.
+PROJECT_FILES = ("dbt_project.yml", "vars.yml")
 BUILD = "build.json"
 # What a check selects beside the toolkit staging the kept build left out.
 CHANGED = "state:modified+"
@@ -104,15 +105,15 @@ def settings(env: Mapping[str, str], project: Path) -> dict[str, str]:
     """What renders ``project`` besides what dbt compares: the client settings
     ``analytics-dbt`` generates, the warehouse and raw files the profile and
     sources name, the dbt version, and the project's and the toolkit's
-    ``dbt_project.yml``, whose ``vars`` dbt does not compare. None of them is a
-    secret."""
+    ``dbt_project.yml`` and ``vars.yml``, whose ``vars`` dbt does not compare.
+    None of them is a secret."""
     generated = dbt_env(env)
     toolkit = Path(generated.get("ANALYTICS_TOOLKIT_DBT", "") or project)
     return {
         **{name: generated.get(name, "") for name in RENDERING},
         "dbt": version("dbt-core"),
-        "project": _digest(project / PROJECT_FILE),
-        "toolkit": _digest(toolkit / PROJECT_FILE),
+        **{f"project/{name}": _digest(project / name) for name in PROJECT_FILES},
+        **{f"toolkit/{name}": _digest(toolkit / name) for name in PROJECT_FILES},
     }
 
 
@@ -135,9 +136,9 @@ def _replace(source: Path, destination: Path) -> None:
 
 def keep(env: Mapping[str, str], where: Where, skipped: Unloaded) -> None:
     """Keep the build in ``where.target`` as ``where.namespace``'s last
-    successful one."""
+    successful one, unless a default selector chose what it built."""
     folder = _folder(env, where.namespace)
-    if folder is None:
+    if folder is None or not narrowable(read_json(where.target / MANIFEST)):
         return
     folder.mkdir(parents=True, exist_ok=True)
     target = where.target
@@ -250,6 +251,17 @@ def narrowable(manifest: object) -> bool:
     default selector, which a selection would replace."""
     selectors = mapping(mapping(manifest).get("selectors") or {})
     return not any(mapping(found).get("default") for found in selectors.values())
+
+
+def seeds_compared(manifest: object) -> bool:
+    """Whether dbt compares every seed's contents: it compares a seed over
+    1 MiB by its path alone."""
+    seeds = (
+        node
+        for node in _nodes(manifest).values()
+        if mapping(node)["resource_type"] == "seed"
+    )
+    return all(mapping(mapping(seed)["checksum"])["name"] != "path" for seed in seeds)
 
 
 def _between(manifest: object, modified: Iterable[str]) -> set[str]:
