@@ -305,11 +305,14 @@ def table_refresh_schedule(
     time_zone: str,
 ) -> dg.ScheduleDefinition | None:
     """``<job without _load>_refresh_schedule`` for a single table's job,
-    stopped at first, tagged with ``sources.<source>.tables.<table>.schedule``."""
-    if (
-        plan.table_schedules is None
-        or (cadence := plan.table_schedules.get(table)) is None
-    ):
+    stopped at first. Its tags name the setting in force (ADR 0081): the
+    table's own ``sources.<source>.tables.<table>.schedule``, or else the
+    source's ``sources.<source>.schedule``, which it inherits."""
+    if plan.table_schedules is None:
+        return None
+    own = plan.table_schedules.get(table)
+    cadence = own or plan.schedule
+    if cadence is None:
         return None
     job = f"{plan.job.name.removesuffix('_load')}_{table}_load"
 
@@ -325,7 +328,7 @@ def table_refresh_schedule(
         yield dg.RunRequest(run_key=f"{job}:{now.isoformat()}", tags=REFRESH_PRIORITY)
 
     name = f"{job.removesuffix('_load')}_refresh_schedule"
-    block = f"sources.{source.name}.tables.{table}"
+    block = f"sources.{source.name}" + (f".tables.{table}" if own else "")
     return dg.ScheduleDefinition(
         name=name,
         job_name=job,
