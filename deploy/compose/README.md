@@ -125,8 +125,9 @@ builds on a shared host:
 - `HEAVY_CHECKS_FULL_SPEED=1` skips the wait and runs everything at normal
   priority.
 
-The integration stack that `ci verify` starts, and the sample client's own
-check container, run at normal priority.
+The integration stack that `ci verify` starts, the sample client's own check
+container, and image builds, which Docker's builder runs, run at normal
+priority. Only a dependency or Dockerfile change makes a long build.
 
 GitHub runs these checks on a GitHub or Blacksmith runner ([CI checks](#ci-checks)).
 `./scripts/platform ci check --base origin/main`
