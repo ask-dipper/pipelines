@@ -35,7 +35,6 @@ from datetime import datetime
 import dlt
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.shopify.client import ExecutionLimits, ShopifyClient, Transport
@@ -69,7 +68,6 @@ from analytics_ingestion.shopify.jsonvalue import JsonObject, objects, required_
 from analytics_ingestion.shopify.pipeline import (
     Row,
     nested_tables,
-    pipeline,
     table_resource,
 )
 from analytics_ingestion.shopify.queries import search_window
@@ -118,9 +116,6 @@ def windowed(
     exact ``(namespace, key)`` is approved keep their values; tests pass a
     fake ``transport``."""
 
-    def opened(env: Mapping[str, str]) -> Pipeline:
-        return pipeline(settings_from_env(env, SOURCE), "customers")
-
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         settings = settings_from_env(env, SOURCE)
         shop = Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper)
@@ -128,7 +123,7 @@ def windowed(
         reader = Reader(shop, access, approved_metafields)
         return customers(reader, start, end)
 
-    return WindowedSource(SOURCE, TABLES, opened, read)
+    return WindowedSource(SOURCE, TABLES, read)
 
 
 def probe_groups(shop: Shop, collect_tax_id: bool) -> dict[str, str]:

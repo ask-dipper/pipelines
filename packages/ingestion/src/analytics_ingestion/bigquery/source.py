@@ -23,14 +23,12 @@ from datetime import datetime
 import sqlalchemy as sa
 from analytics_client_config import BigQueryConnection
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.sql_database.schema_types import TypeEngineAny
 from google.cloud import bigquery
 
 from analytics_ingestion.bigquery.source_declaration import SETTINGS as BIGQUERY
 from analytics_ingestion.kit import sql, windowed
 from analytics_ingestion.kit.google import service_account_credentials
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.settings_file import json_value
 
 SOURCE = "bigquery"
@@ -45,12 +43,6 @@ def source(
     relation = f"{connection.project}.{connection.dataset}"
     tables = connection.tables
 
-    def pipeline(env: Mapping[str, str]) -> Pipeline:
-        # The scope keeps another project or dataset from sharing its state.
-        return target(env, target_name(f"{SOURCE}.{name}")).source_pipeline(
-            dataset_name(f"{SOURCE}.{name}"), scope=relation
-        )
-
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         engine, schema = connect(env, name, connection)
         return sql.read_tables(
@@ -59,7 +51,7 @@ def source(
 
     label = f"{SOURCE}.{name}"
     manifest = sql.manifest(label, tables, relation)
-    return windowed.WindowedSource(label, manifest, pipeline, read)
+    return windowed.WindowedSource(label, manifest, read)
 
 
 def connect(

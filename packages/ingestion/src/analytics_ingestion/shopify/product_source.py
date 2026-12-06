@@ -26,7 +26,6 @@ from datetime import datetime
 import dlt
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.shopify.client import (
@@ -44,7 +43,6 @@ from analytics_ingestion.shopify.pipeline import (
     Children,
     Row,
     nested_tables,
-    pipeline,
     table_resource,
 )
 from analytics_ingestion.shopify.product_model import (
@@ -107,15 +105,12 @@ def windowed(
     """The product catalog behind the ``kit.windowed`` interface; tests pass
     a fake ``transport``."""
 
-    def opened(env: Mapping[str, str]) -> Pipeline:
-        return pipeline(settings_from_env(env, SOURCE), "products")
-
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         del start, end  # Every table is a snapshot.
         settings = settings_from_env(env, SOURCE)
         return catalog(Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper))
 
-    return WindowedSource(SOURCE, TABLES, opened, read)
+    return WindowedSource(SOURCE, TABLES, read)
 
 
 @dlt.source(name=SOURCE)

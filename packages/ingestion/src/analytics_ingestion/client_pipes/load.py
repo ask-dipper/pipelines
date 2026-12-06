@@ -47,8 +47,9 @@ def load_pipe(env: Mapping[str, str], name: str) -> Metadata:
     dataset = dataset_name(name)
     # The hosts scope the state: a pipe pointed at other hosts starts over
     # rather than resuming another API's cursor.
-    pipeline = target(env, name).source_pipeline(
-        dataset, scope=",".join(sorted(pipe.hosts))
+    where = target(env, name)
+    pipeline = where.pipeline(
+        where.pipeline_name(dataset, ",".join(sorted(pipe.hosts))), dataset
     )
     try:
         _ = pipeline.run(pipe_source(pipe, secrets))

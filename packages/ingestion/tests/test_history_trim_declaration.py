@@ -4,7 +4,7 @@ finds its rows, with no shared module naming it."""
 
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import dagster as dg
@@ -17,13 +17,14 @@ from dlt.extract.source import DltSource
 
 from analytics_ingestion.defs import source_history_trim, sources
 from analytics_ingestion.kit.history_trim import HistoryTrim, Predicate, Trim, tables
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.settings_file import SettingsFile
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.registry import IngestionRegistry, SourceDeclaration
 from tests.client_files import write_client
 from tests.source_environment import write_settings
 
+START = datetime(2026, 1, 2, tzinfo=UTC)
+END = datetime(2026, 1, 3, tzinfo=UTC)
 RETAINED = "{history_start: 2026-01-01, retain_from: 2026-01-01}"
 LISTED = f"""\
 sources:
@@ -68,7 +69,6 @@ def _loader(
     return WindowedSource(
         name,
         (Table("rows", ("id",), "day", "Example rows."),),
-        lambda env: target(env, target_name(name)).source_pipeline(dataset_name(name)),
         _read,
     )
 
@@ -122,13 +122,13 @@ def test_the_guard_holds_a_trimmable_sources_loads_until_its_trim_commits(
     built, env = guarded(monkeypatch, tmp_path)
 
     with pytest.raises(dg.Failure, match="history trim is still pending"):
-        _ = built[name].pipeline(env)
+        _ = built[name].read(env, START, END)
 
     _ = write_client(
         monkeypatch, tmp_path, LISTED.replace(", retain_from: 2026-01-01", "")
     )
     with pytest.raises(dg.Failure, match="retention settings changed"):
-        _ = built[name].pipeline(env)
+        _ = built[name].read(env, START, END)
 
 
 def test_the_trim_job_finds_a_sources_rows_from_its_declaration(
@@ -136,9 +136,8 @@ def test_the_trim_job_finds_a_sources_rows_from_its_declaration(
 ) -> None:
     monkeypatch.setattr(source_history_trim, "default_registry", lambda: REGISTRY)
 
-    found, support = source_history_trim.trimmable("example_api")
+    support = source_history_trim.trimmable("example_api")
 
-    assert found is REGISTRY.declarations["example_api"]
     assert support.rows is _rows
     with pytest.raises(ValueError, match="does not support a history trim"):
         _ = source_history_trim.trimmable("shopify_orders")

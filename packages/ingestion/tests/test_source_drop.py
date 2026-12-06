@@ -56,7 +56,7 @@ def _loaded(env: Mapping[str, str], name: str, *datasets: str) -> Path:
     would, publish coverage of ``name``, and return the target's folder."""
     where = target(env, name)
     for dataset in datasets:
-        pipeline = where.source_pipeline(dataset)
+        pipeline = where.pipeline(where.source, dataset)
         _ = open_writes(pipeline).run(dlt.resource([{"id": 1}], name="rows"))
         publish(pipeline, name, NOON)
     return where.root

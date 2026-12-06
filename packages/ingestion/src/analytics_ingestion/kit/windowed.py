@@ -39,6 +39,7 @@ from dlt.pipeline.pipeline import Pipeline
 from analytics_ingestion.kit.migrated_schema import restore_migrated_schema
 from analytics_ingestion.kit.migrations import require_migrated
 from analytics_ingestion.kit.prune import prune
+from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.tables import ensure_nested_tables
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
@@ -77,15 +78,13 @@ class WindowRead:
 
 @dataclass(frozen=True)
 class WindowedSource:
-    """A source's manifest and the two functions behind ``load``: ``pipeline``
-    opens the dlt pipeline it writes, ``read`` returns its resources for one
-    window, both bounds UTC. ``name`` is as client.yaml lists the source:
-    ``<source>.<connection>`` for one of several connections, such as
-    ``bigquery.goodday``."""
+    """A source's manifest and the function behind ``load``: ``read`` returns
+    its resources for one window, both bounds UTC. ``name`` is as client.yaml
+    lists the source: ``<source>.<connection>`` for one of several
+    connections, such as ``bigquery.goodday``."""
 
     name: str
     tables: tuple[Table, ...]
-    pipeline: Callable[[Mapping[str, str]], Pipeline]
     read: Callable[[Mapping[str, str], datetime, datetime], DltSource | WindowRead]
 
     def table(self, name: str) -> Table:
@@ -93,6 +92,14 @@ class WindowedSource:
             if table.name == name:
                 return table
         raise ValueError(f"{self.name} declares no table {name!r}")
+
+
+def pipeline(source: str, env: Mapping[str, str]) -> Pipeline:
+    """The dlt pipeline source ``source`` writes: named for its target, in
+    the target's state folder, loading ``raw_<source>``. A source keeps no
+    dlt state of its own, so nothing else names it."""
+    name = target_name(source)
+    return target(env, name).pipeline(name, dataset_name(source))
 
 
 def _declare(read: DltSource, name: str) -> None:
@@ -200,19 +207,21 @@ def load(
         if env.get(CONFIG_VARIABLE, "").strip() or DEFAULT_PATH.is_file()
         else None
     )
-    pipeline = source.pipeline(env)
+    opened = pipeline(source.name, env)
     renames = renames_for_source(source.name, config)
-    require_migrated(pipeline, source.name, renames, env)
-    writes = open_writes(pipeline)
+    require_migrated(opened, source.name, renames, env)
+    writes = open_writes(opened)
     began = datetime.now(UTC)
-    opened = source.read(env, start, end)
-    dlt_source = opened.source if isinstance(opened, WindowRead) else opened
-    if not pipeline.default_schema_name or any(
+    window_read = source.read(env, start, end)
+    dlt_source = (
+        window_read.source if isinstance(window_read, WindowRead) else window_read
+    )
+    if not opened.default_schema_name or any(
         (parent := source.table(name).prunes)
-        and parent not in pipeline.default_schema.tables
+        and parent not in opened.default_schema.tables
         for name in chosen
     ):
-        restore_migrated_schema(pipeline, renames, dlt_source.schema.name)
+        restore_migrated_schema(opened, renames, dlt_source.schema.name)
     read = dlt_source.with_resources(*chosen)
     for name in chosen:
         _ = read.resources[name].apply_hints(
@@ -238,7 +247,7 @@ def load(
     return {
         "window_start": start.isoformat(),
         "window_end": end.isoformat(),
-        **_coverage_metadata(opened, end),
+        **_coverage_metadata(window_read, end),
         **{f"{table}_rows": counts.get(table, 0) for table in sorted(chosen)},
         "load_ids": list(info.loads_ids),
     }

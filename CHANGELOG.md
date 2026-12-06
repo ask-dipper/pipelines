@@ -7,6 +7,16 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: each source's dlt pipeline is now named for the source, such as
+  `shopify_orders` or `google_sheets_c`, in its state folder. Names used to
+  hash in the environment, destination, dataset and an account, which no
+  source's state needed, and a rename left the old folder and its pending
+  packages unseen. Client pipes keep their hashed names, since their cursors
+  do need them. Upgrade step: before upgrading, let every source's running
+  load finish, and drop any table you mean to drop with `source_table_drop`;
+  after it, that job refuses a table no load has written since, naming it.
+  The old pipeline folders are not read again and can be deleted.
+
 - `shopify_products` reads a catalog of more than 25,000 products or
   collections. Each listing starts a new search after the last ID read
   before Shopify's paging limit, as orders, customers and discounts already

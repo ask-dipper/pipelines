@@ -56,10 +56,9 @@ Every source also needs:
   exports `SOURCES` (or `SOURCE`) as `registry.SourceDeclaration` entries with
   the connector's `SettingsFile`, loader, and optional declared columns,
   shared-staging, or scheduling metadata. The source reads its settings with
-  `kit.runtime.read_settings` and opens its pipeline with
-  `kit.runtime.target(...).source_pipeline(dataset_name(...))`;
-  `kit.windowed.load` writes through `kit.writes.open_writes` (see
-  [Write policy](#write-policy)).
+  `kit.runtime.read_settings` and opens no pipeline: `kit.windowed.load`
+  opens `kit.windowed.pipeline(source.name, env)` and writes through
+  `kit.writes.open_writes` (see [Write policy](#write-policy)).
 - A declaration module under `packages/client-config/src/analytics_client_config/sources/`
   with its lane, schema, and whether its connector takes named connections
   ([ADR 0069](../../../docs/adrs/0069-give-named-connections-to-connectors.md));
@@ -92,7 +91,7 @@ No deployment file changes. These conventions replace per-source settings:
 | --- | --- |
 | On/off | List `<source>` under `sources` in `client.yaml`. Unlisted sources register no job |
 | Settings | One JSON object, `<source>.json`, in `ANALYTICS_SOURCE_SECRETS_ROOT` (default `/run/secrets/sources`). Named connections use `<source>_<connection>.json`. The file holds credentials and plain settings. Errors name the file, never its contents. Shopify and Loop Returns use the same folder: `shopify.json` and `loop_returns.json` |
-| State | `<ANALYTICS_INGESTION_STATE_ROOT>/<source>/<environment>/` (default root `/var/lib/analytics/ingestion`), one folder per dlt pipeline. `Target.source_pipeline(dataset, scope=...)` names the pipeline `<source>_<digest>` from the environment, destination, dataset and scope (such as the account), so a changed destination or account never resumes another's state. |
+| State | `<ANALYTICS_INGESTION_STATE_ROOT>/<source>/<environment>/` (default root `/var/lib/analytics/ingestion`), holding the source's one dlt pipeline, named `<source>`, which loads `raw_<source>`. A source keeps no cursor in dlt state, so nothing else goes into the name; a client pipe, which does keep one, adds a digest of its destination and hosts (`Target.pipeline_name`) |
 | Local raw file | `<source>.duckdb` in that state folder, the file local dbt attaches |
 | Remote destination | The warehouse `client.yaml` names, unless the source is local-only: DuckLake from the `DUCKLAKE_*` settings, or Snowflake from the `SNOWFLAKE_*` settings ([ADR 0038](../../../docs/adrs/0038-serve-each-client-from-ducklake-or-snowflake.md)). The DuckLake attaches as `lake` with Postgres metadata schema `lake`, as dbt attaches it; the catalog password reaches libpq through `PGPASSWORD`, so it never appears in the attach string that DuckDB repeats in errors. A missing setting stops the run; nothing falls back to another target |
 | Environment | `ANALYTICS_ENVIRONMENT` must be `local`, `development` or `production`; CI is refused |

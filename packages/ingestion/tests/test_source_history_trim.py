@@ -16,8 +16,8 @@ from analytics_ingestion.kit.history_trim import (
     committed_trim,
     preview_trim,
 )
+from analytics_ingestion.kit.windowed import pipeline as windowed_pipeline
 from analytics_ingestion.shopify.history_trim import ORDERS, report
-from analytics_ingestion.shopify.order_source import windowed
 from tests.shopify_fakes import SHOP, FakeShop, order, refund
 from tests.source_environment import write_settings
 from tests.test_kit_coverage import NOON, coverage, ducklake
@@ -34,7 +34,7 @@ def test_trim_keeps_retained_orders_and_records_exact_counts(tmp_path: Path) -> 
     # This older order only exists in the unwindowed order-ID snapshot.
     shop.add(order(3, updated="2025-12-31T13:00:00Z", created="2025-12-31T12:00:00Z"))
     _ = run(tmp_path, shop)
-    pipeline = windowed().pipeline(write_settings(tmp_path))
+    pipeline = windowed_pipeline("shopify_orders", write_settings(tmp_path))
 
     counts = preview_trim(pipeline, FLOOR, ORDERS)
     # Order 3 never loaded into orders, so its ID waits for the next load.
@@ -97,7 +97,7 @@ def test_trim_refuses_a_preview_that_no_longer_matches(tmp_path: Path) -> None:
     shop = FakeShop()
     shop.add(order(1, created="2025-12-31T12:00:00Z"))
     _ = run(tmp_path, shop)
-    pipeline = windowed().pipeline(write_settings(tmp_path))
+    pipeline = windowed_pipeline("shopify_orders", write_settings(tmp_path))
     counts = preview_trim(pipeline, FLOOR, ORDERS)
     shop.add(order(2, created="2025-12-31T13:00:00Z"))
     _ = run(tmp_path, shop)
@@ -115,7 +115,7 @@ def test_trim_leaves_an_unfinished_dlt_package_and_raw_rows_alone(
     shop = FakeShop()
     shop.add(order(1, created="2025-12-31T12:00:00Z"))
     _ = run(tmp_path, shop)
-    pipeline = windowed().pipeline(write_settings(tmp_path))
+    pipeline = windowed_pipeline("shopify_orders", write_settings(tmp_path))
     counts = preview_trim(pipeline, FLOOR, ORDERS)
     _ = pipeline.extract(dlt.resource([{"pending": True}], name="unfinished"))
 
@@ -131,7 +131,7 @@ def test_a_failed_receipt_write_rolls_back_the_deletion(tmp_path: Path) -> None:
     shop = FakeShop()
     shop.add(order(1, created="2025-12-31T12:00:00Z"))
     _ = run(tmp_path, shop)
-    pipeline = windowed().pipeline(write_settings(tmp_path))
+    pipeline = windowed_pipeline("shopify_orders", write_settings(tmp_path))
     counts = preview_trim(pipeline, FLOOR, ORDERS)
     with pipeline.sql_client() as sql:
         _ = sql.execute_sql("create schema pipelines")

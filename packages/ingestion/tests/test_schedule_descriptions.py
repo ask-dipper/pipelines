@@ -6,7 +6,6 @@ from datetime import date, datetime
 
 from analytics_client_config import Refresh
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import Plan
@@ -22,15 +21,12 @@ LISTS = Table("lists", ("id",), None, "A fake snapshot.")
 
 
 def _source(*tables: Table) -> WindowedSource:
-    def unused_pipeline(_env: Mapping[str, str]) -> Pipeline:
-        raise AssertionError("not loaded")
-
     def unused_read(
         _env: Mapping[str, str], _start: datetime, _end: datetime
     ) -> DltSource:
         raise AssertionError("not loaded")
 
-    return WindowedSource("fake", tables, unused_pipeline, unused_read)
+    return WindowedSource("fake", tables, unused_read)
 
 
 PLAN = Plan(date(2026, 1, 1), Load("fake_load", "raw_fake"), None)

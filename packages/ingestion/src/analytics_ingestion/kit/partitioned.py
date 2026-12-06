@@ -109,7 +109,13 @@ from analytics_ingestion.kit.plan import (
     windowed_keys,
 )
 from analytics_ingestion.kit.runtime import resource_tag, target_name
-from analytics_ingestion.kit.windowed import Metadata, Table, WindowedSource, load
+from analytics_ingestion.kit.windowed import (
+    Metadata,
+    Table,
+    WindowedSource,
+    load,
+    pipeline,
+)
 
 # A failed window or snapshot reads the same again, so retrying it is safe.
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -223,7 +229,7 @@ def windowed_assets(
         )
         claim = incremental.held_back_windowed(context.instance, loading, span[1], at)
         if claim is not None and gap_free(context.instance, days.daily, span, loading):
-            coverage.publish(source.pipeline(os.environ), source.name, claim)
+            coverage.publish(pipeline(source.name, os.environ), source.name, claim)
         if plain:
             log_days(context, chosen, days.daily, (span, metadata))
         else:
@@ -287,7 +293,7 @@ def snapshot_assets(
         others = [key for key in daily.values() if key not in selected]
         claim = held_back(context.instance, others, started)
         if only_snapshots and claim is not None:
-            coverage.publish(source.pipeline(os.environ), source.name, claim)
+            coverage.publish(pipeline(source.name, os.environ), source.name, claim)
         yield from results(keys, chosen, metadata)
 
     return materialize

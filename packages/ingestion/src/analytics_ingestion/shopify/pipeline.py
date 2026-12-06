@@ -1,8 +1,7 @@
 """dlt plumbing shared by the Shopify sources.
 
-Column declarations, their dlt hints, the write settings every raw table uses,
-and the pipeline each source builds. Each source keeps its own pipeline name,
-so state and load packages stay separate.
+Column declarations, their dlt hints and the write settings every raw table
+uses.
 """
 
 from __future__ import annotations
@@ -18,11 +17,9 @@ from dlt.common.schema.typing import (
     TTableSchemaColumns,
 )
 from dlt.extract.resource import DltResource
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.schema import DECIMAL_PRECISION, DECIMAL_SCALE
 from analytics_ingestion.kit.windowed import Table
-from analytics_ingestion.shopify.settings import Settings
 
 ColumnType = Literal["text", "timestamp", "date", "bool", "bigint", "decimal"]
 Row = dict[str, object]
@@ -71,16 +68,6 @@ def nested_tables(table: str, children: Children) -> dict[str, list[tuple[str, s
         "__".join((table, *path)): [(c.name, c.data_type) for c in columns]
         for path, columns in children.items()
     }
-
-
-def pipeline(settings: Settings, name: str) -> Pipeline:
-    """The ``name`` pipeline for the configured shop; its state lives in the
-    destination, keyed by this pipeline name."""
-    handle = settings.shop_handle.replace("-", "_")
-    return settings.target.pipeline(
-        f"shopify_{name}_dlt_{settings.environment}_{handle}",
-        settings.dataset.lower(),
-    )
 
 
 def table_resource(

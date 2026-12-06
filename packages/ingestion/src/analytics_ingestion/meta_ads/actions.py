@@ -5,12 +5,7 @@ credited to the ad, their values and the spend per action. dlt loads each list
 as a nested table of ``ad_insights``.
 """
 
-from collections.abc import Iterable
-
 from dlt.common.data_types.typing import TDataType
-from dlt.pipeline.pipeline import Pipeline
-
-from analytics_ingestion.kit.tables import ensure_nested_tables
 
 # Meta stopped returning the 7d_view and 28d_view windows on 2026-01-12.
 WINDOWS = {"1d_click": "click_1d", "7d_click": "click_7d", "1d_view": "view_1d"}
@@ -27,9 +22,5 @@ ACTION: dict[str, tuple[TDataType, str]] = {
     "view_1d": ("decimal", "Figure for actions within 1 day of a view."),
 }
 
-
-def ensure_action_tables(pipeline: Pipeline, tables: Iterable[str]) -> None:
-    """Create each of the action ``tables`` that no insights row has needed
-    yet. dlt creates one only when a row first carries that kind of action."""
-    columns = [(name, data_type) for name, (data_type, _) in ACTION.items()]
-    ensure_nested_tables(pipeline, dict.fromkeys(tables, columns))
+# An action table's ``(column, dlt type)`` pairs, as a manifest declares it.
+ACTION_COLUMNS = tuple((name, data_type) for name, (data_type, _) in ACTION.items())

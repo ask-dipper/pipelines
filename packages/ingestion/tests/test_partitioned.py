@@ -16,13 +16,11 @@ import pytest
 from analytics_client_config import Refresh
 from analytics_client_config.run_tags import API_BUDGET, EXCLUSIVE_RESOURCE, STARTABLE
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.plan import DAYS_PER_RUN
-from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from tests.client_files import client
 from tests.duckdb_reads import coverage, raw_rows
@@ -61,9 +59,6 @@ class Recorder:
         # Plan.incremental for the definitions built on this source.
         self.incremental = incremental
         self.windows: list[tuple[datetime, datetime]] = []
-
-    def pipeline(self, env: Mapping[str, str]) -> Pipeline:
-        return target(env, NAME).source_pipeline("raw_fake")
 
     def read(
         self, _env: Mapping[str, str], start: datetime, end: datetime
@@ -115,10 +110,10 @@ def definitions(
         "sources:\n  roster: {history_start: 2026-07-01}\n",
         zone="America/New_York",
     )
-    source = WindowedSource(NAME, recorder.tables, recorder.pipeline, recorder.read)
+    source = WindowedSource(NAME, recorder.tables, recorder.read)
     plan = Plan(
         recorder.first,
-        Load(JOB, "raw_fake"),
+        Load(JOB, "raw_roster"),
         schedule,
         days_per_run=recorder.days_per_run,
         incremental=recorder.incremental,
@@ -186,7 +181,7 @@ def test_selecting_one_table_asset_loads_only_that_table(
     tables = raw_rows(
         database(tmp_path),
         "select table_name from information_schema.tables "
-        "where table_schema = 'raw_fake' and table_name not like '_dlt%'",
+        "where table_schema = 'raw_roster' and table_name not like '_dlt%'",
     )
     assert tables == [("events",)]
 
@@ -209,7 +204,7 @@ def test_coverage_is_claimed_only_once_no_table_misses_an_earlier_day(
         assert run(defs, instance, ("2026-07-03", "2026-07-03")).success
 
     assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 4, 4, tzinfo=UTC)}
-    assert raw_rows(database(tmp_path), "select count(*) from raw_fake.events") == [
+    assert raw_rows(database(tmp_path), "select count(*) from raw_roster.events") == [
         (2,)
     ]
 
@@ -237,7 +232,7 @@ def test_the_job_is_startable_serialized_and_retries_only_its_steps(
     tags = defs.resolve_job_def(JOB).tags
 
     assert tags[EXCLUSIVE_RESOURCE] == NAME
-    assert tags["analytics/dataset"] == "raw_fake"
+    assert tags["analytics/dataset"] == "raw_roster"
     assert API_BUDGET not in tags
     assert STARTABLE.items() <= tags.items()
     # A failed step retries by its policy; the run is not relaunched as well.
@@ -302,8 +297,8 @@ def test_an_unlisted_source_registers_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
 ) -> None:
     config = client(monkeypatch, tmp_path)
-    source = WindowedSource(NAME, TABLES, Recorder().pipeline, Recorder().read)
-    plan = Plan(FIRST, Load(JOB, "raw_fake"), None)
+    source = WindowedSource(NAME, TABLES, Recorder().read)
+    plan = Plan(FIRST, Load(JOB, "raw_roster"), None)
     assert list(partitioned_capture(config, env, source, plan).assets or []) == []
 
 
@@ -340,7 +335,7 @@ def test_a_snapshot_table_loads_on_its_own_without_days(
 
     assert result.success
     assert materialized(result) == {LISTS: 1}
-    assert raw_rows(database(tmp_path), "select id from raw_fake.lists") == [(1,)]
+    assert raw_rows(database(tmp_path), "select id from raw_roster.lists") == [(1,)]
 
 
 @pytest.mark.usefixtures("env")

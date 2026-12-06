@@ -8,7 +8,6 @@ import pytest
 
 from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit import partitioned
-from analytics_ingestion.veracore.source import source
 from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.source_environment import SETTINGS, VERACORE_CONNECTION, write_settings
@@ -83,9 +82,6 @@ def test_each_connection_signs_in_as_its_own_user_and_loads_its_own_dataset(
             f"select pick_slip_id from raw_veracore_{connection}.packages",
             connection,
         ) == [("902",)]
-    env = environment(tmp_path)
-    names = {source(name).pipeline(env).pipeline_name for name in ("a", "b")}
-    assert len(names) == 2
 
 
 def test_a_refused_sign_in_fails_only_that_connection(

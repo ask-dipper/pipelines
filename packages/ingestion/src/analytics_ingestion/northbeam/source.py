@@ -52,13 +52,11 @@ from dlt.common.data_types import TDataType
 from dlt.common.schema.typing import TWriteDispositionConfig
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.requests import Client
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth
 from dlt.sources.helpers.rest_client.client import RESTClient
 
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import (
@@ -166,14 +164,7 @@ def windowed(time_zone: str) -> WindowedSource:
     def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
         return read_days(partial(read, env), start, end, time_zone)
 
-    return WindowedSource(SOURCE, TABLES, pipeline, window)
-
-
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    """The account's pipeline; its state belongs to the account and
-    destination."""
-    client_id = text_value(SETTINGS.read(env), "client_id")
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=client_id)
+    return WindowedSource(SOURCE, TABLES, window)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:
