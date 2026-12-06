@@ -10,7 +10,7 @@ Dagster consumer.
 import os
 from collections.abc import Callable, Iterable, Mapping
 from datetime import date
-from typing import cast
+from typing import Protocol, cast, runtime_checkable
 
 import dagster as dg
 from analytics_client_config import Refresh, Windowed
@@ -28,6 +28,34 @@ from analytics_ingestion.registry import (
 )
 
 
+@runtime_checkable
+class _Scheduled(Protocol):
+    """Settings with a refresh cadence: every source's, and a Sheets tab's."""
+
+    @property
+    def schedule(self) -> Refresh | None: ...
+
+
+@runtime_checkable
+class _Dated(Protocol):
+    """A source's settings that name the first day of its history."""
+
+    @property
+    def history_start(self) -> date: ...
+
+
+@runtime_checkable
+class _Listed(Protocol):
+    """A connection's settings that list its tables by name."""
+
+    @property
+    def tables(self) -> Mapping[str, object]: ...
+
+
+def _schedule(settings: object) -> Refresh | None:
+    return settings.schedule if isinstance(settings, _Scheduled) else None
+
+
 def _plan(
     declaration: SourceDeclaration,
     options: object,
@@ -35,14 +63,12 @@ def _plan(
     *,
     settings: str | None,
 ) -> Plan:
-    first_day = cast(date | None, getattr(options, "history_start", None))
-    schedule = cast(Refresh | None, getattr(options, "schedule", None))
+    first_day = options.history_start if isinstance(options, _Dated) else None
+    schedule = _schedule(options)
     table_schedules: Mapping[str, Refresh | None] | None = None
-    if declaration.job_per_table:
-        tables = cast(Mapping[str, object], getattr(options, "tables", {}))
+    if declaration.job_per_table and isinstance(options, _Listed):
         table_schedules = {
-            name: cast(Refresh | None, getattr(tab, "schedule", None)) or schedule
-            for name, tab in tables.items()
+            name: _schedule(tab) or schedule for name, tab in options.tables.items()
         }
     return Plan(
         first_day,
