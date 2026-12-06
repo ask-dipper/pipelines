@@ -71,8 +71,8 @@ resources:
   asks the toolkit for each request, which sends it through the same
   host-bound session with the pipe's sign-in, fills in `http.setting(<name>)`
   for the settings `python.settings` lists, and replaces the pipe's secrets
-  in every response, binary ones too. `http.get` and `http.post` take `params`, `headers`,
-  `json`, `data` and `binary=True`, and return `status`, `ok`, `headers`,
+  in every response, binary ones too. `http.get` and `http.post` take
+  `params`, `headers`, `json`, `data` and `binary=True`, and return `status`, `ok`, `headers`,
   `text`, `content` and `json()`. A refused request raises `HttpError`. The
   code may import only the modules `contract.json` lists under
   `client_pipes.python.imports` (`code_rules.ALLOWED_IMPORTS`), and code that
