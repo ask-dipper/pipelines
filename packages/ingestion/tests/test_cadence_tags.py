@@ -24,8 +24,8 @@ VALID_ROLES = frozenset({REFRESH_ROLE, DAILY_AUDIT_ROLE, WEEKLY_AUDIT_ROLE})
 
 
 def _listing(source: str) -> str:
-    if source == "google_sheets":
-        return f"{source}.{CONNECTIONS[source]}.tables.products"
+    # A Google Sheets tab without a schedule of its own inherits its
+    # connection's, and its tags name that setting (ADR 0081).
     if source in CONNECTIONS:
         return f"{source}.{CONNECTIONS[source]}"
     return source

@@ -5,7 +5,9 @@ Date: 2026-11-24
 ## Status
 
 Accepted on 2026-11-24 by the owner. Loop Returns is the first source built
-this way; the others move one pull request at a time.
+this way; the others move one pull request at a time. Amended by
+[0081](0081-give-each-google-sheets-tab-its-own-job.md): a source may declare
+a job per table instead of its one job.
 
 ## Context
 

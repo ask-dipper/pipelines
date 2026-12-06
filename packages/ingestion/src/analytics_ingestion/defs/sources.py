@@ -67,9 +67,7 @@ def _plan(
     schedule = _schedule(options)
     table_schedules: Mapping[str, Refresh | None] | None = None
     if declaration.job_per_table and isinstance(options, _Listed):
-        table_schedules = {
-            name: _schedule(tab) or schedule for name, tab in options.tables.items()
-        }
+        table_schedules = {name: _schedule(tab) for name, tab in options.tables.items()}
     return Plan(
         first_day,
         job,

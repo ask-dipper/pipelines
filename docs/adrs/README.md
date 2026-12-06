@@ -68,7 +68,7 @@ rules for implementing those choices.
 | 0055 | [Look at a raw dataset through a job](0055-look-at-a-raw-dataset-through-a-job.md) | Accepted |
 | 0056 | [Say why a pipe's run failed](0056-say-why-a-pipes-run-failed.md) | Accepted |
 | 0057 | [Run loads of different sources together where the warehouse allows](0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md) | Accepted; amended by 0059 and 0060 |
-| 0058 | [Sources are orchestrator-agnostic: a manifest and a window load](0058-sources-are-orchestrator-agnostic.md) | Accepted |
+| 0058 | [Sources are orchestrator-agnostic: a manifest and a window load](0058-sources-are-orchestrator-agnostic.md) | Accepted; amended by 0081 |
 | 0059 | [Run DuckLake loads together](0059-run-ducklake-loads-together.md) | Accepted; amended by 0060 and 0064 |
 | 0060 | [Check a draft's rules beside any run](0060-check-a-drafts-rules-beside-any-run.md) | Accepted |
 | 0061 | [Delete data through named jobs](0061-delete-data-through-named-jobs.md) | Accepted; amended by 0062 and extended by 0065, 0068, 0071 and 0072 |
@@ -77,9 +77,9 @@ rules for implementing those choices.
 | 0064 | [Retry DuckLake commits and build once per history load](0064-retry-ducklake-commits-and-build-once-per-history-load.md) | Accepted |
 | 0065 | [Trim source history without turning the source off](0065-trim-history-through-reviewed-named-jobs.md) | Accepted |
 | 0066 | [Add declared raw columns after an upgrade](0066-add-declared-raw-columns-after-an-upgrade.md) | Accepted; job and sensor amended by 0074 |
-| 0067 | [Let any source have named connections](0067-let-any-source-have-named-connections.md) | Accepted; naming and uniqueness rules superseded by 0069 |
+| 0067 | [Let any source have named connections](0067-let-any-source-have-named-connections.md) | Accepted; naming and uniqueness rules superseded by 0069; amended by 0081 |
 | 0068 | [Name a Google Sheets tab by its ID](0068-name-a-google-sheets-tab-by-its-id.md) | Accepted; the list of tabs and the tab drop job superseded by 0071 |
-| 0069 | [Give named connections to connectors](0069-give-named-connections-to-connectors.md) | Accepted |
+| 0069 | [Give named connections to connectors](0069-give-named-connections-to-connectors.md) | Accepted; amended by 0081 |
 | 0070 | [Declare each source once in each package](0070-declare-each-source-once-in-each-package.md) | Accepted |
 | 0071 | [List and drop a connection's tables one way](0071-list-and-drop-a-connections-tables-one-way.md) | Accepted |
 | 0072 | [Protect client models when dropping source staging](0072-protect-client-models-when-dropping-source-staging.md) | Accepted |
@@ -91,6 +91,7 @@ rules for implementing those choices.
 | 0078 | [Keep a week of DuckLake history](0078-keep-a-week-of-ducklake-history.md) | Accepted by the owner on 2026-12-06 |
 | 0079 | [Build only what changed since the last build](0079-build-only-what-changed-since-the-last-build.md) | Accepted by the owner on 2026-12-06 |
 | 0080 | [Count a run as a load by its tag](0080-count-a-run-as-a-load-by-its-tag.md) | Accepted |
+| 0081 | [Give each Google Sheets tab its own job](0081-give-each-google-sheets-tab-its-own-job.md) | Accepted |
 
 ## Convention
 
