@@ -91,11 +91,15 @@ models:
       +materialized: view
       # The marker belongs to this view, not its name. Replacing the view
       # with a client relation must not transfer the right to delete it.
+      # A build may leave a view in place only when its hooks are these,
+      # which the leading comment marks (dbt_state, ADR 0079).
       +pre-hook: >-
+        {# toolkit hook #}
         {% if model.config.materialized == 'view' and config.persist_relation_docs() %}
         {{ exceptions.raise_compiler_error("Disable persist_docs.relation on toolkit staging views: their comments record ownership for source_drop.") }}
         {% endif %}
       +post-hook: >-
+        {# toolkit hook #}
         {% if model.config.materialized == 'view' %}
         comment on view {{ this }} is '{{ model.unique_id | replace("'", "''") }}'
         {% endif %}

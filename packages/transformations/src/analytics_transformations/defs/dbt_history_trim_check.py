@@ -10,7 +10,7 @@ from analytics_client_config import HISTORY_TRIM_SOURCES, raw_dataset_name
 from analytics_client_config.run_tags import RULES_LANE, STARTABLE
 
 from analytics_transformations.client_project import ProjectError, client_project
-from analytics_transformations.dbt_runs import Where, run_dbt
+from analytics_transformations.dbt_runs import Where, parse_build
 from analytics_transformations.defs.dbt_docs import docs_namespace
 from analytics_transformations.manifest_values import mapping, read_json, sequence, text
 
@@ -80,7 +80,7 @@ def check_project(
         ):
             project_env = project.environment(env)
             where = Where(project.path, docs_namespace(project_env), Path(target))
-            run_dbt(project_env, "parse", where)
+            parse_build(project_env, where)
             check_manifest(
                 read_json(where.target / "manifest.json"), config.source, dataset
             )

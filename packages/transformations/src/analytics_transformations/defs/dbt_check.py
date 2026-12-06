@@ -7,7 +7,9 @@ that ``ref`` and a ``name``. The run reads the project from that commit
 builds it, tests included, into ``<environment>_check_<name>``, the name's
 runs of underscores each brought to one: schemas such as
 ``development_check_orders_staging`` and ``development_check_orders_marts``,
-apart from the ones people read.
+apart from the ones people read. When the environment's namespace keeps a
+successful build, it builds only what the draft changes and what depends on
+it, reading the rest from that build (``dbt_state``, ADR 0079).
 
 Like ``dbt_build``, it fails fast when an enabled source still has an
 unmigrated legacy raw schema, and skips toolkit staging whose raw tables have
@@ -45,7 +47,9 @@ from pydantic import Field
 
 from analytics_transformations.client_project import client_project
 from analytics_transformations.dbt_runs import (
+    EVERYTHING,
     BuiltRelation,
+    Narrowing,
     NodeResult,
     Unloaded,
     Where,
@@ -53,13 +57,24 @@ from analytics_transformations.dbt_runs import (
     dbt_build,
     failure_reason,
     log_skipped,
+    parse_build,
     reject_skipped_dependents,
     results,
-    run_dbt,
+    run_operation,
     unloaded,
 )
+from analytics_transformations.dbt_state import (
+    KeptBuild,
+    changed,
+    draft_changes,
+    last_build,
+    narrowable,
+    same_macros,
+    seeds_compared,
+    still_kept,
+)
 from analytics_transformations.defs.dbt_docs import docs_namespace
-from analytics_transformations.drops import active_runs, run_setting
+from analytics_transformations.drops import DROP_NAMESPACE, active_runs, run_setting
 from analytics_transformations.manifest_checks import ManifestProblems, check_manifest
 from analytics_transformations.manifest_values import Problem, read_json
 
@@ -103,6 +118,9 @@ class Report:
     # Each broken model check, when the rules step stopped it.
     problems: Sequence[Problem] = ()
     skipped: Unloaded = Unloaded()
+    # The namespace whose last build the check read unchanged nodes from;
+    # empty when it built everything.
+    deferred_to: str = ""
 
     def metadata(
         self,
@@ -123,6 +141,7 @@ class Report:
             "problems": dg.MetadataValue.json([asdict(each) for each in self.problems]),
             "skipped_raw_tables": dg.MetadataValue.json(list(self.skipped.tables)),
             "skipped_models": dg.MetadataValue.json(list(self.skipped.models)),
+            "deferred_to": dg.MetadataValue.text(self.deferred_to),
         }
 
 
@@ -151,6 +170,52 @@ def check(
     return run_check(env, draft, build=True)
 
 
+@dataclass(frozen=True)
+class _Plan:
+    """What a check builds, and the kept build it reads the rest from."""
+
+    narrowing: Narrowing = EVERYTHING
+    kept: KeptBuild | None = None
+    deferred_to: str = ""
+
+
+def _plan(
+    env: Mapping[str, str], where: Where, skipped: Unloaded, manifest: object
+) -> _Plan:
+    """Build only what the draft changes when the environment's namespace
+    keeps a build to read the rest from; build everything when it keeps
+    none or the draft changes nothing dbt builds (ADR 0079)."""
+    namespace = docs_namespace(env)
+    narrow = narrowable(manifest) and seeds_compared(manifest)
+    kept = last_build(env, where, namespace) if narrow else None
+    kept = kept if kept is not None and same_macros(manifest, kept) else None
+    modified = [] if kept is None else changed(env, where, kept, skipped)
+    if kept is None or not modified:
+        return _Plan()
+    return _Plan(draft_changes(manifest, kept, skipped, modified), kept, namespace)
+
+
+def _build(
+    env: Mapping[str, str], where: Where, skipped: Unloaded, plan: _Plan
+) -> None:
+    """Build as ``plan`` says; fail when a build wrote to the namespace the
+    check read from meanwhile, as the check may have read two builds."""
+    try:
+        dbt_build(env, where, skipped, plan.narrowing)
+    except RuntimeError:
+        _still_kept(env, plan)
+        raise
+    _still_kept(env, plan)
+
+
+def _still_kept(env: Mapping[str, str], plan: _Plan) -> None:
+    if plan.kept is not None and not still_kept(env, plan.deferred_to, plan.kept):
+        raise RuntimeError(
+            f"a dbt build of {plan.deferred_to} ran while the check read from "
+            "it; run the check again"
+        )
+
+
 def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Report:
     """As ``check``; ``build=False`` stops after the model checks, so the
     warehouse is never opened."""
@@ -164,8 +229,9 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
         dbt_env = project.environment(env)
         step = "parse"
         skipped = Unloaded()
+        deferred_to = ""
         try:
-            run_dbt(dbt_env, "parse", where)
+            parse_build(dbt_env, where)
             step = "rules"
             manifest = read_json(where.target / "manifest.json")
             check_manifest(manifest, namespace=namespace)
@@ -173,7 +239,12 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
                 step = "build"
                 skipped = unloaded(dbt_env, where)
                 reject_skipped_dependents(manifest, skipped)
-                dbt_build(dbt_env, where, skipped)
+                plan = _plan(dbt_env, where, skipped, manifest)
+                deferred_to = plan.deferred_to
+                # Start from an empty scratch namespace, so none of an
+                # earlier check of this name is left to read.
+                _ = run_operation(dbt_env, DROP_NAMESPACE, {}, where)
+                _build(dbt_env, where, skipped, plan)
                 if skipped.models and not results(where.target):
                     tables = ", ".join(skipped.tables) or "none"
                     raise RuntimeError(
@@ -191,6 +262,7 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
                 step=step,
                 problems=problems,
                 skipped=skipped,
+                deferred_to=deferred_to,
             )
             reason = failure_reason(str(error), nodes)
             raise dg.Failure(reason, metadata=report.metadata()) from None
@@ -203,6 +275,7 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
             config_from_ref,
             relations,
             skipped=skipped,
+            deferred_to=deferred_to,
         )
 
 

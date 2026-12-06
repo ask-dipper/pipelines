@@ -23,10 +23,10 @@ from pydantic import Field
 from analytics_transformations.client_project import ProjectError, client_project
 from analytics_transformations.dbt_runs import Where, run_operation
 from analytics_transformations.defs import dbt_check
-from analytics_transformations.drops import dropped
+from analytics_transformations.drops import DROP_NAMESPACE, dropped
 
 JOB_NAME = "dbt_check_drop"
-MACRO = "analytics_drop_namespace"
+MACRO = DROP_NAMESPACE
 # What a run reports: the namespace, and each schema dropped from it.
 METADATA = ("namespace", "dropped")
 
