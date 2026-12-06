@@ -5,6 +5,7 @@ Date: 2026-11-22
 ## Status
 
 Accepted by the owner on 2026-11-22, who chose it for developers only.
+Amended on 2026-12-06, when the owner chose to let it run on the local target.
 
 ## Context
 
@@ -44,8 +45,14 @@ hand.
 - **Its lane is `check`** ([0054](0054-run-a-check-beside-a-load-where-the-warehouse-allows.md)),
   so a look runs beside a load where the warehouse allows, and stops after 5
   minutes.
-- **Not on the local target.** There each source loads a DuckDB file of its
-  own, which a person opens directly.
+- **On the local target, the source's own file.** There each source loads a
+  DuckDB file of its own, and a dataset `raw_<target>` lives in
+  `<target>.duckdb` under its state folder. The look opens that file
+  read-only, so it writes nothing there and makes no file before the first
+  load. DuckDB lets no other process open a file while a load writes it, so
+  a local look fails until that load ends. *(Amended 2026-12-06: it ran only
+  against a warehouse, and a person opened the file directly. A tool on the
+  local target could not look at all.)*
 - **Who sees rows is the tool's decision.** Sample rows are raw source rows
   and may hold personal data. The job reports them as they are; the tool that
   started it decides who may start a look and who sees values.
