@@ -7,6 +7,17 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- GA4 has staging. Each report (`traffic_acquisition`, `landing_pages`,
+  `ecommerce_items`, `events`, `devices_geo`) and `report_evidence` has a
+  `stg_ga4__` model of the same name, keyed by `report_date` and the
+  report's dimensions. Revenue is `purchase_revenue_amount` or
+  `item_revenue_amount`, in the currency `stg_ga4__report_evidence`
+  records for the day. `stg_ga4__report_evidence.time_zone` warns in every
+  build when the property's zone differs from `reporting_time_zone`.
+  `contract.json` lists the models under `staging.by_source.ga4`. Upgrade
+  step: none; a client with `ga4` in `client.yaml` builds them in its next
+  `dbt_build`.
+
 - Breaking: `contract.json` lists the sources `source_history_trim` trims,
   `drop_jobs.jobs.source_history_trim.sources`, as a list of names in place
   of a map from each source to its exclusive-resource tag (#251). Every job

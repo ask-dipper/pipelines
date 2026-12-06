@@ -44,7 +44,7 @@ create table raw_ga4.landing_pages as
 select {DAY}, '/products/wool-throw' as landing_page, {SESSIONS}, {PURCHASES};
 create table raw_ga4.ecommerce_items as
 select {DAY}, 'SKU-1' as item_id, 'Wool throw' as item_name,
-    'Fixture' as item_brand, 'Blankets' as item_category,
+    'Acme' as item_brand, 'Throws' as item_category,
     cast(40 as bigint) as items_viewed, cast(6 as bigint) as items_added_to_cart,
     cast(2 as bigint) as items_purchased,
     cast(170.25 as decimal(38, 9)) as item_revenue;
