@@ -120,7 +120,7 @@ def read_settings(env: Mapping[str, str], source: str) -> dict[str, object]:
     """Parse the source's settings file; errors name the file, never its content."""
     path = settings_path(env, source)
     try:
-        value: object = json.loads(path.read_text())  # pyright: ignore[reportAny]  # json.loads returns Any; the result is narrowed below.
+        value = cast(object, json.loads(path.read_text()))
     except OSError:
         raise ValueError(f"{path} must be a readable settings file") from None
     except ValueError:
