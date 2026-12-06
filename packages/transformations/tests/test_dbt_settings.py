@@ -123,6 +123,6 @@ def test_settings_are_not_comparable_when_project_flags_fail_on_a_warning(
 ) -> None:
     env, where = _project(tmp_path)
 
-    _write(where.project / "dbt_project.yml", "flags:\n  warn_error: true\n")
+    _write(where.project / "dbt_project.yml", "flags: {warn_error: true}\n")
 
     assert not comparable(settings(env, where))

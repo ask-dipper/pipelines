@@ -66,7 +66,13 @@ costs repeated on every run, whatever had changed:
   that calls it, is always re-created: its SQL lists the
   connections that had loaded when it was built. So is a view a unit test
   tests, since dbt runs a unit test only with its model, and every view of
-  a client's own: its SQL may come from the warehouse, as with `run_query`. Only DuckDB and DuckLake leave views in
+  a client's own: its SQL may come from the warehouse, as with `run_query`.
+  So is a toolkit view with a hook besides the toolkit's own, which mark
+  themselves with `{# toolkit hook #}`: a client's hook runs on every build.
+  A run after a change of any macro, which a model can call while it builds
+  without dbt noting it, builds everything, and a narrowed build ignores
+  `DBT_DEFER` (`--no-defer`), so it reads each kept view in its own
+  namespace. Only DuckDB and DuckLake leave views in
   place; Snowflake fixes a `select *` view's columns when it creates it, so
   there every build re-creates them.
 - **A build of a `ref` re-creates everything.** Publishing an approved commit

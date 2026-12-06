@@ -60,6 +60,9 @@ RELATION_TYPES = ("model", "seed", "snapshot", "function")
 NODE_TYPES = ("seed", "snapshot", "test", "unit_test", "function")
 TOOLKIT_PACKAGE = "analytics_toolkit"
 UNION_CONNECTIONS = f"macro.{TOOLKIT_PACKAGE}.union_connections"
+# What starts each of the toolkit's own hooks, which a kept view needs no
+# rerun of: one checks its config, the other comments it.
+TOOLKIT_HOOK = "{# toolkit hook #}"
 
 
 @dataclass(frozen=True)
@@ -245,7 +248,35 @@ def _is_view(node: object, readers: set[str]) -> bool:
     config = mapping(entry["config"])
     view = entry["resource_type"] == "model" and config["materialized"] == "view"
     ours = entry.get("package_name") == TOOLKIT_PACKAGE
-    return view and ours and not _reads_connections(entry, readers)
+    return (
+        view
+        and ours
+        and _toolkit_hooks(config)
+        and not _reads_connections(entry, readers)
+    )
+
+
+def _toolkit_hooks(config: Mapping[str, object]) -> bool:
+    """Whether a node runs only the toolkit's hooks: a hook a client adds
+    runs on each build, so a view with one is re-created."""
+    hooks = [
+        hook
+        for kind in ("pre-hook", "post-hook")
+        for hook in sequence(config.get(kind) or [])
+    ]
+    return all(text(mapping(hook)["sql"]).startswith(TOOLKIT_HOOK) for hook in hooks)
+
+
+def same_macros(manifest: object, kept: KeptBuild) -> bool:
+    """Whether every macro is as in ``kept``. A model may call a macro only
+    while it builds, which dbt does not note, so a changed macro may change a
+    model ``state:modified`` does not select."""
+
+    def macros(found: object) -> dict[str, object]:
+        listed = mapping(mapping(found).get("macros") or {})
+        return {id_: mapping(macro).get("macro_sql") for id_, macro in listed.items()}
+
+    return macros(manifest) == macros(read_json(kept.folder / MANIFEST))
 
 
 def narrowable(manifest: object) -> bool:
