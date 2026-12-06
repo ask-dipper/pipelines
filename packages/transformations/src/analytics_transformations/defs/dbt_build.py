@@ -105,6 +105,9 @@ ENDED_HISTORY = [
 # the sensor looks this far back. A history load runs for hours or days; one
 # that runs longer asks for no build when it ends (ADR 0064).
 ENDED_LOOKBACK = timedelta(days=30)
+# Run monitoring stops a build that runs longer, so a hung build does not hold
+# the dbt project's tag, and lake maintenance, forever (ADR 0078).
+MAX_RUNTIME = timedelta(hours=4)
 
 
 class BuildConfig(dg.Config):
@@ -379,7 +382,12 @@ def build_definitions(build_after_loads: bool) -> dg.Definitions:
             "repository it reads the latest committed project unless a ref is set."
         ),
         executor_def=dg.in_process_executor,
-        tags={**STARTABLE, **WORK_LANE, **DBT_PROJECT},
+        tags={
+            **STARTABLE,
+            **WORK_LANE,
+            **DBT_PROJECT,
+            "dagster/max_runtime": str(int(MAX_RUNTIME.total_seconds())),
+        },
     )
     sensor = dg.SensorDefinition(
         name=SENSOR_NAME,

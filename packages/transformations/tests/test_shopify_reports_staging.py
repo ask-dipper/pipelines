@@ -5,10 +5,10 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from analytics_transformations.manifest_values import mapping, read_json, sequence, text
+from tests.model_build import Staging, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -75,32 +75,18 @@ def utc(instant: datetime) -> datetime:
     return instant.replace(tzinfo=None)
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Build the three sources through the model gates: the manifest checks,
-    every test, and declared column types against the built ones."""
-    _ = build_sources(
-        monkeypatch,
-        raw,
-        "shopify_sessions",
-        "shopify_landing_pages",
-        "shopify_costs",
-        namespace="reports",
-        datasets={},
-    )
-
-
-def write_raw(raw: Path) -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW)
+STAGING = Staging(
+    ("shopify_sessions", "shopify_landing_pages", "shopify_costs"),
+    namespace="reports",
+    raw=RAW,
+)
 
 
 def test_reports_are_renamed_typed_and_keyed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "reports.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     # An instant is stored in UTC; an unknown bot classification stays unknown.
     assert rows(
@@ -197,9 +183,38 @@ def test_a_report_row_read_twice_fails_its_grain(
     # The doubled sessions rows include NULL groups, which the test counts
     # as equal, so a nullable grouping column cannot hide a doubled day.
     raw = tmp_path / "reports.duckdb"
-    write_raw(raw)
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(f"insert into {table} select * from {table}")
-
     with pytest.raises(RuntimeError, match=test):
-        build(raw, monkeypatch)
+        _ = STAGING.build(
+            monkeypatch, raw, f"insert into {table} select * from {table};"
+        )
+
+
+def test_a_shop_in_another_zone_than_the_reporting_zone_warns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The client reports in New York. A Los Angeles shop's report days start
+    # three hours after order dates do, so a join on date would misattribute.
+    built = STAGING.build(
+        monkeypatch,
+        tmp_path / "reports.duckdb",
+        "update raw_shopify_costs.costs set shop_time_zone = 'America/Los_Angeles';",
+    )
+
+    # dbt shortens long test names, so name each test by the model it checks.
+    nodes = mapping(mapping(read_json(built / "manifest.json"))["nodes"])
+    statuses = {
+        text(mapping(nodes[text(result["unique_id"])])["attached_node"]): text(
+            result["status"]
+        )
+        for result in map(
+            mapping, sequence(mapping(read_json(built / "run_results.json"))["results"])
+        )
+        if text(result["unique_id"]).startswith(
+            "test.analytics_toolkit.matches_reporting"
+        )
+    }
+    assert statuses == {
+        "model.analytics_toolkit.stg_shopify_costs__sale_costs": "warn",
+        "model.analytics_toolkit.stg_shopify_landing_pages__landing_pages": "pass",
+        "model.analytics_toolkit.stg_shopify_sessions__sessions": "pass",
+    }

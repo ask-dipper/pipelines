@@ -2,10 +2,9 @@
 
 from pathlib import Path
 
-import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt("+stg_okendo__reviews")
@@ -44,18 +43,14 @@ from (values ('r1', 'shopify-123', 'approved'), ('r2', 'shopify-x', 'pending'),
 """
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW)
-    _ = build_sources(monkeypatch, raw, "okendo", namespace="okendo")
+STAGING = Staging(("okendo",), namespace="okendo", raw=RAW)
 
 
 def test_reviews_are_renamed_typed_and_keyed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "okendo.duckdb"
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,

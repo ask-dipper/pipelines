@@ -50,7 +50,8 @@ class Plan:
     # sources draw from one quota and should take turns in the run queue.
     api_budget: str | None = None
     # When set, one job and optional refresh schedule is built per table
-    # (keyed by table name) instead of one combined job for the whole source.
+    # instead of one combined job for the whole source (ADR 0081). Each
+    # table's own schedule, or None where it takes ``schedule``.
     table_schedules: Mapping[str, Refresh | None] | None = None
     # What the windowed rows are, for schedule descriptions, such as
     # "Gorgias ticket updates".

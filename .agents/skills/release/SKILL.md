@@ -49,7 +49,7 @@ Scope: only cut and build the Pipelines toolkit release here. Client repository 
    git commit -m "Release toolkit <version>"
    git push -u origin HEAD:refs/heads/release-<version>
    ```
-5. A pushed branch does not start CI. Start the full check on the release branch, then wait for `Check / pick-runner` and `Check / check` to finish and pass on the PR's head SHA:
+5. A pushed branch does not start CI. Start the full check on the release branch, then wait for `Check / check` to finish and pass on the PR's head SHA:
    ```sh
    gh workflow run check.yml --repo ask-dipper/pipelines --ref release-<version>
    ```

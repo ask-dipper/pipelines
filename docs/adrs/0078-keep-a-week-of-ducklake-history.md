@@ -8,7 +8,9 @@ Accepted by the owner on 2026-12-06, who chose to keep 7 days of time
 travel. Extends [0038](0038-serve-each-client-from-ducklake-or-snowflake.md),
 whose DuckLake clients now expire old snapshots, and relies on
 [0064](0064-retry-ducklake-commits-and-build-once-per-history-load.md)'s
-retries for commits that race it.
+retries for commits that race it. Amended on 2026-12-06, when the owner chose
+to make its settle period outlast every run limit, not a 4-hour one that
+three kinds of run exceeded.
 
 ## Context
 
@@ -50,10 +52,21 @@ A writer committing throughout an expiry carried on without an error.
   `ducklake_expire_snapshots` for snapshots older than the window, but the
   newest one at or before its start, which a read of the lake as it was then
   resolves to (the current one is always newer), `ducklake_cleanup_old_files` for files expired
-  more than a day ago, and `ducklake_delete_orphaned_files` for files no
-  snapshot lists that are more than a day old. A day is longer than any
-  run's maximum runtime (4 hours), so no run still reading an expired
-  snapshot, or about to commit a file it wrote, loses a file under it.
+  more than the settle period ago, and `ducklake_delete_orphaned_files` for
+  files no snapshot lists that are older than the settle period. The settle
+  period is the longest any run may last plus an hour, so no run still
+  reading an expired snapshot, or about to commit a file it wrote, loses a
+  file under it. *(Amended 2026-12-06: it was a day, against a stated 4-hour
+  longest run, while Shopify orders ran for 6 hours, a weekly audit for a
+  day and a build without limit.)*
+- **Every run has a limit, and the settle period follows the longest.** The
+  instance stops a run without its own `dagster/max_runtime` after 6 hours
+  (`run_monitoring.max_runtime_seconds`), and `dbt_build` stops after 4. Each
+  night the job reads its code location's job limits, a weekly audit's day
+  and the instance's default, and adds an hour; today that is 25 hours. A job
+  in the dbt code location declares no limit above the instance's, which a
+  test there holds. With run monitoring off, or no default, the job fails
+  and deletes nothing.
 - **`lake_maintenance_schedule` starts it every night**, in the 1:00 hour
   of the client's reporting time zone, at a minute derived from its name. It
   is running from the start, unlike a source's schedules, since a lake no one

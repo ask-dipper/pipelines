@@ -14,7 +14,7 @@ client and the local target, whose loads write DuckDB files, have neither.
 
 import os
 from collections.abc import Iterator, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import dagster as dg
 from analytics_client_config import ClientConfig, load
@@ -28,7 +28,8 @@ from analytics_ingestion.kit.dagster import (
     cron,
     tick,
 )
-from analytics_ingestion.kit.lake_maintenance import maintain
+from analytics_ingestion.kit.lake_maintenance import maintain, settle_period
+from analytics_ingestion.kit.partitioned_schedules import WEEKLY_MAX_RUNTIME
 from analytics_ingestion.kit.runtime import target
 
 JOB_NAME = "lake_maintenance"
@@ -38,6 +39,33 @@ LAKE_ENVIRONMENTS = ("development", "production")
 # The first run on a lake that has never been maintained expires every
 # snapshot it made, which takes longest.
 MAX_SECONDS = 4 * 60 * 60
+MAX_RUNTIME = "dagster/max_runtime"
+
+
+def run_limits(
+    repository: dg.RepositoryDefinition, instance: dg.DagsterInstance
+) -> list[timedelta]:
+    """Every limit a run may run under: each job's here, a weekly audit's,
+    and the instance's for a run with none, which jobs elsewhere, such as
+    ``dbt_build``, stay within. Raises ``dg.Failure`` when run monitoring is
+    off or sets no default, since then a run may outlast any settle period."""
+    default = instance.run_monitoring_max_runtime_seconds
+    if not instance.run_monitoring_enabled or not default:
+        raise dg.Failure(
+            "Run monitoring is off or sets no max_runtime_seconds, so a run "
+            "may outlast any settle period and lose a file it reads or writes."
+        )
+    declared = (job.tags.get(MAX_RUNTIME) for job in repository.get_all_jobs())
+    return [
+        timedelta(seconds=default),
+        WEEKLY_MAX_RUNTIME,
+        *(timedelta(seconds=int(tag)) for tag in declared if tag),
+    ]
+
+
+def settle_for(context: dg.OpExecutionContext) -> timedelta:
+    """The settle period of this run's code location and instance."""
+    return settle_period(run_limits(context.repository_def, context.instance))
 
 
 def _days(env: Mapping[str, str]) -> int:
@@ -53,19 +81,23 @@ def _days(env: Mapping[str, str]) -> int:
 )
 def maintain_lake(context: dg.OpExecutionContext) -> dg.Output[None]:
     days = _days(os.environ)
+    settle = settle_for(context)
     lake = target(os.environ, JOB_NAME)
-    done = maintain(lake.destination(), days, datetime.now(UTC))
+    done = maintain(lake.destination(), days, datetime.now(UTC), settle)
     context.log.info(
-        "Kept %d days of snapshots: expired %d, deleted %d old and %d orphaned files",
+        "Kept %d days of snapshots: expired %d, deleted %d old and %d orphaned "
+        "files older than %s",
         days,
         done.snapshots,
         done.files,
         done.orphans,
+        settle,
     )
     return dg.Output(
         None,
         metadata={
             "time_travel_days": dg.MetadataValue.int(days),
+            "settle_hours": dg.MetadataValue.float(settle / timedelta(hours=1)),
             "snapshots_expired": dg.MetadataValue.int(done.snapshots),
             "files_deleted": dg.MetadataValue.int(done.files),
             "orphaned_files_deleted": dg.MetadataValue.int(done.orphans),

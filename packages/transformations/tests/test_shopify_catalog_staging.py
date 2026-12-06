@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.model_build import build_sources, rows, utc
+from tests.model_build import Staging, rows, utc
 from tests.shopify_catalog_fixtures import PRODUCT_TABLES, Rows, write_tables
 from tests.shopify_inventory_fixtures import INVENTORY_TABLES
 
@@ -107,22 +107,18 @@ INVENTORY: Rows = {
 }
 
 
+STAGING = Staging(("shopify_products", "shopify_inventory"), namespace="catalog")
+
+
 def build(
     root: Path, monkeypatch: pytest.MonkeyPatch, products: Rows, inventory: Rows
 ) -> Path:
-    """Build both sources through the model gates: the manifest checks, every
-    test, and declared column types against the built ones."""
+    """Write ``products`` and ``inventory`` as raw rows and build both sources;
+    return the database."""
     raw = root / "catalog.duckdb"
     write_tables(raw, "raw_shopify_products", PRODUCT_TABLES, products)
     write_tables(raw, "raw_shopify_inventory", INVENTORY_TABLES, inventory)
-    _ = build_sources(
-        monkeypatch,
-        raw,
-        "shopify_products",
-        "shopify_inventory",
-        namespace="catalog",
-        datasets={},
-    )
+    _ = STAGING.build(monkeypatch, raw)
     return raw
 
 

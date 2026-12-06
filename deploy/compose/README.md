@@ -204,17 +204,12 @@ supplementary group to launch runs as non-root users.
 
 ## CI checks
 
-`.github/workflows/check.yml` first runs a small `pick-runner` job on
-GitHub's hosted `ubuntu-24.04` runner. It reads the
-organization's GitHub Actions minutes for the month from the billing API,
-using the `ACTIONS_BILLING_TOKEN` organization secret. Below 2,900 of the
-3,000 included minutes, `check` runs on GitHub's `ubuntu-24.04` runner. At
-or above that, or when the token or the API fails, it runs on Blacksmith's
-4-core ARM runner, `blacksmith-4vcpu-ubuntu-2404-arm`, which uses Blacksmith's
-free monthly minutes and then paid ones. Both use the same Ubuntu image with
-Docker; `check` installs Compose 5 for the machine's architecture. A manual run
-can choose the runner with its `runner` input. Choosing Blacksmith also runs
-`pick-runner` there, so that option works when GitHub blocks hosted minutes.
+`.github/workflows/check.yml` runs `check` on GitHub's hosted `ubuntu-24.04`
+runner, which is free for a public repository. A manual run can choose
+Blacksmith's 4-core ARM runner, `blacksmith-4vcpu-ubuntu-2404-arm`, with its
+`runner` input, for when GitHub's runners are unavailable; Blacksmith bills its
+own minutes. Both use the same Ubuntu image with Docker; `check` installs
+Compose 5 for the machine's architecture.
 
 `check` first scans the full history for secrets with gitleaks, using
 `.gitleaks.toml`. Only a push to `main` starts it; a pushed branch does not,

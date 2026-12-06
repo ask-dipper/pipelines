@@ -36,6 +36,13 @@ Jobs in `work` and `check` also carry `analytics/uses-warehouse: true`, which
 the instance limits to the warehouse's writers; `dbt_rules` only parses, so it
 opens no warehouse and runs beside a load even on DuckDB.
 
+Run monitoring stops a run past its `dagster/max_runtime` tag, and a run
+without one after 6 hours (`max_runtime_seconds`), such as a backfill started
+from an asset. Lake maintenance deletes a DuckLake file only once it is older
+than the longest of these limits plus an hour
+([ADR 0078](../../docs/adrs/0078-keep-a-week-of-ducklake-history.md)), so a
+job's limit is part of that guarantee.
+
 Jobs that share writable state declare the `analytics/exclusive-resource` run
 tag with the same value. The queued coordinator admits only one run per unique
 resource value, including named jobs launched manually, so the rule still holds

@@ -4,10 +4,9 @@ staging renamed, typed and keyed; a deleted customer's events leave."""
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt("source:rivo+")
@@ -152,24 +151,24 @@ select 'w-91' as id, 'view' as action_type,
 """
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute("create schema raw_rivo")
-        for table, columns in TABLES.items():
-            _ = db.execute(
-                f"create table raw_rivo.{table} ({columns}, "
-                "_dlt_load_id varchar, _dlt_id varchar)"
-            )
-        _ = db.execute(ROWS)
-    _ = build_sources(monkeypatch, raw, "rivo", namespace="rivo")
+STAGING = Staging(
+    ("rivo",),
+    namespace="rivo",
+    raw="create schema raw_rivo;\n"
+    + "".join(
+        f"create table raw_rivo.{table} ({columns}, "
+        "_dlt_load_id varchar, _dlt_id varchar);\n"
+        for table, columns in TABLES.items()
+    )
+    + ROWS,
+)
 
 
 def test_events_keep_revocations_and_drop_customers_rivo_no_longer_lists(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "rivo.duckdb"
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,
@@ -200,7 +199,7 @@ def test_every_rivo_table_stages_its_rows(
     """Each raw table's row reaches its staging model, so a filter or join
     that drops every row fails here."""
     raw = tmp_path / "rivo.duckdb"
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     models = sorted(
         path.stem for path in (ROOT / "dbt/models/staging/rivo").glob("stg_*.sql")

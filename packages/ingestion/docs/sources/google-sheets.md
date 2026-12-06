@@ -81,7 +81,11 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 - A connection's `schedule` block (or a tab's own `tables.<table>.schedule`
   override) adds `google_sheets_<connection>_<table>_refresh_schedule`, stopped
   at first, reading that tab at its cadence, from `every_5_minutes`. It skips
-  while a run of the job is active.
+  while a run of the job is active. Its `analytics/cadence-setting` and
+  `analytics/time-setting` tags name the setting in force: the tab's own
+  `schedule`, or the connection's when the tab has none (ADR 0081).
+- In `contract.json`, `<table>` in the job name is a key of the connection's
+  `tables`, as `<connection>` is the connection's name.
 - Coverage (`google_sheets.<connection>` in `pipelines.coverage`) moves to
   the start of the oldest tab's last read once every tab has been read.
 

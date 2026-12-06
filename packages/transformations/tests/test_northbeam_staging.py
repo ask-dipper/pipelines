@@ -7,11 +7,10 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
 from analytics_transformations.manifest_values import mapping, read_json, sequence, text
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt("+stg_northbeam__ad_attribution_daily")
@@ -59,20 +58,17 @@ def select(values: dict[str, str]) -> str:
     return "select " + ", ".join(f"{values[name]} as {name}" for name in names)
 
 
-def write_raw(raw: Path, *more: dict[str, str]) -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(
-            "create schema raw_northbeam;\n"
-            f"create table raw_northbeam.sales as {select(SALE)};\n"
-            + "".join(
-                f"insert into raw_northbeam.sales {select(SALE | values)};\n"
-                for values in more
-            )
-        )
+def sale(values: dict[str, str]) -> str:
+    """Insert a sale that differs from ``SALE`` in ``values``."""
+    return f"insert into raw_northbeam.sales {select(SALE | values)};\n"
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _ = build_sources(monkeypatch, raw, "northbeam", namespace="northbeam")
+STAGING = Staging(
+    ("northbeam",),
+    namespace="northbeam",
+    raw="create schema raw_northbeam;\n"
+    f"create table raw_northbeam.sales as {select(SALE)};\n",
+)
 
 
 def test_text_becomes_typed_and_keyed(
@@ -89,9 +85,7 @@ def test_text_becomes_typed_and_keyed(
         "revenue_attributed": "''",
         "revenue_attributed_first_time": "''",
     }
-    write_raw(raw, cash)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw, sale(cash))
 
     assert rows(
         raw,
@@ -115,7 +109,7 @@ def test_an_unknown_accounting_mode_fails_the_build(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "northbeam.duckdb"
-    write_raw(raw, {"accounting_mode": "'Something new'"})
+    unknown = sale({"accounting_mode": "'Something new'"})
 
     with pytest.raises(RuntimeError, match="not_null_stg_northbeam"):
-        build(raw, monkeypatch)
+        _ = STAGING.build(monkeypatch, raw, unknown)

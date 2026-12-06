@@ -11,6 +11,8 @@ VeraCore systems on one host. Extends
 Its naming and uniqueness rules are superseded by
 [0069](0069-give-named-connections-to-connectors.md): a connection belongs
 to a connector and loads `raw_<source>_<connection>`. The rest stands.
+[0081](0081-give-each-google-sheets-tab-its-own-job.md) loads each table of a
+Google Sheets connection by its own `<source>_<connection>_<table>_load`.
 
 ## Context
 

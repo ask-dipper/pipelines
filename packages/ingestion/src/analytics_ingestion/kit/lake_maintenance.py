@@ -10,19 +10,20 @@ DuckLake's own maintenance, in this order:
    only expired snapshots used, such as replaced views and inlined tables,
    go with them, and the files only they read are scheduled for deletion.
 2. ``ducklake_cleanup_old_files``: delete the files scheduled for deletion
-   more than ``SETTLE`` ago, so no run still reading an expired snapshot
-   loses a file under it.
+   more than the settle period ago, so no run still reading an expired
+   snapshot loses a file under it.
 3. ``ducklake_delete_orphaned_files``: delete files under the data path that
-   no snapshot lists and that are older than ``SETTLE``, such as a failed
-   write's. A younger file may be one a running load is about to commit.
+   no snapshot lists and that are older than the settle period, such as a
+   failed write's. A younger file may be one a running load is about to
+   commit.
 
-``SETTLE`` is longer than any run's maximum runtime. The job holds the dbt
-project's exclusive tag, so no build runs beside it; a load that commits
-meanwhile wins or retries the race for the next snapshot as it does against
-any writer (``DUCKLAKE_RETRIES``).
+The settle period (``settle_period``) is the longest any run may last, plus
+``MARGIN``. The job holds the dbt project's exclusive tag, so no build runs
+beside it; a load that commits meanwhile wins or retries the race for the
+next snapshot as it does against any writer (``DUCKLAKE_RETRIES``).
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -31,8 +32,9 @@ from dlt.common.destination import TDestinationReferenceArg
 
 from analytics_ingestion.kit.runtime import LAKE
 
-# Longer than any run's maximum runtime, the longest of which is four hours.
-SETTLE = timedelta(days=1)
+# Beyond the longest run limit: run monitoring stops a run past its limit
+# within a minute, and a stopped run may still commit what it wrote.
+MARGIN = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -48,16 +50,25 @@ def _timestamp(moment: datetime) -> str:
     return f"TIMESTAMPTZ '{moment.isoformat()}'"
 
 
+def settle_period(limits: Iterable[timedelta]) -> timedelta:
+    """How old a file must be before maintenance deletes it: the longest of
+    ``limits``, every limit a run may run under, plus ``MARGIN`` (ADR 0078)."""
+    return max(limits) + MARGIN
+
+
 def maintain(
-    destination: TDestinationReferenceArg, time_travel_days: int, now: datetime
+    destination: TDestinationReferenceArg,
+    time_travel_days: int,
+    now: datetime,
+    settle: timedelta,
 ) -> Maintained:
     """Expire the snapshots of the lake at ``destination`` older than
-    ``time_travel_days`` before ``now``, then delete the files nothing can
-    read any more. ``now`` is timezone-aware."""
+    ``time_travel_days`` before ``now``, then delete the files nothing has
+    read or listed for ``settle``. ``now`` is timezone-aware."""
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
     window = _timestamp(now - timedelta(days=time_travel_days))
-    settled = _timestamp(now - SETTLE)
+    settled = _timestamp(now - settle)
     # The dataset is only where the client would make tables; this makes none.
     client = dlt.dataset(destination, "pipelines").sql_client
     with client:

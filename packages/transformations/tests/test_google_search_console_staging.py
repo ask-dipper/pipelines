@@ -8,7 +8,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 REPORTS = ("site_daily", "page_daily", "query_daily", "search_appearance_daily")
 # Real dbt project nodes these tests execute (ADR 0026).
@@ -55,8 +55,8 @@ def test_reports_and_sitemaps_are_renamed_and_typed(
     with duckdb.connect(str(raw)) as db:
         _ = db.execute(RAW)
 
-    _ = build_sources(
-        monkeypatch, raw, "google_search_console", namespace="search_console"
+    _ = Staging(("google_search_console",), namespace="search_console").build(
+        monkeypatch, raw
     )
 
     schema = "search_console_staging"

@@ -8,7 +8,8 @@ Accepted by the owner on 2026-12-01, after a review of named connections
 found a connector with several sources could not take a second account.
 Replaces the naming and uniqueness rules of
 [0067](0067-let-any-source-have-named-connections.md); the rest of 0067
-stands.
+stands. Amended by [0081](0081-give-each-google-sheets-tab-its-own-job.md),
+which gives each Google Sheets table its own job.
 
 ## Context
 

@@ -4,11 +4,10 @@ without the records Gorgias's delete events name."""
 from pathlib import Path
 from typing import cast
 
-import duckdb
 import pytest
 import yaml
 
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -119,7 +118,7 @@ def raw_tables() -> dict[str, dict[str, str]]:
     }
 
 
-def write_raw(raw: Path) -> None:
+def raw_sql() -> str:
     statements = ["create schema raw_gorgias;"]
     for table, columns in raw_tables().items():
         declared = ", ".join(f"{name} {kind}" for name, kind in columns.items())
@@ -130,21 +129,17 @@ def write_raw(raw: Path) -> None:
                 f"insert into raw_gorgias.{table} ({', '.join(values)}) "
                 f"values ({', '.join(values.values())});"
             )
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute("\n".join(statements))
+    return "\n".join(statements)
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _ = build_sources(monkeypatch, raw, "gorgias", namespace="gorgias")
+STAGING = Staging(("gorgias",), namespace="gorgias", raw=raw_sql())
 
 
 def test_records_come_through_renamed_with_utc_instants(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "gorgias.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,
@@ -190,9 +185,7 @@ def test_a_record_gorgias_deleted_is_left_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "gorgias.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     # Ticket 2 was merged away and deleted; the trashed ticket 3 stays.
     assert rows(

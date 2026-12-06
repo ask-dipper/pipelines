@@ -472,8 +472,13 @@ def test_a_schedule_block_adds_a_stopped_refresh_for_each_tab(
     }
     assert set(by_job) == {JOB, PRICES_JOB}
     assert by_job[JOB].default_status == dg.DefaultScheduleStatus.STOPPED
+    # Products inherits its connection's schedule, so its tags name that
+    # setting; prices sets its own (ADR 0081).
     assert by_job[JOB].tags["analytics/cadence-setting"] == (
-        "sources.google_sheets.c.tables.products.schedule.refresh"
+        "sources.google_sheets.c.schedule.refresh"
+    )
+    assert by_job[JOB].tags["analytics/time-setting"] == (
+        "sources.google_sheets.c.schedule.at"
     )
     assert by_job[PRICES_JOB].tags["analytics/cadence-setting"] == (
         "sources.google_sheets.c.tables.prices.schedule.refresh"

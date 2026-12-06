@@ -26,6 +26,7 @@ Each source loads its own dataset (`raw_<source>`):
 | `ad_accounts` | The ad account: currency and time zone | Snapshot: one row, replaced on every read |
 | `campaigns`, `ad_sets`, `ads` | Objects changed in the window, archived ones included | Windowed on `updated_time`, merged on `id` |
 | `campaign_ids`, `ad_set_ids`, `ad_ids` | Every id Meta lists now, with when the listing began | Snapshot, replaced on every read |
+| `listings` | When each ids table's latest listing began | Written with each ids table, merged on `listed_table` |
 | `ad_creatives` | The creative each of those ads shows | Read through `ads`, merged on `id` |
 | `ad_images`, `ad_videos` | Library images and videos those creatives name | Read through `ad_creatives`, merged on `id` |
 
@@ -83,6 +84,8 @@ writes `ad_accounts`.
   it, and rejects `DELETED` as a status filter. So `campaign_ids`,
   `ad_set_ids` and `ad_ids` list every id Meta has now, ids only, each row
   with `listed_at`, when the listing began, and are replaced on every read.
+  Each listing also writes its start to `listings`, one row per ids table,
+  once every page is read, so a listing that finds nothing still counts.
   Raw keeps a deleted object's row; staging marks its `status` and
   `effective_status` `DELETED` when the latest listing left it out and it
   was last read before that listing began. Its row stays, because insights

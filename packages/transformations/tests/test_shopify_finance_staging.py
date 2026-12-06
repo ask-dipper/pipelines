@@ -5,10 +5,9 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -82,33 +81,23 @@ select '{SHOP}' as shop_id, date '2026-11-01' as day,
 """
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Build the four sources through the model gates: the manifest checks,
-    every test, and declared column types against the built ones."""
-    _ = build_sources(
-        monkeypatch,
-        raw,
+STAGING = Staging(
+    (
         "shopify_gift_cards",
         "shopify_store_credit_summaries",
         "shopify_store_credit_transactions",
         "shopify_subscriptions",
-        namespace="finance",
-        datasets={},
-    )
-
-
-def write_raw(raw: Path) -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW)
+    ),
+    namespace="finance",
+    raw=RAW,
+)
 
 
 def test_finance_reports_are_renamed_typed_and_keyed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "finance.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     # Signs and unknown amounts stay as Shopify gave them.
     assert rows(

@@ -184,9 +184,10 @@ The startable job `raw_look` takes one of those dataset names and reports, as
 run metadata, each of its tables with the columns and types the warehouse
 stores, or one named `table` with up to 5 of its rows
 ([ADR 0055](../../../docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)). It
-loads nothing, refuses a dataset no load names, and runs only against a
-warehouse, not the local target's DuckDB files. Sample rows are raw and may
-hold personal data.
+loads nothing and refuses a dataset no load names. On the local target it
+opens the DuckDB file of the source that loads the dataset, read-only, and
+fails while a load writes that file. Sample rows are raw and may hold
+personal data.
 
 The startable job `google_sheets_tabs` takes a Google Sheets `connection`'s
 name and a `spreadsheet_id` and reports, as run metadata, each of that

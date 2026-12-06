@@ -6,10 +6,9 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 ACTIONS = ("actions", "action_values", "costs_per_action")
 SPLITS = {
@@ -117,6 +116,9 @@ create table raw_meta_ads_objects.ad_set_ids as
 select '11' as id, {LISTED_AT};
 create table raw_meta_ads_objects.ad_ids as
 select '101' as id, {LISTED_AT};
+create table raw_meta_ads_objects.listings as
+select * from (values ('campaign_ids'), ('ad_set_ids'), ('ad_ids')) as t(listed_table),
+    (select {LISTED_AT});
 
 create table raw_meta_ads_objects.ad_creatives as
 select 'c1' as id, '1234' as account_id, 'Creative 1' as name,
@@ -177,30 +179,23 @@ create table raw_meta_ads_breakdowns.ad_insights_{split}__action_values as
 )
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _ = build_sources(
-        monkeypatch,
-        raw,
+STAGING = Staging(
+    (
         "meta_ads_objects",
         "meta_ads_insights",
         "meta_ads_breakdowns",
         "meta_ads_hourly",
-        namespace="meta",
-    )
-
-
-def write_raw(raw: Path, extra: str = "") -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW + extra)
+    ),
+    namespace="meta",
+    raw=RAW,
+)
 
 
 def test_objects_are_renamed_and_instants_are_utc(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "meta.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,
@@ -239,7 +234,8 @@ def test_an_object_meta_no_longer_lists_is_marked_deleted_and_kept(
     raw = tmp_path / "meta.duckdb"
     # Campaign 2 changed before the listing and is not in it: deleted.
     # Campaign 3 was created after the listing began: not yet listed.
-    write_raw(
+    _ = STAGING.build(
+        monkeypatch,
         raw,
         """
 insert into raw_meta_ads_objects.campaigns
@@ -247,11 +243,9 @@ insert into raw_meta_ads_objects.campaigns
 values
     ('2', 'Gone', 'PAUSED', 'PAUSED', timestamptz '2026-10-02 00:00:00+00'),
     ('3', 'New', 'ACTIVE', 'ACTIVE', timestamptz '2026-10-04 00:00:00+00');
-delete from raw_meta_ads_objects.ad_ids;
+delete from raw_meta_ads_objects.listings where listed_table = 'ad_ids';
 """,
     )
-
-    build(raw, monkeypatch)
 
     assert rows(
         raw,
@@ -268,13 +262,29 @@ delete from raw_meta_ads_objects.ad_ids;
     ) == [("101", "ACTIVE")]
 
 
+def test_a_listing_that_finds_nothing_marks_every_earlier_object_deleted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = tmp_path / "meta.duckdb"
+    # Every ad set is gone: the latest listing ran and found none.
+    _ = STAGING.build(monkeypatch, raw, "delete from raw_meta_ads_objects.ad_set_ids;")
+
+    assert rows(
+        raw,
+        "select ad_set_id, status, effective_status "
+        "from meta_staging.stg_meta_ads_objects__ad_sets",
+    ) == [("11", "DELETED", "DELETED")]
+    assert rows(
+        raw,
+        "select campaign_id, status from meta_staging.stg_meta_ads_objects__campaigns",
+    ) == [("1", "ACTIVE")]
+
+
 def test_insights_and_their_actions_are_keyed_by_ad_and_day(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "meta.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     day = date(2026, 10, 30)
     assert rows(
@@ -313,9 +323,7 @@ def test_breakdowns_hours_and_video_metrics_are_keyed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "meta.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     day = date(2026, 10, 30)
     assert rows(
@@ -357,9 +365,7 @@ def test_creatives_join_to_the_image_and_video_library(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "meta.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,

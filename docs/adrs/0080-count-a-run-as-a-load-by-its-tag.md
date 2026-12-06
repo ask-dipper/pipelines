@@ -4,8 +4,8 @@ Date: 2026-12-06
 
 ## Status
 
-Proposed. Records the rule the build after loads has followed since
-2026-12-05, for the owner to accept. Once accepted, it amends
+Accepted by the owner on 2026-12-06. Records the rule the build after loads
+has followed since 2026-12-05. Amends
 [0044](0044-build-a-clients-dbt-project-after-its-loads.md), whose sensor
 counted every successful run in the ingestion code location.
 
