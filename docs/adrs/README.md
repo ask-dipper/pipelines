@@ -89,6 +89,7 @@ rules for implementing those choices.
 | 0076 | [Reserve major versions for shape changes](0076-reserve-major-versions-for-shape-changes.md) | Accepted |
 | 0077 | [Pair source refreshes with described audit schedules](0077-pair-source-refreshes-with-described-audit-schedules.md) | Accepted |
 | 0078 | [Keep a week of DuckLake history](0078-keep-a-week-of-ducklake-history.md) | Accepted by the owner on 2026-12-06 |
+| 0079 | [Count a run as a load by its tag](0079-count-a-run-as-a-load-by-its-tag.md) | Proposed |
 
 ## Convention
 
