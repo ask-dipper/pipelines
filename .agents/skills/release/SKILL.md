@@ -1,77 +1,41 @@
 ---
 name: release
-description: Cut a numbered Pipelines toolkit release PR, merge it to main with a merge commit, and build the versioned toolkit images. Use when the user asks to release Pipelines or bump its toolkit VERSION.
+description: Explain, retry or recover a Pipelines toolkit release, and build a released version's images. Use when the user asks to release Pipelines, bump its toolkit VERSION, or build a version's images.
 ---
 
 # Release the Pipelines Toolkit
 
-Follow [engineering-standards.md](../../../engineering-standards.md) ("Containers and releases"), [ADR 0036](../../../docs/adrs/0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md), [ADR 0042](../../../docs/adrs/0042-ship-a-contract-with-each-release.md), and [release.sh](../../../scripts/platform.d/release.sh).
+Releases are automatic ([ADR 0082](../../../docs/adrs/0082-release-every-passing-push-to-main.md), [engineering-standards.md](../../../engineering-standards.md), "Containers and releases"). Never edit `VERSION` or `examples/sample-client/toolkit.env` by hand, and never open a release pull request: `scripts/ci_docs.py` refuses both.
 
-Scope: only cut and build the Pipelines toolkit release here. Client repository upgrades and Dipper coordination stay outside this skill.
+Scope: the toolkit release and its images. Moving a client's pin stays outside this skill.
 
-## 1. Pre-flight and version selection
+## How a release happens
 
-1. Fetch `origin/main` and confirm the working tree is clean before branching:
-   ```sh
-   git fetch origin main && git status --short
-   ```
-2. Read [CHANGELOG.md](../../../CHANGELOG.md) under `## Unreleased`. Confirm the section is non-empty and that every user-visible entry states its upgrade step (or says none is needed), and that any breaking contract change starts with `Breaking:`.
-3. Inspect what changed since the last release commit (`git log -n 1 --format=%H -- VERSION`):
-   - Check the current `VERSION` in [VERSION](../../../VERSION) (`MAJOR.MINOR.PATCH`).
-   - Compare [contract.json](../../../contract.json) against that last release commit (`git diff <last-release-sha> origin/main -- contract.json`).
-   - Pick the next version:
-     - **Major** (`(MAJOR + 1).0.0`) when `contract.json` removed, renamed or retyped an entry, or made an optional setting required, or any entry under `## Unreleased` starts with `Breaking:` (ADR 0076). A changed tuning value, such as `days_per_run`, is not a major change.
-     - **Minor** (`MAJOR.(MINOR + 1).0`) otherwise.
-4. Confirm the target `<version>` with the user unless they already named it.
+1. A change users would notice adds an entry under `## Unreleased` in [CHANGELOG.md](../../../CHANGELOG.md), ending with its upgrade step or "Upgrade step: none." A change of shape starts with "Breaking:" ([ADR 0076](../../../docs/adrs/0076-reserve-major-versions-for-shape-changes.md)); a fix that changes nothing else starts with "Fix:".
+2. When that change reaches `main`, the `check` workflow runs every check, every dbt test and the upgrade rehearsal. Once they pass, its `release` job runs [release.py](../../../scripts/release.py): "Breaking:" raises the first number, "Fix:" entries only the last, anything else the middle. It commits "Release v<version>", tags it and publishes a [GitHub release](https://github.com/ask-dipper/pipelines/releases).
+3. Pull before the next push to `main`, since the release commit lands after yours.
 
-## 2. Create the 3-file release PR
+## To release what is waiting
 
-1. Branch cleanly off `origin/main` without tracking `origin/main`:
-   ```sh
-   git checkout --no-track -b release-<version> origin/main
-   ```
-2. Edit **only** these three files:
-   - [VERSION](../../../VERSION): set to `<version>` (`MAJOR.MINOR.PATCH`).
-   - [CHANGELOG.md](../../../CHANGELOG.md): rename `## Unreleased` to `## <version>` and add an empty `## Unreleased` section above it.
-   - [examples/sample-client/toolkit.env](../../../examples/sample-client/toolkit.env): set `TOOLKIT_VERSION=<version>`.
-3. Verify the release files and guards locally:
-   ```sh
-   git diff --check && sh scripts/check-versions.sh && python3 scripts/contract.py && python3 scripts/ci_docs.py origin/main && sh scripts/test-release.sh
-   ```
-   Confirm `git status --short` lists only `CHANGELOG.md`, `VERSION`, and `examples/sample-client/toolkit.env`.
-   Then rehearse the upgrade from the previous release ([ADR 0075](../../../docs/adrs/0075-rehearse-raw-upgrades.md)); stop if it fails:
-   ```sh
-   ./scripts/platform local upgrade
-   ```
-4. Commit with subject `Release toolkit <version>`, push the branch explicitly, and open a PR against `main` titled `Release toolkit <version>`:
-   ```sh
-   git add -- CHANGELOG.md VERSION examples/sample-client/toolkit.env
-   git commit -m "Release toolkit <version>"
-   git push -u origin HEAD:refs/heads/release-<version>
-   ```
-5. A pushed branch does not start CI. Start the full check on the release branch, then wait for `Check / check` to finish and pass on the PR's head SHA:
-   ```sh
-   gh workflow run check.yml --repo ask-dipper/pipelines --ref release-<version>
-   ```
+When `## Unreleased` on `main` has entries but no release came, as after a failed or skipped run, start the check by hand on `main` and watch it:
 
-> **Never** run `./scripts/platform local release` before the release PR is merged. `release.sh` stamps each image with `org.opencontainers.image.revision` and refuses to rebuild the same `<version>` from a different commit.
+```sh
+gh workflow run check.yml --repo ask-dipper/pipelines --ref main
+gh run watch --repo ask-dipper/pipelines "$(gh run list --repo ask-dipper/pipelines -w check.yml -L 1 --json databaseId -q '.[0].databaseId')"
+```
 
-## 3. Merge and build immutable release images
+When a tag exists without its GitHub release, the same run publishes it from the tag.
 
-1. Merge the PR using a **merge commit** (never squash or rebase) so the released commit stays in `main` history:
-   ```sh
-   gh pr merge <pr-url> --repo ask-dipper/pipelines --merge --match-head-commit <head-sha>
-   ```
-2. Record `<merge-sha>` from `gh pr view <pr-url> --repo ask-dipper/pipelines --json state,mergeCommit` (`state == "MERGED"`), fetch `origin/main`, and verify `origin/main` points at `<merge-sha>`:
-   ```sh
-   git fetch origin main
-   test "$(git rev-parse origin/main)" = "<merge-sha>"
-   ./scripts/platform local release "<merge-sha>"
-   ```
-3. Verify all three toolkit images exist and carry the exact merge commit revision label:
-   ```sh
-   for component in control-plane ingestion transformations; do
-     docker image inspect --format "{{.RepoTags}} {{ index .Config.Labels \"org.opencontainers.image.revision\" }}" "analytics-$component:<version>"
-   done
-   ```
-4. Report the PR URL, merge commit SHA, built image IDs, and remind the operator to fast-forward any local `main` checkout used for `contract.json` and upgrade pinned client repositories one at a time per [CHANGELOG.md](../../../CHANGELOG.md).
+## Build a version's images
+
+On the machine that runs a client, build the images from the tag. [release.sh](../../../scripts/platform.d/release.sh) refuses to rebuild a version from another commit.
+
+```sh
+git fetch --tags origin
+./scripts/platform local release v<version>
+for component in control-plane ingestion transformations; do
+  docker image inspect --format "{{.RepoTags}} {{ index .Config.Labels \"org.opencontainers.image.revision\" }}" "analytics-$component:<version>"
+done
+```
+
+Report the version, its GitHub release, and the image revisions. To upgrade a client, follow the release's notes, set `TOOLKIT_VERSION` in its `toolkit.env`, and run its `./check`.

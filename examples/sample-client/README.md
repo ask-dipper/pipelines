@@ -50,10 +50,13 @@ another toolkit version without editing `toolkit.env`, run
 ## Pin and upgrade the toolkit
 
 `toolkit.env` holds the only pin. Each toolkit release lists its breaking
-changes and upgrade steps in the toolkit's `CHANGELOG.md`. To upgrade, follow
-ADR 0036:
+changes and upgrade steps in the toolkit's `CHANGELOG.md` and in its
+[GitHub release](https://github.com/ask-dipper/pipelines/releases). To
+upgrade, follow ADR 0036:
 
-1. Load the new toolkit images and set `TOOLKIT_VERSION` in `toolkit.env`.
+1. Build the new toolkit images in the toolkit checkout with
+   `./scripts/platform local release v<version>`, and set `TOOLKIT_VERSION`
+   in `toolkit.env`.
 2. Fix anything the release notes list, then run `./check`. Then check against
    the client's development target.
 3. Stop scheduled runs, deploy the new version, and run any data change the

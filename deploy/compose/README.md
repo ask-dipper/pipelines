@@ -134,7 +134,10 @@ GitHub runs these checks on a GitHub or Blacksmith runner ([CI checks](#ci-check
 asks the change router (`scripts/ci_docs.py`) which checks the working tree
 needs compared with that commit, including uncommitted and untracked files.
 It checks links in the changed documentation, fails a change to
-`contract.json` that leaves `CHANGELOG.md` untouched, and runs only the selected
+`contract.json` that leaves `CHANGELOG.md` untouched, fails a change to
+`VERSION` or the sample client's `toolkit.env` that is not a tagged release
+commit ([ADR 0082](../../docs/adrs/0082-release-every-passing-push-to-main.md)),
+and runs only the selected
 package checks. When the router also selects integration, it says to run
 `./scripts/platform ci verify --base origin/main`. This keeps package selection
 and adds the complete integration checks. Naming a package still runs that
@@ -146,7 +149,8 @@ package, using the router's dbt selection:
 | `size-limits.json` or `suppressions.json` only | The repository checks that run before any package |
 | `packages/NAME/tests/` only | Selected package checks |
 | Other files under `packages/NAME/` | Selected package checks plus integration |
-| A release, the rehearsal's files, `deploy/compose/` or the upgrade code | The above plus the upgrade rehearsal |
+| A release commit's `VERSION` and sample pin, which ran every check before it was made | Nothing more |
+| The rehearsal's files, `deploy/compose/` or the upgrade code | The above plus the upgrade rehearsal |
 | Shared tooling, deployment, unknown paths, or missing history | All packages plus integration |
 
 Within the transformations check, tests that execute the real dbt project run
@@ -222,6 +226,16 @@ any branch (`gh workflow run check.yml --ref BRANCH`), runs every check through
 `ci verify`, unless its `scope` input is `changed`. Each night the workflow
 runs only the upgrade rehearsal on `main`, unless `main` has had no commit for
 a day. Each run uses its own Compose project, so cleanup removes its volumes.
+
+A push or manual run on `main` whose `CHANGELOG.md` has entries under
+`## Unreleased` is a release
+([ADR 0082](../../docs/adrs/0082-release-every-passing-push-to-main.md)): it
+runs every check through `ci verify` without a base, which includes every dbt
+test and the upgrade rehearsal. Once `check` passes, the `release` job runs
+`scripts/release.py`, commits "Release v<version>" to `main`, tags it and
+publishes a GitHub release. When `main` moved on during the checks, it
+releases nothing, and the newer push's run releases both. A run on `main` is
+not cancelled by a newer push, so a release is never cut off halfway.
 
 Running the same checks locally is optional, for faster feedback while
 iterating. For package changes, start with

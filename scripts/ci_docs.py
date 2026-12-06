@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from release import PIN_FILE, release_problems
+
 
 def is_doc(name: str) -> bool:
     path = Path(name)
@@ -60,14 +62,15 @@ LANES = (*PACKAGES, SAMPLE_CLIENT)
 # Allowances that check.sh checks on every run, before any package; no
 # package or image reads them.
 ROOT_CHECKED = {"size-limits.json", "suppressions.json"}
+# Only a release changes these (ADR 0082), after the full check and the
+# upgrade rehearsal passed, so a later change's checks leave them out.
+RELEASE_FILES = ("VERSION", PIN_FILE)
 
 
 # What the upgrade rehearsal runs, and the code that upgrades a client's data
 # (ADR 0075): a file, or a folder that ends in a slash. A change to any of
 # them rehearses the upgrade; every other change leaves it to the nightly run.
 UPGRADE_PATHS = (
-    # A release.
-    "VERSION",
     "scripts/platform",
     "scripts/platform.d/upgrade.sh",
     "scripts/platform.d/release.sh",
@@ -104,7 +107,7 @@ def select_lanes(names: list[str]) -> tuple[list[str], bool]:
     if not names:
         return list(LANES), True
     for name in names:
-        if is_doc(name) or name in ROOT_CHECKED:
+        if is_doc(name) or name in ROOT_CHECKED or name in RELEASE_FILES:
             continue
         # Every Python package and image depends on the client configuration.
         if name.startswith("packages/client-config/") and not name.startswith(
@@ -151,7 +154,7 @@ def dbt_checks(name: str) -> str:
     """Which dbt project tests a changed path needs: none, changed, or all."""
     if name in DBT_ENVIRONMENT:
         return "all"
-    if is_doc(name):
+    if is_doc(name) or name in RELEASE_FILES:
         return "none"
     # These inputs sit outside the dbt project and its Python import graph.
     # Client configuration drives sources/targets; sample files are test fixtures.
@@ -239,6 +242,46 @@ def check_changelog(names: list[str]) -> None:
         raise ValueError(message)
 
 
+def git_text(*args: str) -> str:
+    return subprocess.run(
+        ["git", *args], check=True, capture_output=True, text=True
+    ).stdout
+
+
+def check_releases(base: str, head: str | None = None) -> None:
+    """Only the release job changes VERSION and the sample pin (ADR 0082): each
+    commit since base that changes them is a release with its tag."""
+    if head is None and git_paths(
+        "diff", "--name-only", "-z", "HEAD", "--", *RELEASE_FILES
+    ):
+        message = (
+            f"{' or '.join(RELEASE_FILES)} changed. Only the release job in "
+            "check.yml changes them (ADR 0082)."
+        )
+        raise ValueError(message)
+    commits = git_text("rev-list", "--first-parent", f"{base}..{head or 'HEAD'}")
+    for commit in commits.split():
+        if not git_paths(
+            "diff", "--name-only", "-z", f"{commit}^1", commit, "--", *RELEASE_FILES
+        ):
+            continue
+        version = git_text("show", f"{commit}:VERSION").strip()
+        problems = release_problems(
+            version,
+            git_text("show", f"{commit}:CHANGELOG.md"),
+            git_text("show", f"{commit}:{PIN_FILE}"),
+        )
+        if not git_text("tag", "--points-at", commit, "--list", f"v{version}"):
+            problems.append(f"No tag v{version} points at it.")
+        if problems:
+            message = (
+                f"{commit[:12]} changed a release file, but is not a release. "
+                "Only the release job in check.yml changes "
+                f"{' or '.join(RELEASE_FILES)} (ADR 0082). {' '.join(problems)}"
+            )
+            raise ValueError(message)
+
+
 def main() -> None:
     """Route BASE HEAD, BASE and the working tree, or (no base) everything."""
     arguments = sys.argv[1:]
@@ -252,6 +295,8 @@ def main() -> None:
     # An unknown change runs every check, including every Markdown link.
     check_docs(names or git_paths("ls-files", "-z", "*.md"))
     check_changelog(names)
+    if names:
+        check_releases(*arguments)
     print(
         f"docs_only={str(bool(names) and all(is_doc(name) for name in names)).lower()}"
     )

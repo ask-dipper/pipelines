@@ -7,6 +7,15 @@
 # its changes to the next run. A run started by hand runs everything, unless
 # its scope is `changed`.
 #
+# A push or manual run on main whose CHANGELOG.md has entries under
+# "## Unreleased" is a release (ADR 0082): it runs every check, every dbt test
+# and the upgrade rehearsal, and once they pass, the `release` job commits the
+# new VERSION, changelog and sample pin to main, tags it `v<version>` and
+# publishes a GitHub release. Its commit, made with the workflow's token,
+# starts no run of its own. When the version VERSION names has a tag but no
+# GitHub release, as when publishing failed after the push, the next run on
+# main publishes it.
+#
 # Each night it rehearses an upgrade from the last release to main
 # (ADR 0075), unless main has not changed for a day. A push rehearses only
 # when the change router says the change needs it.
@@ -42,9 +51,11 @@ on:
         default: auto
 
 concurrency:
-  # The nightly rehearsal and a push to main do not cancel each other.
+  # The nightly rehearsal and a push to main do not cancel each other. On main
+  # a run is never cut off, so a release is never cut off halfway: a newer
+  # push waits, and only the newest waiting one runs.
   group: check-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || 'push' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -57,6 +68,9 @@ jobs:
     # Python 3 and ShellCheck. The next step adds Compose 5.
     runs-on: ${{ inputs.runner == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 90
+    outputs:
+      release: ${{ steps.pending.outputs.release }}
+      publish: ${{ steps.pending.outputs.publish }}
     env:
       # Each run gets its own Compose project, and cleanup removes its volumes.
       ANALYTICS_PROJECT: analytics-ci-${{ github.run_id }}
@@ -108,6 +122,21 @@ jobs:
           RUNNER_TRACKING_ID='' nohup sudo rm -rf /usr/local/lib/android /usr/share/dotnet \
             /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift \
             >/dev/null 2>&1 &
+      # Whether this run releases, and whether the release VERSION names still
+      # needs its GitHub release.
+      - id: pending
+        if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "release=$(python3 scripts/release.py --pending)" >> "$GITHUB_OUTPUT"
+          version=$(cat VERSION)
+          if gh release view "v$version" --json tagName > /dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "v$version has no GitHub release yet, so this run publishes it."
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Scan history for secrets
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo \
@@ -118,6 +147,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ steps.pending.outputs.release }}
           SCOPE: ${{ inputs.scope || 'all' }}
           DBT_TESTS: ${{ inputs.dbt_tests || 'auto' }}
         run: |
@@ -132,8 +162,9 @@ jobs:
           if [ "$DBT_TESTS" = none ] || [ "$DBT_TESTS" = all ]; then
             export ANALYTICS_DBT_CHECKS="$DBT_TESTS"
           fi
-          # Manual workflow_dispatch (default scope=all) runs every package and every dbt test.
-          if [ "$EVENT" = workflow_dispatch ] && [ "$SCOPE" != changed ]; then
+          # A release, and a manual run (default scope=all), run every
+          # package, every dbt test and the upgrade rehearsal.
+          if [ "$RELEASE" = true ] || { [ "$EVENT" = workflow_dispatch ] && [ "$SCOPE" != changed ]; }; then
             ./scripts/platform ci verify
             exit 0
           fi
@@ -163,3 +194,54 @@ jobs:
       - name: Report disk space
         if: always()
         run: df -h / && docker system df
+
+  release:
+    needs: check
+    if: needs.check.outputs.release == 'true' || needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # The tested commit, so nothing untested runs with write access.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      # Every attempt, a re-run too, publishes main's version when its tag has
+      # no GitHub release. The tag's message is "Pipelines <version>", a blank
+      # line, and the release's notes.
+      - name: Publish the release main's VERSION names, from its tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --quiet --tags origin main
+          version=$(git show FETCH_HEAD:VERSION)
+          if [ -z "$(git tag --list "v$version")" ]; then
+            echo "v$version has no tag yet."
+          elif gh release view "v$version" --json tagName > /dev/null 2>&1; then
+            echo "v$version has its GitHub release already."
+          else
+            notes="$RUNNER_TEMP/published.md"
+            git for-each-ref "refs/tags/v$version" --format='%(contents)' | tail -n +3 > "$notes"
+            gh release create "v$version" --title "Pipelines $version" --notes-file "$notes" --verify-tag
+          fi
+      - name: Release
+        if: needs.check.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED: ${{ github.sha }}
+        run: |
+          git fetch --quiet origin main
+          if [ "$(git rev-parse FETCH_HEAD)" != "$TESTED" ]; then
+            echo "main is no longer $TESTED: a newer push releases, or this release has landed."
+            exit 0
+          fi
+          notes="$RUNNER_TEMP/notes.md"
+          version=$(python3 scripts/release.py --cut "$notes")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --all --message "Release v$version"
+          { printf 'Pipelines %s\n\n' "$version"; cat "$notes"; } | git tag --annotate --cleanup=verbatim "v$version" --file -
+          git push --atomic origin HEAD:main "v$version"
+          gh release create "v$version" --title "Pipelines $version" --notes-file "$notes" --verify-tag --latest

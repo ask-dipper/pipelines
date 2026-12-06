@@ -7,7 +7,9 @@ Date: 2026-12-03
 Accepted by the owner on 2026-12-03. Amends
 [0042](0042-ship-a-contract-with-each-release.md): it replaces the rule that
 any removed or changed `contract.json` entry is a major version. The rest of
-0042 is unchanged.
+0042 is unchanged. Amended by
+[0082](0082-release-every-passing-push-to-main.md): a release of fixes only
+raises the last number.
 
 ## Context
 

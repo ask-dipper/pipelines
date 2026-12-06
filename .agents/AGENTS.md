@@ -57,8 +57,9 @@ Dipper. Its `pnpm e2e` verifies compatibility and does not gate Pipelines merges
   Report checks actually run and distinguish local validation from deployment.
 - Keep secrets out of source and output. Live integration and deployment commands
   require explicit environment selection; ordinary checks use offline fixtures.
-- Add a `CHANGELOG.md` entry for a change users would notice, and release when
-  a breaking change merges (`engineering-standards.md`, "Containers and releases").
+- Add a `CHANGELOG.md` entry for a change users would notice. A passing push to
+  main with entries releases itself; never edit `VERSION` by hand
+  (`engineering-standards.md`, "Containers and releases").
 
 ## Review guidelines
 

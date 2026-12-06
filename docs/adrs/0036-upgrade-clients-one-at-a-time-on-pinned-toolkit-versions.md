@@ -8,7 +8,9 @@ Accepted by the owner on 2026-11-04. Extended by
 [0066](0066-add-declared-raw-columns-after-an-upgrade.md), which adds a
 release's declared raw columns right after an upgrade, and
 [0073](0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md), which
-migrates breaking raw schema changes after an upgrade.
+migrates breaking raw schema changes after an upgrade. Amended by
+[0082](0082-release-every-passing-push-to-main.md), which releases each passing
+push to main that has changelog entries.
 Extends [0005](0005-promote-immutable-release-images.md). Replaces the
 reference to [0020](0020-keep-consecutive-releases-compatible.md) in
 [0028](0028-develop-locally-before-shared-snowflake-release.md); 0020 stays

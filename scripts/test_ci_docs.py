@@ -79,7 +79,8 @@ class RoutingTests(unittest.TestCase):
         cases: list[tuple[list[str], bool]] = [
             # An unknown change rehearses.
             ([], True),
-            (["VERSION"], True),
+            # A release was rehearsed before it was made (ADR 0082).
+            (["VERSION", "examples/sample-client/toolkit.env"], False),
             (["scripts/platform.d/upgrade.sh"], True),
             (["deploy/compose/compose.yaml"], True),
             (["packages/ingestion/src/analytics_ingestion/kit/migrations.py"], True),
@@ -94,6 +95,11 @@ class RoutingTests(unittest.TestCase):
         ]
         for paths, expected in cases:
             self.assertEqual(needs_upgrade(paths), expected, paths)
+
+    def test_release_files_select_no_checks(self) -> None:
+        release = ["VERSION", "CHANGELOG.md", "examples/sample-client/toolkit.env"]
+        self.assertEqual(select_lanes(release), ([], False))
+        self.assertEqual(select_dbt_checks(release), "none")
 
     def test_a_rehearsal_file_selects_integration(self) -> None:
         self.assertEqual(
@@ -377,6 +383,71 @@ class RoutingTests(unittest.TestCase):
             )
             self.assertIn("dbt_checks=all", result.stdout)
             self.assertEqual(route("a", "b", "c").returncode, 2)
+
+    def test_only_a_tagged_release_changes_release_files(self) -> None:
+        script = Path(__file__).with_name("ci_docs.py").resolve()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args: str) -> str:
+                return subprocess.run(
+                    ["git", "-c", "user.email=ci@example.invalid"]
+                    + ["-c", "user.name=CI test", "-c", "commit.gpgsign=false"]
+                    + list(args),
+                    cwd=root,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip()
+
+            def route(*args: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [sys.executable, str(script), *args],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                )
+
+            def write(version: str, unreleased: str) -> None:
+                (root / "VERSION").write_text(f"{version}\n")
+                (root / "CHANGELOG.md").write_text(
+                    f"# Changelog\n\n## Unreleased\n{unreleased}\n"
+                    f"## {version}\n\n- A change. Upgrade step: none.\n"
+                )
+                (pin.parent).mkdir(parents=True, exist_ok=True)
+                pin.write_text(f"TOOLKIT_VERSION={version}\n")
+
+            pin = root / "examples/sample-client/toolkit.env"
+            write("1.0.0", "")
+            git("init")
+            git("add", ".")
+            git("commit", "-m", "initial")
+            base = git("rev-parse", "HEAD")
+
+            # An uncommitted change to VERSION fails.
+            (root / "VERSION").write_text("1.1.0\n")
+            result = route(base)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Only the release job", result.stderr)
+
+            # A committed release without its tag fails; with the tag it passes.
+            write("1.1.0", "")
+            git("commit", "-am", "Release v1.1.0")
+            result = route(base, "HEAD")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("No tag v1.1.0", result.stderr)
+            git("tag", "v1.1.0")
+            result = route(base, "HEAD")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("upgrade=false", result.stdout)
+
+            # A tagged commit that leaves entries under Unreleased fails.
+            write("1.2.0", "\n- Left behind.\n")
+            git("commit", "-am", "Hand-made")
+            git("tag", "v1.2.0")
+            result = route(base, "HEAD")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("is not a release", result.stderr)
 
 
 if __name__ == "__main__":

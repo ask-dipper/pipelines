@@ -338,16 +338,21 @@ that deferred gate.
   setting or tag, or an optional setting made required. A changed tuning
   value, such as `days_per_run`, is not one
   ([ADR 0076](docs/adrs/0076-reserve-major-versions-for-shape-changes.md)).
+  An entry for a fix that changes nothing else starts with "Fix:".
   *(checked: `scripts/ci_docs.py`)* A change to `contract.json` changes
   `CHANGELOG.md` too.
-- Release when a breaking change merges, and before a client's pin moves.
-  A release is one pull request that sets `VERSION` and renames
-  `## Unreleased` to that version, leaving an empty `## Unreleased` above it,
-  then `./scripts/platform local release` on its merge commit. The version is
-  a major one when it has a "Breaking:" entry
-  ([ADR 0076](docs/adrs/0076-reserve-major-versions-for-shape-changes.md)), and a
-  minor one otherwise. Merge it with a merge commit, so the released commit
-  stays in history.
+- Every push to main whose `## Unreleased` has entries is a release once
+  the full check and the upgrade rehearsal pass
+  ([ADR 0082](docs/adrs/0082-release-every-passing-push-to-main.md)). The
+  `check` workflow's `release` job (`scripts/release.py`) raises `VERSION`,
+  moves the entries under it, sets the sample client's pin, commits
+  "Release v<version>", tags it and publishes a GitHub release. A
+  "Breaking:" entry makes a major version, a release of "Fix:" entries only
+  a patch, and any other a minor one. *(checked: `scripts/ci_docs.py`)*
+  Only that job changes `VERSION` and `examples/sample-client/toolkit.env`.
+  Pull before the next push to main. To retry a failed release, start the
+  `check` workflow by hand on main. A machine builds a version's images with
+  `./scripts/platform local release v<version>`.
 - Recoverable state lives outside container layers, with a documented backup or
   rebuild path.
 - Clients pin a toolkit release (ADR 0036). Make breaking changes directly,

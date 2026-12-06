@@ -1,9 +1,13 @@
 # Changelog
 
-Each toolkit version is one set of images built from one commit by
-`./scripts/platform local release` ([ADR 0036](docs/adrs/0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md)).
-The release command refuses a version without a section here. Each section
-lists breaking changes and the steps a client upgrade needs.
+Each toolkit version is one set of images built from one tagged commit by
+`./scripts/platform local release v<version>` ([ADR 0036](docs/adrs/0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md)).
+Every push to main with entries under `## Unreleased` becomes a release once
+its checks pass, and the entries move under its version
+([ADR 0082](docs/adrs/0082-release-every-passing-push-to-main.md)). Each
+section lists breaking changes and the steps a client upgrade needs. Its
+[GitHub release](https://github.com/ask-dipper/pipelines/releases) says
+first whether an upgrade needs any step.
 
 ## Unreleased
 
@@ -48,6 +52,13 @@ lists breaking changes and the steps a client upgrade needs.
   `compiled_reads`. Upgrade step: none, unless a client model reads a
   relation that `ref()` or `source()` does not declare; change it to use
   them.
+
+- Every push to main with entries here becomes a release once the full
+  check and the upgrade rehearsal pass: CI raises `VERSION`, tags the
+  release `v<version>` and publishes it on GitHub with its notes. A release
+  of "Fix:" entries only raises the last number (ADR 0082). Build a
+  version's images with `./scripts/platform local release v<version>`.
+  Upgrade step: none.
 
 - Meta Ads objects records each id listing's start in a new raw table,
   `raw_meta_ads_objects.listings`, even when the listing finds nothing.
