@@ -50,3 +50,15 @@ def test_only_the_rules_check_and_the_diagnostic_leave_the_warehouse_alone() -> 
         "dbt_staging_owners",
         "scaffold_check",
     }
+
+
+def test_no_job_runs_longer_than_the_instance_lets_a_run_with_no_limit() -> None:
+    # deploy/dagster/instance.yaml stops a run without a limit after 6 hours,
+    # and lake maintenance counts that as the longest a dbt run lasts
+    # (ADR 0078). The build sets its own, shorter limit.
+    limits = {
+        job.name: int((job.tags or {}).get("dagster/max_runtime", 6 * 60 * 60))
+        for job in defs().jobs or []
+    }
+    assert limits.pop("dbt_build") == 4 * 60 * 60
+    assert max(limits.values()) <= 6 * 60 * 60
