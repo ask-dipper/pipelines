@@ -3,7 +3,7 @@
 Every Shopify source reads the store's credential from
 ``shopify.json`` in the source settings folder (``ANALYTICS_SOURCE_SECRETS_ROOT``).
 Each source is its own kit target, with its own state folder, local raw file
-and dataset ``raw_<source>``.
+and dataset ``raw_<source>`` (``kit.windowed.pipeline``).
 """
 
 from __future__ import annotations
@@ -13,8 +13,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from analytics_ingestion.kit.runtime import (
-    Target,
-    dataset_name,
     settings_path,
     target,
 )
@@ -31,21 +29,6 @@ SETTINGS_NAME = "shopify"
 class ShopifyCredentials:
     shop_domain: str
     access_token: str = field(repr=False)
-
-
-@dataclass(frozen=True)
-class Settings:
-    credentials: ShopifyCredentials
-    dataset: str
-    target: Target
-
-    @property
-    def environment(self) -> str:
-        return self.target.environment
-
-    @property
-    def shop_handle(self) -> str:
-        return self.credentials.shop_domain.removesuffix(".myshopify.com")
 
 
 def read_credentials(path: Path) -> ShopifyCredentials:
@@ -66,15 +49,13 @@ def read_credentials(path: Path) -> ShopifyCredentials:
     )
 
 
-def settings_from_env(env: Mapping[str, str], source: str) -> Settings:
-    """Fail on missing or inconsistent configuration; never fall back to production.
-
-    ``source`` names the kit target, such as ``shopify_orders``.
-    """
+def credentials_from_env(env: Mapping[str, str], source: str) -> ShopifyCredentials:
+    """The store's credential, once the environment and destination of
+    ``source``, the kit target such as ``shopify_orders``, are checked. Fail
+    on missing or inconsistent configuration; never fall back to production."""
     try:
-        selected = target(env, source)
+        _ = target(env, source)
         path = settings_path(env, SETTINGS_NAME)
     except ValueError as error:
         raise ConfigurationError(str(error)) from None
-    credentials = read_credentials(path)
-    return Settings(credentials, dataset_name(source), selected)
+    return read_credentials(path)

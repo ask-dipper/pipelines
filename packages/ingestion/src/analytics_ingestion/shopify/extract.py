@@ -23,7 +23,7 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
 )
 from analytics_ingestion.shopify.queries import SHOP_IDENTITY, format_instant
-from analytics_ingestion.shopify.settings import Settings
+from analytics_ingestion.shopify.settings import ShopifyCredentials
 
 # Fulfillment orders are filtered by these scopes rather than refused, so a
 # missing grant would silently drop them.
@@ -75,7 +75,7 @@ class Shop:
     """The configured shop: one client, and the shop's ID once the credential
     is checked to reach it with the ``scopes`` a source needs."""
 
-    settings: Settings
+    credentials: ShopifyCredentials
     scopes: frozenset[str]
     limits: ExecutionLimits
     transport: Transport | None
@@ -83,10 +83,9 @@ class Shop:
 
     @cached_property
     def client(self) -> ShopifyClient:
-        credentials = self.settings.credentials
         return ShopifyClient(
-            credentials.shop_domain,
-            credentials.access_token,
+            self.credentials.shop_domain,
+            self.credentials.access_token,
             Budget(self.limits, sleeper=self.sleeper),
             self.transport,
         )

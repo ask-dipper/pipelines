@@ -79,7 +79,7 @@ from analytics_ingestion.shopify.pipeline import (
     nested_tables,
     table_resource,
 )
-from analytics_ingestion.shopify.settings import settings_from_env
+from analytics_ingestion.shopify.settings import credentials_from_env
 
 SOURCE = "shopify_inventory"
 REQUIRED_SCOPES = frozenset(
@@ -164,8 +164,8 @@ def windowed(
 
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         del start, end  # Every table is a snapshot.
-        settings = settings_from_env(env, SOURCE)
-        return inventory(Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper))
+        credentials = credentials_from_env(env, SOURCE)
+        return inventory(Shop(credentials, REQUIRED_SCOPES, LIMITS, transport, sleeper))
 
     return WindowedSource(SOURCE, TABLES, read)
 

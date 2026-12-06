@@ -81,7 +81,7 @@ from analytics_ingestion.shopify.queries import (
     refund_children_query,
     search_window,
 )
-from analytics_ingestion.shopify.settings import settings_from_env
+from analytics_ingestion.shopify.settings import credentials_from_env
 
 SOURCE = "shopify_orders"
 # Runaway guards for one load; not a freshness target. A sale day of about
@@ -114,8 +114,8 @@ def windowed(
     on order date independent of each update window."""
 
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        settings = settings_from_env(env, SOURCE)
-        shop = Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper)
+        credentials = credentials_from_env(env, SOURCE)
+        shop = Shop(credentials, REQUIRED_SCOPES, LIMITS, transport, sleeper)
         return orders(Reader(shop, retain_from), start, end)
 
     return WindowedSource(SOURCE, TABLES, read)
