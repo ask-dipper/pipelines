@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import dagster as dg
 import pytest
+from analytics_client_config.run_tags import LOADS_RAW
 
 # Backfills and the remote origin types are internal; the sensor reads both.
 from dagster._core.execution.backfill import BulkActionStatus, PartitionBackfill
@@ -32,6 +33,7 @@ def _run(job: str, minutes: int, backfill: str | None = None) -> module.Finished
         job=job,
         location="ingestion",
         updated=_at(minutes),
+        tags=LOADS_RAW,
         backfill=backfill,
     )
 
@@ -137,14 +139,19 @@ def test_a_run_of_a_history_load_no_longer_running_counts(backfill: str) -> None
     assert decision.request.run_key == "dbt_build:orders_load-2"
 
 
-def _add_load(instance: dg.DagsterInstance, run_id: str, backfill: str | None) -> None:
-    origin = RemoteJobOrigin(
-        RemoteRepositoryOrigin(LOCATION, "__repository__"), "orders_load"
-    )
-    tags = {"dagster/backfill": backfill} if backfill else {}
+def _add_load(
+    instance: dg.DagsterInstance,
+    run_id: str,
+    backfill: str | None,
+    job: str = "orders_load",
+) -> None:
+    origin = RemoteJobOrigin(RemoteRepositoryOrigin(LOCATION, "__repository__"), job)
+    tags = {} if job == "__ASSET_JOB" else dict(LOADS_RAW)
+    if backfill is not None:
+        tags["dagster/backfill"] = backfill
     _ = instance.add_run(
         dg.DagsterRun(
-            job_name="orders_load",
+            job_name=job,
             run_id=run_id,
             remote_job_origin=origin,
             status=dg.DagsterRunStatus.SUCCESS,
@@ -194,11 +201,12 @@ def test_a_tick_builds_a_regular_load() -> None:
     assert request.run_key == "dbt_build:plain"
 
 
-def test_a_tick_holds_a_history_load_until_it_ends() -> None:
+@pytest.mark.parametrize("job", ["orders_load", "__ASSET_JOB"])
+def test_a_tick_holds_a_history_load_until_it_ends(job: str) -> None:
     with dg.instance_for_test() as instance:
         created = time.time()
         instance.add_backfill(_backfill(created))
-        _add_load(instance, "history-run", "hist")
+        _add_load(instance, "history-run", "hist", job)
         held, cursor = _tick(instance, _cursor())
         assert held == []
         record = instance.get_run_record_by_id("history-run")
@@ -211,7 +219,7 @@ def test_a_tick_holds_a_history_load_until_it_ends() -> None:
 
     [request] = requests
     assert request.run_key == f"dbt_build:backfill:hist:{int(ended)}"
-    assert request.tags["analytics/after-loads"] == "orders_load"
+    assert request.tags["analytics/after-loads"] == job
 
 
 @pytest.mark.parametrize(("days", "builds"), [(29, True), (31, False)])

@@ -8,6 +8,7 @@ from pathlib import Path
 import dagster as dg
 import duckdb
 import pytest
+from analytics_client_config.run_tags import LOADS_RAW
 from dulwich import porcelain
 
 from analytics_transformations.client_project import ProjectError
@@ -30,18 +31,26 @@ START = datetime(2026, 11, 20, 12, tzinfo=UTC)
 
 
 def _run(
-    job: str, minutes: int, location: str | None = "ingestion"
+    job: str,
+    minutes: int,
+    location: str | None = "ingestion",
+    *,
+    loads_raw: bool = False,
 ) -> module.FinishedRun:
     return module.FinishedRun(
         run_id=f"{job}-{minutes}",
         job=job,
         location=location,
+        tags=LOADS_RAW if loads_raw else {},
         updated=START + timedelta(minutes=minutes),
     )
 
 
 def test_a_successful_load_asks_for_one_build() -> None:
-    runs = [_run("klaviyo_load", 2), _run("shopify_orders_load", 5)]
+    runs = [
+        _run("klaviyo_load", 2, loads_raw=True),
+        _run("shopify_orders_load", 5, loads_raw=True),
+    ]
     decision = module.decide(runs, START.isoformat(), build_waiting=False)
 
     assert isinstance(decision.request, dg.RunRequest)
@@ -53,10 +62,16 @@ def test_a_successful_load_asks_for_one_build() -> None:
     assert decision.cursor == (START + timedelta(minutes=5)).isoformat()
 
 
-def test_runs_that_write_no_raw_data_ask_for_none() -> None:
+def test_only_ingestion_raw_loads_ask_for_a_build() -> None:
     runs = [
-        _run("dbt_build", 3, location="transformations"),
-        _run("dbt_docs", 4, location="transformations"),
+        _run("dbt_build", 3, location="transformations", loads_raw=True),
+        _run("__ASSET_JOB", 4, location="transformations"),
+        _run("raw_look", 5),
+        _run("google_sheets_tabs", 5),
+        _run("source_check", 5),
+        _run("source_check_drop", 5),
+        _run("source_drop", 5),
+        _run("source_table_drop", 5),
         _run("scaffold_check", 6),
         _run("raw_upgrade", 8),
     ]
@@ -80,7 +95,7 @@ def test_history_trim_leaves_the_linked_build_to_the_caller() -> None:
 
 def test_a_waiting_build_covers_newer_loads() -> None:
     decision = module.decide(
-        [_run("klaviyo_load", 2)], START.isoformat(), build_waiting=True
+        [_run("klaviyo_load", 2, loads_raw=True)], START.isoformat(), build_waiting=True
     )
 
     assert isinstance(decision.request, dg.SkipReason)
@@ -96,7 +111,9 @@ def test_nothing_new_keeps_the_cursor() -> None:
 
 def test_the_first_tick_watches_from_now() -> None:
     before = datetime.now(UTC)
-    decision = module.decide([_run("klaviyo_load", 2)], None, build_waiting=False)
+    decision = module.decide(
+        [_run("klaviyo_load", 2, loads_raw=True)], None, build_waiting=False
+    )
 
     assert isinstance(decision.request, dg.SkipReason)
     assert datetime.fromisoformat(decision.cursor) >= before

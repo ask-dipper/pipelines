@@ -266,6 +266,7 @@ def test_a_load_job_is_startable_and_serialized_on_its_resource() -> None:
     job = dg.Definitions(
         assets=[fixture_raw], jobs=[load_job(JOB, [fixture_raw], tags)]
     ).resolve_job_def(JOB)
+    assert job.run_tags["analytics/loads-raw"] == "true"
     assert job.tags["analytics/exclusive-resource"] == "okendo"
     assert job.tags["dagster/retry_on_asset_or_op_failure"] == "false"
     assert job.tags["dagster/max_runtime"] == "3600"
