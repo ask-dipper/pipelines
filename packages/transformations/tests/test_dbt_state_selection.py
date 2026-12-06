@@ -164,12 +164,31 @@ def test_draft_changes_builds_from_a_node_that_reads_another_node() -> None:
     manifest["nodes"] = {**nodes, "model.p.t": {**mapping(nodes["model.p.t"]), **reads}}
     # The kept build read the client's model of that name, since removed.
     kept = dbt_state.KeptBuild(
-        Path("state"), (), parents={"model.p.t": ["model.client.a"]}
+        Path("state"), (), uncompared={"model.p.t": ["model.client.a"]}
     )
 
     found = dbt_state.draft_changes(manifest, kept, Unloaded(), ["model.p.a"])
 
     assert found.select == ("state:modified+", FUNCTIONS, "fqn:p.t+")
+
+
+def test_draft_changes_builds_from_a_node_whose_tags_changed() -> None:
+    manifest = _manifest("duckdb")
+    nodes = mapping(manifest["nodes"])
+    manifest["nodes"] = {"model.p.t": {**mapping(nodes["model.p.t"]), "tags": ["b"]}}
+    kept = dbt_state.KeptBuild(Path("state"), (), uncompared={"model.p.t": ["tag:a"]})
+
+    found = dbt_state.draft_changes(manifest, kept, Unloaded(), ["model.p.other"])
+
+    assert "fqn:p.t+" in found.select
+
+
+def test_a_project_whose_on_run_end_reads_results_is_not_narrowed() -> None:
+    manifest = _manifest("duckdb")
+    hook = {"resource_type": "operation", "name": "client-on-run-end-0"}
+    nodes = {**mapping(manifest["nodes"]), "operation.client.end": hook}
+
+    assert not dbt_state.narrowable({**manifest, "nodes": nodes})
 
 
 def test_draft_changes_builds_the_path_from_every_connection_to_a_moved_node() -> None:
@@ -184,7 +203,7 @@ def test_draft_changes_builds_the_path_from_every_connection_to_a_moved_node() -
     }
     manifest["parent_map"] = {"model.p.t": ["model.p.union", "model.p.a"]}
     parents = {"model.p.t": ["model.p.union", "model.client.a"]}
-    kept = dbt_state.KeptBuild(Path("state"), (), parents=parents)
+    kept = dbt_state.KeptBuild(Path("state"), (), uncompared=parents)
 
     found = dbt_state.draft_changes(manifest, kept, Unloaded(), ["model.p.other"])
 

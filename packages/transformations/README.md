@@ -513,8 +513,9 @@ view that unions a source's connections, directly or through a macro that
 calls `union_connections`, is always re-created, as is a view a
 unit test tests, a client's own view, a toolkit view with a hook besides the
 toolkit's own (marked `{# toolkit hook #}`), a view whose `ref` or `source`
-now resolves to another node, every view after a change of any macro, every view of a project that names a
-default selector or has a versioned model with an enforced contract, every
+now resolves to another node or whose tags changed, every view after a change of any macro, every view of a project that names a
+default selector, has a versioned model with an enforced contract or an
+`on-run-end` hook of its own, every
 view of a run whose environment or project flags make a warning fail or
 filter resource types, and
 every view on Snowflake, on a build of a `ref`, after a
@@ -650,14 +651,17 @@ check builds only what the draft changes: the nodes that differ from that
 build, everything that depends on them, the model of each changed unit test,
 each node from one that unions a source's connections to a changed one,
 toolkit staging that build left out that has loaded since, each node whose
-`ref` or `source` now resolves to another node and what depends on it, and
+`ref` or `source` now resolves to another node or whose tags changed and
+what depends on it, and
 every function, with their tests. It reads every other node from
 that build's relations in the environment's namespace (dbt's `--defer
 --favor-state --defer-state`), and its `deferred_to` metadata names that namespace. A
 breakage downstream of the draft still fails the check. A draft that changes
 nothing dbt builds but toolkit staging left out for unloaded raw tables, or a
 check with no kept build, builds everything, and
-`deferred_to` is empty. So does a project that names a default selector, has
+`deferred_to` is empty. So does a project with an `on-run-end` hook of its
+own or a profile that reads a `DBT_ENV_SECRET_` variable, one that names a
+default selector, has
 a versioned model with an enforced contract, or has a seed over 1 MiB, which
 dbt compares by its path alone, a draft that changes any macro, which a model
 can call while it builds without dbt noting it, and a run whose flags make a

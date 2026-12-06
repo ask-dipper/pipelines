@@ -137,12 +137,17 @@ def _variables_read(
         read = _names(path)
         if read is None or (NAMESPACE in read and not _within(path, toolkit)):
             return UNCOMPARABLE
+        # A profile may name the warehouse from a secret, which is not kept.
+        if path.name == "profiles.yml" and any(map(_secret, read)):
+            return UNCOMPARABLE
         names |= read
     names -= {NAMESPACE}
-    read = sorted(
-        (name, env.get(name)) for name in names if not name.startswith(SECRET_PREFIX)
-    )
+    read = sorted((name, env.get(name)) for name in names if not _secret(name))
     return hashlib.sha256(json.dumps(read).encode()).hexdigest()
+
+
+def _secret(name: str) -> bool:
+    return name.startswith(SECRET_PREFIX)
 
 
 def _names(path: Path) -> set[str] | None:

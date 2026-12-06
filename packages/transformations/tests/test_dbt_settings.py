@@ -96,6 +96,21 @@ def test_settings_change_with_a_variable_the_profile_reads(tmp_path: Path) -> No
     assert settings({**env, "WAREHOUSE_PATH": "b.duckdb"}, where) != before
 
 
+def test_settings_cannot_compare_a_profile_that_reads_a_secret(
+    tmp_path: Path,
+) -> None:
+    env, where = _project(tmp_path)
+    profiles = tmp_path / "profiles"
+    path = "{{ env_var('DBT_ENV_SECRET_PATH') }}"
+    _write(
+        profiles / "profiles.yml", f"local: {{outputs: {{dev: {{path: '{path}'}}}}}}\n"
+    )
+
+    found = settings({**env, "DBT_PROFILES_DIR": str(profiles)}, where)
+
+    assert found["env_var"] == UNCOMPARABLE
+
+
 def test_settings_change_with_a_dbt_flag_but_not_a_runs_folders(
     tmp_path: Path,
 ) -> None:
