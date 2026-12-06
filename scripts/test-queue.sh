@@ -1,8 +1,8 @@
 #!/bin/sh
-# queue.sh runs a queued command at low priority unless asked for full speed,
-# and runs HEAVY_CHECKS_BEFORE first; scripts/platform gives check containers
-# the lowest CPU share unless asked for full speed. A private lock leaves the
-# machine's queue alone.
+# queue.sh stops what a queued command leaves behind, runs the command at low
+# priority unless asked for full speed, and runs HEAVY_CHECKS_BEFORE first;
+# scripts/platform gives check containers the lowest CPU share unless asked for
+# full speed. A private lock leaves the machine's queue alone.
 set -eu
 queue_source=$(pwd)/scripts/queue.sh
 queue_fixture=$(mktemp -d)
@@ -23,6 +23,16 @@ fail() {
     cat "$queue_fixture/out" "$queue_fixture/err" >&2
     exit 1
 }
+
+# What the command leaves behind is stopped, so it holds neither memory nor the
+# place: the next queued command starts at once, with or without a terminal.
+queued HEAVY_CHECKS_FULL_SPEED=0 sh -c 'sleep 300 & echo $!'
+left=$(cat "$queue_fixture/out")
+sleep 1
+if kill -0 "$left" 2>/dev/null; then
+    kill "$left"
+    fail 'a process the command left behind still runs'
+fi
 
 # Nice 10 more than the caller's, within the highest nice value.
 caller=$(ps -o nice= -p $$ | tr -d ' ')
