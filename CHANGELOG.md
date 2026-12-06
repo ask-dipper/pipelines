@@ -7,6 +7,17 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- `stg_shopify_customers__company_contacts` keys on contact and company
+  location, the grain ingestion loads, and drops `company_contact_position`,
+  which read dlt's list index, so a pair read twice now fails its key test.
+  Shopify sessions and landing pages test their grain with
+  `unique_combination`, which counts NULL groups as equal, so a doubled day
+  fails the build. VeraCore packages record why they have no key instead of
+  keying on dlt's row ID. The order time zone test that compared the model's
+  expression with itself is gone; the unit test covers the conversion.
+  Upgrade step: a client model that reads `company_contact_position` stops
+  reading it.
+
 - The Loop Returns dbt source is named `loop_returns`, after its source, as
   every other toolkit source is; it was `loop_return_headers`. The model
   checks now fail a staging model that reads another source's raw tables.

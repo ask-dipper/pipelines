@@ -246,17 +246,14 @@ def test_local_runs_read_each_connections_own_file(
         ).fetchall() == [("a", "BLANKET-1"), ("b", "BLANKET-1")]
 
 
-def test_every_key_includes_the_connection() -> None:
-    """IDs are unique only within one VeraCore system, so every model's key and
-    its uniqueness test start with connection, and no column alone is unique."""
+def test_every_uniqueness_test_starts_with_the_connection() -> None:
+    """IDs are unique only within one VeraCore system, so every model's
+    uniqueness test starts with connection and is its key, if it declares one,
+    and no column alone is unique."""
     models = PROJECT / "models/staging/veracore/_veracore__models.yml"
     declared = cast(dict[str, object], yaml.safe_load(models.read_text()))
     for model in map(mapping, sequence(declared["models"])):
-        key = [
-            text(column)
-            for column in sequence(mapping(mapping(model["config"])["meta"])["key"])
-        ]
-        assert key[0] == "connection", model["name"]
+        meta = mapping(mapping(model["config"])["meta"])
         combinations = [
             [
                 text(column)
@@ -267,7 +264,11 @@ def test_every_key_includes_the_connection() -> None:
             for test in map(mapping, sequence(model.get("data_tests", [])))
             if "unique_combination" in test
         ]
-        assert combinations == [key], model["name"]
+        assert len(combinations) == 1, model["name"]
+        assert combinations[0][0] == "connection", model["name"]
+        if "key" in meta:
+            key = [text(column) for column in sequence(meta["key"])]
+            assert combinations == [key], model["name"]
         for column in map(mapping, sequence(model["columns"])):
             assert "unique" not in sequence(column.get("data_tests", [])), column[
                 "name"

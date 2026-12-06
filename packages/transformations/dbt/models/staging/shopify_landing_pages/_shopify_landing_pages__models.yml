@@ -4,7 +4,18 @@ models:
   config:
     meta:
       grain: One row per shop, shop-local day, landing page type, landing page path and bot classification
-      no_unique_key_reason: Grouping values are nullable, so no set of columns identifies a row
+      no_unique_key_reason: Grouping values are nullable, and a key needs not-null columns. The
+        unique_combination test holds the grain ingestion loads, counting NULLs as equal.
+  data_tests:
+  - unique_combination:
+      name: shopify_landing_pages_landing_pages_unique_grain
+      arguments:
+        columns:
+        - shop_id
+        - day
+        - landing_page_type
+        - landing_page_path
+        - is_bot
   columns:
   - name: shop_id
     data_type: varchar

@@ -193,12 +193,12 @@ models:
   config:
     meta:
       grain: One row per VeraCore package (box); identical boxes of one shipment are separate rows
-      key:
-      - connection
-      - package_id
+      no_unique_key_reason: VeraCore sends no package ID, and identical boxes of one shipment are
+        separate rows, so no source columns identify a package. package_id is dlt's row ID, which
+        items join on; it changes when the package's day is read again.
   data_tests:
   - unique_combination:
-      name: veracore__packages_unique_key
+      name: veracore__packages_unique_package_id
       arguments:
         columns:
         - connection

@@ -179,3 +179,27 @@ def test_reports_are_renamed_typed_and_keyed(
             "DECIMAL(38,9)",
         ),
     ]
+
+
+@pytest.mark.parametrize(
+    ("table", "test"),
+    [
+        ("raw_shopify_sessions.sessions", "shopify_sessions_sessions_unique_grain"),
+        (
+            "raw_shopify_landing_pages.landing_pages",
+            "shopify_landing_pages_landing_pages_unique_grain",
+        ),
+    ],
+)
+def test_a_report_row_read_twice_fails_its_grain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, table: str, test: str
+) -> None:
+    # The doubled sessions rows include NULL groups, which the test counts
+    # as equal, so a nullable grouping column cannot hide a doubled day.
+    raw = tmp_path / "reports.duckdb"
+    write_raw(raw)
+    with duckdb.connect(str(raw)) as db:
+        _ = db.execute(f"insert into {table} select * from {table}")
+
+    with pytest.raises(RuntimeError, match=test):
+        build(raw, monkeypatch)

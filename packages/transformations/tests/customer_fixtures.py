@@ -97,7 +97,6 @@ CUSTOMER_TABLES: dict[str, dict[str, str]] = {
         "company_location_id": "varchar",
         "is_main_contact": "boolean",
         "title": "varchar",
-        "_dlt_list_idx": "bigint",
     },
     "customer_ids": {
         "shop_id": "varchar",
@@ -201,7 +200,7 @@ def write_customers(path: Path) -> None:
             db.execute(
                 "insert into raw_shopify_customers.customers__company_contacts "
                 "values (?, ?, 'contact-1', 'company-1', 'location-1', true, "
-                "'Buyer', 0)",
+                "'Buyer')",
                 [shop, customer],
             )
         db.execute("checkpoint")
