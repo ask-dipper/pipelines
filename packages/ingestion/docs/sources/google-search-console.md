@@ -62,9 +62,10 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   as one window, with the snapshots.
 - A first load is a Dagster backfill of the days you want. Search Console
   keeps 16 months; days before that load nothing.
-- Coverage (`google_search_console` in `pipelines.coverage`) moves to a
-  window's end once every table has every earlier day. Recent days are fresh
-  data and may still change.
+- Coverage (`google_search_console` in `pipelines.coverage`) moves to the end
+  of the window's last finished Pacific day, once every table has every
+  earlier day, so a reporting zone east of Pacific never claims a Pacific day
+  still in progress. Recent days are fresh data and may still change.
 
 ## Settings
 

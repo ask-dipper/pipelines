@@ -18,13 +18,13 @@ requests a minute and 225 a day; dlt's session waits out a rate limit.
 """
 
 from collections.abc import Iterator, Mapping
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import cast
-from zoneinfo import ZoneInfo
 
 from dlt.common.schema.typing import TColumnSchema
 from dlt.sources.helpers.rest_client.client import RESTClient
 
+from analytics_ingestion.kit.windowed import local_days
 from analytics_ingestion.klaviyo.api import (
     Settings,
     Table,
@@ -191,9 +191,7 @@ def account_days(
         for item in records(document):
             found = resource_object(resource_object(item).get("attributes"))
             zone = str(found.get("timezone") or zone)
-    tz = ZoneInfo(zone)
-    last = end - timedelta(microseconds=1)
-    return start.astimezone(tz).date(), last.astimezone(tz).date()
+    return local_days(start, end, zone)
 
 
 FLOW_GROUPS = (

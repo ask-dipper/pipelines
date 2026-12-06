@@ -7,9 +7,8 @@ window.
 
 import json
 from collections.abc import Callable, Collection, Iterator
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, timedelta
 from typing import cast
-from zoneinfo import ZoneInfo
 
 from dlt.common.typing import TTableNames
 from dlt.extract.hints import TResourceNestedHints, make_hints
@@ -113,20 +112,3 @@ def action_hints(
         )
         for name in lists
     }
-
-
-def complete_account_day_end(
-    since: date, until: date, account_zone: str, bound: datetime
-) -> datetime | None:
-    """UTC end of the latest queried account day in ``[since, until]`` that
-    finished on or before ``bound``, or None when none has finished."""
-    local = ZoneInfo(account_zone)
-    day = min(until, bound.astimezone(local).date())
-    while day >= since:
-        day_end = datetime.combine(
-            day + timedelta(days=1), time(), tzinfo=local
-        ).astimezone(UTC)
-        if day_end <= bound:
-            return day_end
-        day -= timedelta(days=1)
-    return None

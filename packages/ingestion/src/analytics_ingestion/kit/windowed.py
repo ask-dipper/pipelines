@@ -27,7 +27,7 @@ which tables, which window and when.
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from analytics_client_config import CONFIG_VARIABLE, DEFAULT_PATH, renames_for_source
@@ -121,6 +121,36 @@ def local_days(start: datetime, end: datetime, time_zone: str) -> tuple[date, da
     zone = ZoneInfo(time_zone)
     last = end - timedelta(microseconds=1)
     return start.astimezone(zone).date(), last.astimezone(zone).date()
+
+
+def complete_day_end(
+    first: date, last: date, time_zone: str, bound: datetime
+) -> datetime | None:
+    """UTC end of the latest day of ``time_zone`` in ``[first, last]`` that
+    finished on or before ``bound``, or None when none has finished."""
+    zone = ZoneInfo(time_zone)
+    day = min(last, bound.astimezone(zone).date())
+    while day >= first:
+        day_end = datetime.combine(day + timedelta(days=1), time(), zone)
+        if day_end <= bound:
+            return day_end.astimezone(UTC)
+        day -= timedelta(days=1)
+    return None
+
+
+def read_days(
+    read: Callable[[tuple[date, date]], DltSource],
+    start: datetime,
+    end: datetime,
+    time_zone: str,
+) -> WindowRead:
+    """``read`` of the days of ``time_zone``, the API's calendar, that
+    ``[start, end)`` touches. A day-grain API answers a day that has not
+    ended with partial numbers, so coverage reaches only the end of the last
+    of those days that has finished, wherever the reporting zone is."""
+    days = local_days(start, end, time_zone)
+    ceiling = complete_day_end(*days, time_zone, min(end, datetime.now(UTC)))
+    return WindowRead(read(days), ceiling)
 
 
 def _coverage_metadata(opened: DltSource | WindowRead, end: datetime) -> Metadata:

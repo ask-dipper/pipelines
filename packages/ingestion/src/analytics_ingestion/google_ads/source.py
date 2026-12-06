@@ -36,10 +36,10 @@ are kept as their JSON text.
 import json
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
+from functools import partial
 from typing import cast
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
 
 import dlt
 import requests
@@ -56,7 +56,12 @@ from analytics_ingestion.kit.google import GoogleAuth, service_account_credentia
 from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.settings_file import json_value, text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource
+from analytics_ingestion.kit.windowed import (
+    Table,
+    WindowedSource,
+    WindowRead,
+    read_days,
+)
 
 SOURCE = "google_ads"
 VERSION = "v26"
@@ -449,17 +454,10 @@ def windowed(time_zone: str) -> WindowedSource:
     """Google Ads behind the ``kit.windowed`` interface; a window's days are
     the days it touches in ``time_zone``."""
 
-    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        return read(env, days(start, end, time_zone))
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
+        return read_days(partial(read, env), start, end, time_zone)
 
     return WindowedSource(SOURCE, TABLES, pipeline, window)
-
-
-def days(start: datetime, end: datetime, time_zone: str) -> tuple[date, date]:
-    """The first and last day ``[start, end)`` touches in ``time_zone``."""
-    zone = ZoneInfo(time_zone)
-    last = end - timedelta(microseconds=1)
-    return start.astimezone(zone).date(), last.astimezone(zone).date()
 
 
 def pipeline(env: Mapping[str, str]) -> Pipeline:

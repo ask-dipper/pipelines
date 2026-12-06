@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- GA4, Google Ads, TikTok Ads, Northbeam and Search Console now claim
+  coverage only to the end of the last day their API has finished. They
+  claimed a window's end, so Search Console with a reporting zone east of
+  Pacific claimed a Pacific day hours before it ended, and every one claimed
+  today's partial numbers. Upgrade step: none.
+
 - A push to `main` whose range also touches tooling now runs the changed
   dbt tests. It used to run none whenever one path in the range selected
   every dbt test. Upgrade step: none.

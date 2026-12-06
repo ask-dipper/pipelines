@@ -42,6 +42,7 @@ import csv
 import time
 from collections.abc import Iterator, Mapping
 from datetime import date, datetime
+from functools import partial
 from typing import cast
 from urllib.parse import urlsplit
 
@@ -60,7 +61,12 @@ from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
+from analytics_ingestion.kit.windowed import (
+    Table,
+    WindowedSource,
+    WindowRead,
+    read_days,
+)
 from analytics_ingestion.northbeam.source_declaration import SETTINGS
 
 SOURCE = "northbeam"
@@ -157,8 +163,8 @@ def windowed(time_zone: str) -> WindowedSource:
     """Northbeam behind the ``kit.windowed`` interface; a window's days are
     the days it touches in ``time_zone``."""
 
-    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        return read(env, local_days(start, end, time_zone))
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
+        return read_days(partial(read, env), start, end, time_zone)
 
     return WindowedSource(SOURCE, TABLES, pipeline, window)
 

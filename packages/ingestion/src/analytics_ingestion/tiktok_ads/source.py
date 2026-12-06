@@ -32,6 +32,7 @@ limits and server errors. Only the fields below are kept, all as source text.
 import json
 from collections.abc import Callable, Iterator, Mapping
 from datetime import date, datetime, timedelta
+from functools import partial
 from typing import cast
 from urllib.parse import urlsplit
 
@@ -47,7 +48,12 @@ from dlt.sources.helpers.rest_client.typing import Hooks
 from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
+from analytics_ingestion.kit.windowed import (
+    Table,
+    WindowedSource,
+    WindowRead,
+    read_days,
+)
 from analytics_ingestion.tiktok_ads.source_declaration import SETTINGS as TIKTOK_ADS
 
 SOURCE = "tiktok_ads"
@@ -190,8 +196,8 @@ def windowed(time_zone: str) -> WindowedSource:
     """TikTok Ads behind the ``kit.windowed`` interface; a window's days are
     the days it touches in ``time_zone``."""
 
-    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        return read(env, local_days(start, end, time_zone))
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
+        return read_days(partial(read, env), start, end, time_zone)
 
     return WindowedSource(SOURCE, TABLES, pipeline, window)
 
