@@ -6,14 +6,12 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.sources import for_source
+from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.kit import partitioned
 from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.source_environment import SETTINGS, VERACORE_CONNECTION, write_settings
 from tests.veracore_fakes import FakeVeraCore, rows
-
-build_definitions = for_source("veracore")
 
 LISTED = """\
 sources:
@@ -44,7 +42,9 @@ def definitions(
     env = environment(tmp_path)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    return build_definitions(client(monkeypatch, tmp_path, body), env)
+    return build_definitions(
+        client(monkeypatch, tmp_path, body), env, sources=("veracore",)
+    )
 
 
 def key(connection: str, table: str) -> dg.AssetKey:

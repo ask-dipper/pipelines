@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.sources import for_source
+from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.kit.history_trim import (
     ConfirmedTrim,
     Trim,
@@ -36,7 +36,9 @@ def definitions(
     env = write_settings(tmp_path)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    return for_source("shopify_orders")(client(monkeypatch, tmp_path, body), env)
+    return build_definitions(
+        client(monkeypatch, tmp_path, body), env, sources=("shopify_orders",)
+    )
 
 
 def test_a_queued_load_checks_the_committed_cutoff_and_receipt(

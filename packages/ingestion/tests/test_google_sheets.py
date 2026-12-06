@@ -16,7 +16,7 @@ from analytics_client_config import SheetTab
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE
 from dlt.pipeline.exceptions import PipelineStepFailed
 
-from analytics_ingestion.defs.sources import for_source
+from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.google_sheets import source
 from analytics_ingestion.kit import partitioned
 from analytics_ingestion.kit.settings_file import SettingsFile
@@ -25,8 +25,6 @@ from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import SETTINGS, SHEETS_CONNECTION, write_settings
-
-build_definitions = for_source("google_sheets")
 
 HOST = "sheets.googleapis.com"
 ZONE = "America/New_York"
@@ -367,7 +365,9 @@ def definitions(
     env = environment(tmp_path)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    return build_definitions(client(monkeypatch, tmp_path, body), env)
+    return build_definitions(
+        client(monkeypatch, tmp_path, body), env, sources=("google_sheets",)
+    )
 
 
 def key(connection: str, table: str) -> dg.AssetKey:

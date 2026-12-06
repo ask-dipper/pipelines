@@ -8,7 +8,7 @@ Dagster consumer.
 """
 
 import os
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from datetime import date
 from typing import Protocol, cast, runtime_checkable
 
@@ -157,13 +157,6 @@ def build_definitions(
     if len(built) == 1:
         return built[0]
     return dg.Definitions.merge(*built)
-
-
-def for_source(
-    name: str,
-) -> Callable[[ClientConfig, Mapping[str, str]], dg.Definitions]:
-    """Build Dagster definitions for one declared source."""
-    return lambda config, env: build_definitions(config, env, sources=(name,))
 
 
 @dg.definitions
