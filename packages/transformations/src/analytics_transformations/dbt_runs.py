@@ -3,7 +3,9 @@
 dbt reads the client's settings from client.yaml, writes its artifacts to a
 folder the caller chooses, and runs with usage tracking off. The commands of one
 run share that folder, so only the first parses the project in full; the rest
-reuse its parse through dbt's partial parsing (ADR 0078). A failed or
+reuse its parse through dbt's partial parsing (ADR 0078). dbt does not reparse
+for another command, so that first parse uses ``dbt build``'s flags
+(``parse_build``). A failed or
 too-long command raises with a message; dbt's output goes to the run's logs.
 A failed command's message also holds the error dbt printed last, such as a
 model that names a source the project lacks. Each node's result keeps dbt's
@@ -111,9 +113,9 @@ def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
 
 def parse_build(env: Mapping[str, str], where: Where) -> None:
     """Parse with build flags, without running hooks or opening the warehouse."""
-    _, verb, *options = command(env, "build", where)
+    _, _, *options = command(env, "build", where)
     args = [sys.executable, "-m", "analytics_transformations.build_manifest", *options]
-    _ = _run(args, dbt_env(env), verb, where)
+    _ = _run(args, dbt_env(env), "parse", where)
 
 
 def run_operation(
