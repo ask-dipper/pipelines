@@ -28,7 +28,7 @@ import os
 import shutil
 import tempfile
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
@@ -68,11 +68,14 @@ TOOLKIT_HOOK = "{# toolkit hook #}"
 @dataclass(frozen=True)
 class KeptBuild:
     """A copy of the last successful build's manifest, for dbt's ``--state``,
-    and the toolkit models that build left out."""
+    the toolkit models that build left out, and what dbt does not compare:
+    the nodes each node read and each macro's SQL."""
 
     folder: Path
     skipped: tuple[str, ...]
     invocation: str = ""
+    parents: Mapping[str, list[str]] = field(default_factory=dict[str, list[str]])
+    macros: Mapping[str, object] = field(default_factory=dict[str, object])
 
 
 def _folder(env: Mapping[str, str], namespace: str) -> Path | None:
@@ -80,8 +83,8 @@ def _folder(env: Mapping[str, str], namespace: str) -> Path | None:
     return Path(root) / namespace if root else None
 
 
-def _invocation(manifest: Path) -> str:
-    return text(mapping(mapping(read_json(manifest))["metadata"])["invocation_id"])
+def _invocation(manifest: object) -> str:
+    return text(mapping(mapping(manifest)["metadata"])["invocation_id"])
 
 
 def _replace(source: Path, destination: Path) -> None:
@@ -123,7 +126,7 @@ def keep(
         return
     folder.mkdir(parents=True, exist_ok=True)
     built = {
-        "invocation": _invocation(parsed),
+        "invocation": _invocation(read_json(parsed)),
         "settings": settings(env, where),
         "skipped_models": list(skipped.models),
     }
@@ -163,14 +166,16 @@ def last_build(
         _ = shutil.copyfile(folder / MANIFEST, into / MANIFEST)
     except FileNotFoundError:
         return None
-    invocation = _invocation(into / MANIFEST)
+    manifest = read_json(into / MANIFEST)
+    invocation = _invocation(manifest)
     if built["invocation"] != invocation:
         return None
     now = settings(env, where)
     if built["settings"] != now or not comparable(now):
         return None
     skipped = tuple(map(text, sequence(built["skipped_models"])))
-    return KeptBuild(into, skipped, invocation)
+    parents, macros = _parents(manifest), _macro_sql(manifest)
+    return KeptBuild(into, skipped, invocation, parents, macros)
 
 
 def still_kept(env: Mapping[str, str], namespace: str, kept: KeptBuild) -> bool:
@@ -215,9 +220,22 @@ def _selector(node: object) -> str:
     return "fqn:" + ".".join(map(text, sequence(mapping(node)["fqn"])))
 
 
-def _macros(node: object) -> list[str]:
+def _parents(manifest: object) -> dict[str, list[str]]:
+    return {id_: _depends_on(node, "nodes") for id_, node in _nodes(manifest).items()}
+
+
+def _moved(manifest: object, kept: KeptBuild) -> set[str]:
+    """The nodes whose ``ref`` or ``source`` now resolves to another node than
+    in ``kept``, as when a draft removes a model that shadowed a package's:
+    dbt's ``state:modified`` does not compare what a node reads."""
+    now = _parents(manifest)
+    before = kept.parents
+    return {id_ for id_, parents in now.items() if before.get(id_, parents) != parents}
+
+
+def _depends_on(node: object, kind: str) -> list[str]:
     depends_on = mapping(mapping(node).get("depends_on") or {})
-    return list(map(text, sequence(depends_on.get("macros") or [])))
+    return list(map(text, sequence(depends_on.get(kind) or [])))
 
 
 def _connection_macros(manifest: object) -> set[str]:
@@ -227,7 +245,11 @@ def _connection_macros(manifest: object) -> set[str]:
     found = {UNION_CONNECTIONS}
     grew = True
     while grew:
-        more = {id_ for id_, macro in macros.items() if found & set(_macros(macro))}
+        more = {
+            id_
+            for id_, macro in macros.items()
+            if found & set(_depends_on(macro, "macros"))
+        }
         grew = bool(more - found)
         found |= more
     return found
@@ -237,7 +259,7 @@ def _reads_connections(node: object, readers: set[str]) -> bool:
     """Whether a node reads every connection of a source, through one of
     ``readers``. Its SQL lists the connections whose raw tables were there
     when it was built, so a connection's first load changes it."""
-    return bool(readers & set(_macros(node)))
+    return bool(readers & set(_depends_on(node, "macros")))
 
 
 def _is_view(node: object, readers: set[str]) -> bool:
@@ -271,12 +293,12 @@ def same_macros(manifest: object, kept: KeptBuild) -> bool:
     """Whether every macro is as in ``kept``. A model may call a macro only
     while it builds, which dbt does not note, so a changed macro may change a
     model ``state:modified`` does not select."""
+    return _macro_sql(manifest) == kept.macros
 
-    def macros(found: object) -> dict[str, object]:
-        listed = mapping(mapping(found).get("macros") or {})
-        return {id_: mapping(macro).get("macro_sql") for id_, macro in listed.items()}
 
-    return macros(manifest) == macros(read_json(kept.folder / MANIFEST))
+def _macro_sql(manifest: object) -> dict[str, object]:
+    listed = mapping(mapping(manifest).get("macros") or {})
+    return {id_: mapping(macro).get("macro_sql") for id_, macro in listed.items()}
 
 
 def narrowable(manifest: object) -> bool:
@@ -365,7 +387,7 @@ def unchanged_views(manifest: object, kept: KeptBuild, skipped: Unloaded) -> Aft
         return AfterLoads(EVERYTHING)
     nodes = _nodes(manifest)
     left = set(skipped.views) - set(skipped.models) - set(kept.skipped)
-    left -= _tested(manifest)
+    left -= _tested(manifest) | _moved(manifest, kept)
     readers = _connection_macros(manifest)
     views = sorted(
         id_ for id_ in left if id_ in nodes and _is_view(nodes[id_], readers)
@@ -390,12 +412,20 @@ def draft_changes(
 ) -> Narrowing:
     """Build what a draft changes, what depends on it, the models whose
     ``modified`` unit tests changed, each node from one that reads every
-    connection of a source to a modified one, and the toolkit staging the kept
-    build left out that has loaded since; read the rest from the kept build's
-    namespace."""
+    connection of a source to a modified one, the toolkit staging the kept
+    build left out that has loaded since, each node that reads another node
+    than in the kept build and what depends on it, and every function, which
+    a check writes where the next one reads it; read the rest from the kept
+    build's namespace."""
     nodes = _nodes(manifest)
     loaded = set(kept.skipped) - set(skipped.models)
     loaded |= _tested(manifest, modified) | _between(manifest, modified)
     restored = sorted(id_ for id_ in loaded if id_ in nodes)
-    selectors = (CHANGED, *(_selector(nodes[id_]) for id_ in restored))
+    moved = sorted(_moved(manifest, kept))
+    selectors = (
+        CHANGED,
+        "resource_type:function",
+        *(_selector(nodes[id_]) for id_ in restored),
+        *(_selector(nodes[id_]) + "+" for id_ in moved),
+    )
     return Narrowing(select=selectors, state=kept.folder, defer=True)

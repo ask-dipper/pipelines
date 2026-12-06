@@ -291,10 +291,13 @@ def test_unchanged_views_leaves_out_views_with_a_clients_hook() -> None:
     assert "--no-defer" in found.narrowing.options()
 
 
-def test_a_changed_macro_is_found(tmp_path: Path) -> None:
+def test_a_changed_macro_is_found() -> None:
     macros = {"macro.p.cents": {"macro_sql": "{{ x }} * 100"}}
-    _ = (tmp_path / dbt_state.MANIFEST).write_text(json.dumps({"macros": macros}))
-    kept = dbt_state.KeptBuild(tmp_path, ())
+    kept = dbt_state.KeptBuild(
+        Path("state"),
+        (),
+        macros={"macro.p.cents": macros["macro.p.cents"]["macro_sql"]},
+    )
 
     changed = {"macro.p.cents": {"macro_sql": "{{ x }} * 1000"}}
 
@@ -324,7 +327,9 @@ def test_draft_changes_also_builds_staging_loaded_since_the_kept_build() -> None
     found = dbt_state.draft_changes(manifest, kept, skipped, ["model.p.t"])
 
     assert found == Narrowing(
-        select=("state:modified+", "fqn:p.a"), state=Path("state"), defer=True
+        select=("state:modified+", FUNCTIONS, "fqn:p.a"),
+        state=Path("state"),
+        defer=True,
     )
     options = found.options()
     assert "--defer-state" in options
@@ -332,6 +337,22 @@ def test_draft_changes_also_builds_staging_loaded_since_the_kept_build() -> None
 
 
 UNIT_TEST = "unit_test.p.t.counts"
+FUNCTIONS = "resource_type:function"
+
+
+def test_draft_changes_builds_from_a_node_that_reads_another_node() -> None:
+    manifest = _manifest("duckdb", "a")
+    nodes = mapping(manifest["nodes"])
+    reads = {"depends_on": {"nodes": ["model.p.a"]}}
+    manifest["nodes"] = {**nodes, "model.p.t": {**mapping(nodes["model.p.t"]), **reads}}
+    # The kept build read the client's model of that name, since removed.
+    kept = dbt_state.KeptBuild(
+        Path("state"), (), parents={"model.p.t": ["model.client.a"]}
+    )
+
+    found = dbt_state.draft_changes(manifest, kept, Unloaded(), ["model.p.a"])
+
+    assert found.select == ("state:modified+", FUNCTIONS, "fqn:p.t+")
 
 
 def _unit_tested(manifest: dict[str, object], model: str) -> dict[str, object]:
@@ -345,7 +366,7 @@ def test_draft_changes_builds_the_model_of_a_changed_unit_test() -> None:
 
     found = dbt_state.draft_changes(manifest, kept, Unloaded(), [UNIT_TEST])
 
-    assert found.select == ("state:modified+", "fqn:p.t")
+    assert found.select == ("state:modified+", FUNCTIONS, "fqn:p.t")
 
 
 def test_unchanged_views_selects_a_clients_views() -> None:
@@ -410,7 +431,12 @@ def test_draft_changes_builds_the_path_from_every_connection() -> None:
 
     found = dbt_state.draft_changes(manifest, kept, Unloaded(), ["model.p.t"])
 
-    assert found.select == ("state:modified+", "fqn:p.between", "fqn:p.union")
+    assert found.select == (
+        "state:modified+",
+        FUNCTIONS,
+        "fqn:p.between",
+        "fqn:p.union",
+    )
 
 
 def test_unchanged_views_selects_a_view_a_unit_test_tests() -> None:

@@ -81,7 +81,11 @@ costs repeated on every run, whatever had changed:
   with the environment namespace's kept build and builds only the changed
   nodes, what depends on them, the model of each changed unit test, each
   node from one that unions a source's connections to a changed one, and the
-  toolkit staging that build left out that has loaded since, tests included. Each other node it reads comes from
+  toolkit staging that build left out that has loaded since, each node whose
+  `ref` or `source` now resolves to another node, which dbt does not
+  compare, with what depends on it, and every function, since a check writes
+  functions where the next one reads them, tests included. Each other node it
+  reads comes from
   the kept build's relations in the environment's namespace, as dbt's
   `--defer --favor-state`, with `--defer-state` naming that manifest, reads
   them. A draft that changes nothing dbt builds
