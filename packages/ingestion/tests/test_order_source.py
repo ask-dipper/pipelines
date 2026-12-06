@@ -16,7 +16,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import Metadata, load
 from analytics_ingestion.shopify.client import HttpResponse
-from analytics_ingestion.shopify.jsonvalue import objects
+from analytics_ingestion.shopify.jsonvalue import JsonObject, objects
 from analytics_ingestion.shopify.model import NESTED_TABLES
 from analytics_ingestion.shopify.order_source import windowed
 from analytics_ingestion.shopify.queries import ID_PAGE_SIZE, PAGE_SIZE
@@ -463,3 +463,30 @@ def test_order_ids_snapshot_lists_created_at_slices_side_by_side(
     ]
     # 19-day span splits into 64 slices + open tail + page 1 = 66 ids_page calls.
     assert shop.calls.count("ids_page") > 20
+
+
+class NoNewestOrderShop(FakeShop):
+    """A shop that lists more than one page of order IDs, then answers the
+    question of which matching order is newest with none."""
+
+    @override
+    def _route_orders(self, query: str, variables: JsonObject) -> JsonObject:
+        if "sortKey: CREATED_AT, reverse: true" in query:
+            return {"orders": {"nodes": []}}
+        return super()._route_orders(query, variables)
+
+
+def test_an_ids_snapshot_shopify_gives_no_end_for_fails_and_prunes_nothing(
+    tmp_path: Path,
+) -> None:
+    shop = NoNewestOrderShop()
+    total = ID_PAGE_SIZE + 20
+    for n in range(1, total + 1):
+        created = f"2026-09-{1 + n % 20:02d}T{n % 24:02d}:00:00Z"
+        shop.add(order(n, created=created, updated=minute(1)))
+    _ = run(tmp_path, shop, ["orders"])
+
+    with pytest.raises(PipelineStepFailed, match="newest order"):
+        _ = run(tmp_path, shop, ["order_ids"])
+
+    assert rows(tmp_path, "select count(*) from {s}.orders") == [(total,)]
