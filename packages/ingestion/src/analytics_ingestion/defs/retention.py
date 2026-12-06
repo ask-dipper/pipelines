@@ -1,31 +1,31 @@
-"""Refuse stale Shopify loads and keep source writes paused until a trim commits."""
+"""Refuse stale loads of a source with history trim support, and keep its
+writes paused until a trim commits (ADR 0065)."""
 
 from collections.abc import Mapping
 from dataclasses import replace
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import dagster as dg
 from analytics_client_config import ClientConfig, Windowed, load
-from analytics_client_config.sources import shopify as shopify_config
 from dlt.pipeline.pipeline import Pipeline
 
-from analytics_ingestion.kit.windowed import WindowedSource
-from analytics_ingestion.shopify.history_trim import (
+from analytics_ingestion.kit.history_trim import (
     Trim,
     check_applied_floor,
     committed_trim,
 )
+from analytics_ingestion.kit.windowed import WindowedSource
 
 
-def options_for(config: ClientConfig, source: str) -> Windowed | None:
-    """The configured options for a Shopify source with trim support."""
-    sources = config.sources
-    return {
-        "shopify_orders": sources.get(shopify_config.ORDERS),
-        "shopify_inventory_history": sources.get(shopify_config.INVENTORY_HISTORY),
-        "shopify_sessions": sources.get(shopify_config.SESSIONS),
-        "shopify_landing_pages": sources.get(shopify_config.LANDING_PAGES),
-    }.get(source)
+def options_for(config: ClientConfig, listing: str) -> Windowed | None:
+    """What ``client.yaml`` sets for ``listing``, a source or
+    ``<source>.<connection>``, when it is a windowed source that is on."""
+    source, _, connection = listing.partition(".")
+    options = config.sources.raw(source)
+    if connection:
+        options = cast(Mapping[str, object], options or {}).get(connection)
+    return options if isinstance(options, Windowed) else None
 
 
 def guard_load(
@@ -36,7 +36,7 @@ def guard_load(
     zone = config.reporting_time_zone
 
     def pipeline(env: Mapping[str, str]) -> Pipeline:
-        fresh = load(env)
+        fresh = load(env, registry=config.sources.registry)
         current = options_for(fresh, source.name)
         latest = current.retain_from if current is not None else None
         if latest != retained or (

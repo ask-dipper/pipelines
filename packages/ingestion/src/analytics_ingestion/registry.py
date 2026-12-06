@@ -19,6 +19,7 @@ from analytics_client_config import ClientConfig
 from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 
 import analytics_ingestion
+from analytics_ingestion.kit.history_trim import HistoryTrim
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 
@@ -60,7 +61,9 @@ class SourceDeclaration:
     loader: Loader
     declared_columns: Callable[[], Declared] | None = None
     shared_staging: bool = False
-    history_trim: bool = False
+    # The source's rows before a history trim's cutoff (ADR 0065), for a
+    # source whose client.yaml block takes ``retain_from``.
+    history_trim: Callable[[], HistoryTrim] | None = None
     rerun_days: int = 1
     days_per_run: int = 7
     max_runtime: timedelta | None = None

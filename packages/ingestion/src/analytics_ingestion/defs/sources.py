@@ -16,10 +16,11 @@ import dagster as dg
 from analytics_client_config import Refresh, Windowed
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.defs.shopify_retention import guard_load
+from analytics_ingestion.defs.retention import guard_load
 from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.runtime import dataset_name
+from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     IngestionRegistry,
     SourceDeclaration,
@@ -64,6 +65,18 @@ def _plan(
     )
 
 
+def _guarded(
+    declaration: SourceDeclaration,
+    options: object,
+    config: ClientConfig,
+    source: WindowedSource,
+) -> WindowedSource:
+    """``source``, refusing stale loads when it supports a history trim."""
+    if declaration.history_trim is None or not isinstance(options, Windowed):
+        return source
+    return guard_load(source, options, config)
+
+
 def build_source_definitions(
     config: ClientConfig,
     env: Mapping[str, str],
@@ -81,6 +94,7 @@ def build_source_definitions(
             job = Load(f"{declaration.name}_{conn_name}_load", dataset)
             plan = _plan(declaration, options, job, settings=settings_override)
             source = declaration.loader(config, env, conn_name)
+            source = _guarded(declaration, options, config, source)
             found.append(partitioned_capture(config, env, source, plan))
         return dg.Definitions.merge(*found)
 
@@ -93,9 +107,9 @@ def build_source_definitions(
         declaration.connector if declaration.connector != declaration.name else None
     )
     plan = _plan(declaration, options, job, settings=settings_override)
-    source = declaration.loader(config, env, None)
-    if declaration.history_trim and isinstance(options, Windowed):
-        source = guard_load(source, options, config)
+    source = _guarded(
+        declaration, options, config, declaration.loader(config, env, None)
+    )
     return partitioned_capture(config, env, source, plan)
 
 
