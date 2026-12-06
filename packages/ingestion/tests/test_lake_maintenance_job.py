@@ -14,9 +14,11 @@ from analytics_ingestion.defs.lake_maintenance import (
     JOB_NAME,
     SCHEDULE_NAME,
     build_definitions,
+    run_limits,
 )
 from analytics_ingestion.kit.dagster import BACKGROUND_PRIORITY, NIGHTLY_HOUR
-from analytics_ingestion.kit.lake_maintenance import Maintained
+from analytics_ingestion.kit.lake_maintenance import MARGIN, Maintained, settle_period
+from analytics_ingestion.kit.partitioned_schedules import WEEKLY_MAX_RUNTIME
 from tests.test_kit import DUCKLAKE
 
 LAKE = """\
@@ -26,6 +28,24 @@ reporting_time_zone: America/Denver
 warehouse: ducklake
 """
 PRODUCTION = {"ANALYTICS_ENVIRONMENT": "production"}
+# As deploy/dagster/instance.yaml sets it.
+MONITORED = {"run_monitoring": {"enabled": True, "max_runtime_seconds": 21600}}
+
+
+@dg.op
+def _nothing() -> None:
+    return None
+
+
+def _repository(*limits: int) -> dg.RepositoryDefinition:
+    jobs = [
+        dg.JobDefinition(
+            graph_def=dg.GraphDefinition(name=f"job_{n}", node_defs=[_nothing]),
+            tags={"dagster/max_runtime": str(limit)},
+        )
+        for n, limit in enumerate(limits)
+    ]
+    return dg.Definitions(jobs=jobs).get_repository_def()
 
 
 @pytest.mark.parametrize(
@@ -103,19 +123,29 @@ def test_a_run_keeps_the_days_client_yaml_names_and_reports_what_it_deleted(
     }.items():
         monkeypatch.setenv(name, value)
     monkeypatch.delenv("PGPASSWORD", raising=False)
-    kept: list[int] = []
+    kept: list[tuple[int, timedelta]] = []
 
-    def maintain(_: object, days: int, now: datetime) -> Maintained:
+    def maintain(_: object, days: int, now: datetime, settle: timedelta) -> Maintained:
         assert now.tzinfo is not None
-        kept.append(days)
+        kept.append((days, settle))
         return Maintained(snapshots=120, files=7, orphans=1)
 
+    loaded = build_definitions(parse(LAKE), PRODUCTION)
+
+    # A run in process has no code location; read this one's jobs instead.
+    def settle_for(context: dg.OpExecutionContext) -> timedelta:
+        limits = run_limits(loaded.get_repository_def(), context.instance)
+        return settle_period(limits)
+
     monkeypatch.setattr(lake_maintenance, "maintain", maintain)
-    job = build_definitions(parse(LAKE), PRODUCTION).resolve_job_def(JOB_NAME)
+    monkeypatch.setattr(lake_maintenance, "settle_for", settle_for)
+    job = loaded.resolve_job_def(JOB_NAME)
 
-    result = job.execute_in_process()
+    with dg.instance_for_test(overrides=MONITORED) as instance:
+        result = job.execute_in_process(instance=instance)
 
-    assert kept == [30]
+    # A weekly audit's day is the longest limit here, past the instance's.
+    assert kept == [(30, WEEKLY_MAX_RUNTIME + MARGIN)]
     [materialized] = [
         event
         for event in result.all_events
@@ -124,7 +154,25 @@ def test_a_run_keeps_the_days_client_yaml_names_and_reports_what_it_deleted(
     reported = materialized.step_output_data.metadata
     assert {name: value.value for name, value in reported.items()} == {
         "time_travel_days": 30,
+        "settle_hours": 25.0,
         "snapshots_expired": 120,
         "files_deleted": 7,
         "orphaned_files_deleted": 1,
     }
+
+
+def test_files_settle_for_the_longest_any_run_may_last_and_an_hour_more() -> None:
+    with dg.instance_for_test(overrides=MONITORED) as instance:
+        limits = run_limits(_repository(600, 30 * 60 * 60), instance)
+
+    assert settle_period(limits) == timedelta(hours=31)
+
+
+def test_without_a_limit_on_every_run_no_file_is_deleted() -> None:
+    unbounded = {"run_monitoring": {"enabled": True}}
+    for overrides in ({}, unbounded):
+        with (
+            dg.instance_for_test(overrides=overrides) as instance,
+            pytest.raises(dg.Failure, match="sets no max_runtime_seconds"),
+        ):
+            _ = run_limits(_repository(600), instance)

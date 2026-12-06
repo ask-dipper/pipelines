@@ -5,13 +5,10 @@ from pathlib import Path
 
 from dlt.pipeline.pipeline import Pipeline
 
-from analytics_ingestion.kit.lake_maintenance import (
-    SETTLE,
-    Maintained,
-    maintain,
-)
+from analytics_ingestion.kit.lake_maintenance import Maintained, maintain
 from tests.test_kit_coverage import ducklake
 
+SETTLE = timedelta(days=1)
 # More rows than DuckLake inlines into its catalog, so each load writes a file.
 ROWS = [{"id": n, "name": f"person {n}"} for n in range(100)]
 
@@ -61,7 +58,9 @@ def test_snapshots_inside_the_time_travel_window_stay(tmp_path: Path) -> None:
     pipeline = _grown(tmp_path)
     before, files = _snapshots(pipeline), _files(tmp_path)
 
-    done = maintain(pipeline.destination, 7, datetime.now(UTC) + timedelta(days=6))
+    done = maintain(
+        pipeline.destination, 7, datetime.now(UTC) + timedelta(days=6), SETTLE
+    )
 
     assert done == Maintained(snapshots=0, files=0, orphans=0)
     assert _snapshots(pipeline) == before
@@ -72,7 +71,9 @@ def test_older_snapshots_expire_and_their_files_are_deleted(tmp_path: Path) -> N
     pipeline = _grown(tmp_path)
     before, files = _snapshots(pipeline), _files(tmp_path)
 
-    done = maintain(pipeline.destination, 7, datetime.now(UTC) + timedelta(days=8))
+    done = maintain(
+        pipeline.destination, 7, datetime.now(UTC) + timedelta(days=8), SETTLE
+    )
 
     assert _snapshots(pipeline) == 1, "the current snapshot always stays"
     assert done.snapshots == before - 1
@@ -88,7 +89,7 @@ def test_the_lake_as_it_was_a_window_ago_still_reads(tmp_path: Path) -> None:
     # The window starts between two commits.
     start = times[middle] + (times[middle + 1] - times[middle]) / 2
 
-    done = maintain(pipeline.destination, 7, start + timedelta(days=7))
+    done = maintain(pipeline.destination, 7, start + timedelta(days=7), SETTLE)
 
     assert _snapshot_times(pipeline) == times[middle:], (
         "the newest snapshot at or before the window's start stays"
@@ -109,7 +110,7 @@ def test_a_file_no_snapshot_lists_is_deleted_once_no_run_can_be_writing_it(
     ).timestamp()
     os.utime(old, (an_hour_past_settling, an_hour_past_settling))
 
-    done = maintain(pipeline.destination, 7, datetime.now(UTC))
+    done = maintain(pipeline.destination, 7, datetime.now(UTC), SETTLE)
 
     assert done.orphans == 1
     assert not old.exists()
