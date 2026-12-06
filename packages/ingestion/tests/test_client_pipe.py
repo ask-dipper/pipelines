@@ -58,9 +58,14 @@ def test_a_sign_in_header_is_refused() -> None:
         _ = parse_pipe("helpdesk", text)
 
 
-def test_a_pipe_may_not_take_a_toolkit_source_name() -> None:
-    with pytest.raises(PipeError, match="toolkit source"):
-        _ = parse_pipe("klaviyo", PIPE)
+@pytest.mark.parametrize(
+    "name", ["klaviyo", "shopify", "google_sheets_catalog", "veracore_east"]
+)
+def test_a_pipe_may_not_take_a_source_connector_or_connection_name(name: str) -> None:
+    """Even a draft, which client.yaml does not list yet, would share that
+    source's or connection's database file and state."""
+    with pytest.raises(PipeError, match="toolkit source or connection"):
+        _ = parse_pipe(name, PIPE)
 
 
 def test_redact_hides_every_secret() -> None:

@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A pipe check now refuses a draft pipe named like a connector, such as
+  `shopify`, or like a connection, such as `google_sheets_catalog`, as
+  `client.yaml` already refused listing one. It used to check only toolkit
+  source names, so such a check wrote into that connection's database file
+  and state folder. Upgrade step: rename such a draft before checking it.
+
 - `client.yaml` now refuses two Google Sheets tabs whose
   `<connection>_<table>` is one name, such as tab `d_products` of connection
   `c` and tab `products` of `c_d`, naming both. They used to parse and then

@@ -246,14 +246,6 @@ def _parse(
     if warehouse not in WAREHOUSES:
         raise root.error(f"must be one of {', '.join(WAREHOUSES)}", "warehouse")
     sources = _sources(root.child("sources"), registry)
-    taken = {
-        *registry.source_names,
-        *registry.connectors.values(),
-    }
-    reserved_prefixes = {
-        *(f"{source}_" for source in registry.connection_sources),
-        *(f"{connector}_" for connector in registry.connection_connectors),
-    }
     return ClientConfig(
         client=root.text("client", _SLUG),
         reporting_time_zone=zone,
@@ -262,7 +254,7 @@ def _parse(
         alerts=alerts(root.child("alerts")),
         dbt=dbt(root.child("dbt")),
         ducklake=ducklake(root, warehouse),
-        pipes=parse_pipes(root.child("pipes"), taken, reserved_prefixes),
+        pipes=parse_pipes(root.child("pipes"), registry.claims),
     )
 
 

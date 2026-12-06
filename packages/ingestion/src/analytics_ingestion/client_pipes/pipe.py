@@ -34,7 +34,7 @@ from typing import cast
 from urllib.parse import quote, quote_plus, urlsplit
 
 import yaml
-from analytics_client_config import SOURCE_NAMES
+from analytics_client_config import DEFAULT_REGISTRY
 from analytics_client_config.pipes import NAME
 
 from analytics_ingestion.client_pipes.code_rules import (
@@ -230,8 +230,11 @@ def parse_pipe(name: str, text: str, python: str | None = None) -> Pipe:
     file's where it has one."""
     if not NAME.fullmatch(name):
         raise PipeError("A pipe's name is lowercase letters, digits and underscores")
-    if name in SOURCE_NAMES:
-        raise PipeError(f"{name} is a toolkit source; name the pipe something else")
+    if DEFAULT_REGISTRY.claims(name):
+        raise PipeError(
+            f"{name} is a toolkit source or connection's name; name the pipe "
+            "something else"
+        )
     try:
         loaded = cast(object, yaml.safe_load(text))
     except yaml.YAMLError:
