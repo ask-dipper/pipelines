@@ -12,6 +12,10 @@ lists breaking changes and the steps a client upgrade needs.
   neither moves it. Existing unambiguous connection renames keep their fingerprints.
   Upgrade step: none.
 
+- Only successful raw load jobs trigger an automatic dbt build. Diagnostic
+  jobs and source or table deletions no longer trigger one. No configuration
+  changes are needed.
+
 ## 3.4.0
 
 - `shopify_orders` now splits `order_ids` snapshots into up to 64 `created_at`

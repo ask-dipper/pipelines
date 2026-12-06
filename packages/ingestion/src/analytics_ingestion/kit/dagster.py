@@ -29,7 +29,12 @@ from typing import Literal
 import dagster as dg
 from analytics_client_config import AuditSlot, Cadence, Refresh
 from analytics_client_config.lanes import allowed
-from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import (
+    EXCLUSIVE_RESOURCE,
+    LOADS_RAW,
+    STARTABLE,
+    WORK_LANE,
+)
 from dagster._core.definitions.unresolved_asset_job_definition import (
     UnresolvedAssetJobDefinition,
 )
@@ -158,7 +163,7 @@ def load_job(
     tags: dict[str, str],
     about: str = "",
 ) -> UnresolvedAssetJobDefinition:
-    """A startable job of ``assets``, with ``tags`` from ``job_tags``."""
+    """A startable job that loads raw data, with ``tags`` from ``job_tags``."""
     # The description is ``about`` or the first asset's. The steps take turns
     # in the run's process: they write one dlt pipeline, whose working folder
     # and destination take one writer at a time, as the exclusive-resource tag
@@ -170,7 +175,7 @@ def load_job(
         name=name,
         selection=assets,
         description=description,
-        tags={**tags, **STARTABLE},
+        tags={**tags, **STARTABLE, **LOADS_RAW},
         executor_def=dg.in_process_executor,
     )
 
