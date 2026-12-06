@@ -91,8 +91,9 @@ resources:
   metadata holds the commit, dataset, hosts, tables and row count. A pipe
   that is missing or breaks a rule fails only its own run. Listing a pipe
   needs `ANALYTICS_CLIENT_REPO`; without it definitions stop loading. A
-  pipe's name may not be a toolkit source's, `shopify`, or a BigQuery
-  connection's. Pipes publish no coverage.
+  pipe's name may not be a toolkit source's or connector's, such as
+  `shopify`, or start like a connection's, such as `bigquery_goodday`, and a
+  check refuses such a name too. Pipes publish no coverage.
 - **Why a pipe's run failed.** A failed check or load says the step and
   resource, and for a refused request its method, address, HTTP status and
   the start of the response, in the failure's message and as its metadata

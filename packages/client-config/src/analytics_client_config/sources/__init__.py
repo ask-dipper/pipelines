@@ -158,6 +158,18 @@ class SourceRegistry:
         """``sources`` of a client.yaml that lists every source."""
         return {name: item.sample for name, item in self.declarations.items()}
 
+    def claims(self, name: str) -> bool:
+        """Whether a pipe named ``name`` would share a source's raw dataset,
+        settings file or state: a source's or connector's name, or one that
+        starts like a connection's, ``<source>_`` or ``<connector>_``, even
+        while that connection is off."""
+        owners = (*self.connection_sources, *self.connection_connectors)
+        return (
+            name in self.source_names
+            or name in self.connectors.values()
+            or name.startswith(tuple(f"{owner}_" for owner in owners))
+        )
+
     @classmethod
     def from_declarations(
         cls, items: Iterable[SourceDeclaration[object]]
