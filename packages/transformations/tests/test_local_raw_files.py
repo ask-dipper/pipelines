@@ -1,8 +1,9 @@
 """ADR 0029: the local target reads each source's raw DuckDB file read-only.
 
 Loaders write separate raw files under the ingestion state root. With
-``DBT_RAW_ROOT`` set on the local target, each enabled source with a
-``meta.raw_file`` reads that file through a read-only attachment. Remote
+``DBT_RAW_ROOT`` set on the local target, each enabled source that reads a
+``raw_<name>`` database reads ``<name>/local/<name>.duckdb`` through a
+read-only attachment. Remote
 targets (DuckLake, also DuckDB, and Snowflake) and fixture builds without the
 setting keep reading the target database.
 """

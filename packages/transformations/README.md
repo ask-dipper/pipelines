@@ -353,7 +353,7 @@ ADR 0022's direction:
 
 | Resource | Must live in | May read |
 | --- | --- | --- |
-| `stg_<source>__<entity>` model | `models/staging/` | Sources, seeds, snapshots, package models, and staging models of the same source |
+| `stg_<source>__<entity>` model | `models/staging/` | Its own source, seeds, snapshots, package models, and staging models of the same source |
 | `int_<entity>__<purpose>` model | `models/intermediate/` | Seeds, snapshots, staging and intermediate models |
 | `fct_<entity>` or `dim_<entity>` model | `models/marts/` | Seeds, snapshots, staging, intermediate, and mart models |
 

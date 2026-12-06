@@ -32,6 +32,8 @@ analytics_client_config = { path = "../client-config", editable = false }
 dev = [
     "basedpyright==1.40.2",
     "dagster-dg-cli==1.13.25",
+    # Renders the Snowflake macros no offline build reaches (test_time_macros).
+    "jinja2==3.1.6",
     "pytest==9.1.1",
     "pytest-socket==0.8.1",
     "pytest-xdist==3.8.0",

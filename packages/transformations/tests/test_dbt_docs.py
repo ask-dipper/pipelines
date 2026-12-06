@@ -143,9 +143,7 @@ def test_failed_build_keeps_the_previous_site_and_says_why(tmp_path: Path) -> No
     (site / "index.html").write_text("previous")
     repo = toolkit_repository(tmp_path)
     broken = "transform/models/staging/shopify_orders/stg_shopify_orders__broken.sql"
-    _ = (repo / broken).write_text(
-        "select * from {{ ref('no_such_model') }}\n"
-    )
+    _ = (repo / broken).write_text("select * from {{ ref('no_such_model') }}\n")
     porcelain.add(str(repo), paths=[str(repo / "transform")])
     _ = porcelain.commit(str(repo), message=b"broken", author=AUTHOR, sign=False)
     env = {**_env(tmp_path), **mounted_env(tmp_path, repo)}
