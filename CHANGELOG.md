@@ -7,6 +7,13 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Schedules no longer leave a hole when a machine was off for longer than a
+  week. Every scheduled run starts at the earliest day never read after a
+  table's first loaded day, however old, and reads at most `days_per_run`
+  days besides it (or `rerun_days`, when more), so a gap fills oldest first
+  over several ticks while coverage moves on with it. A plain run starts
+  there too, or refuses naming that day. Upgrade step: none.
+
 - Shopify order loads no longer fail on shops without Plus rate limits
   when a window is read by several threads. The client now reserves each
   query's cost from a shared model of Shopify's bucket before sending it,
