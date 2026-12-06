@@ -8,6 +8,8 @@ from analytics_transformations.manifest_values import mapping
 
 # The line the drop macros print for each schema or relation they drop.
 DROPPED = "analytics-dropped "
+# The macro that drops every schema of the namespace it runs in.
+DROP_NAMESPACE = "analytics_drop_namespace"
 ACTIVE = [
     dg.DagsterRunStatus.QUEUED,
     dg.DagsterRunStatus.NOT_STARTED,
