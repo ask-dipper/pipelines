@@ -12,8 +12,9 @@ from urllib3.exceptions import HTTPError as Urllib3Error
 from analytics_ingestion.shopify.errors import RetryableSourceError, SourceError
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
-# Keep-alive connections per host; sized above the concurrent order workers.
-POOL_SIZE = 32
+# Keep-alive connections per host: above the 36 order readers (8 listers,
+# 12 completion and 16 ID workers) that can share one client.
+POOL_SIZE = 40
 READ_CHUNK_BYTES = 64 * 1024
 
 

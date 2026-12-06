@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Shopify order loads no longer fail on shops without Plus rate limits
+  when a window is read by several threads. The client now reserves each
+  query's cost from a shared model of Shopify's bucket before sending it,
+  where its threads used to wake together, be throttled and run out of
+  retries. Upgrade step: none.
+
 - A pipe's secrets are now hidden in a response its Python reads with
   `binary=True`, and where a URL or form encodes them, as in a failed
   request's address. Both used to pass a secret through to rows, sample
