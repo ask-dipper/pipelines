@@ -1,7 +1,6 @@
 """The job that deletes one table a connection no longer lists (ADR 0071),
 against the offline Sheets and BigQuery fakes and the local DuckDB target."""
 
-from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 
@@ -9,13 +8,13 @@ import dagster as dg
 import pytest
 from analytics_client_config import SheetTab, SqlTable
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.definitions import defs
 from analytics_ingestion.defs.source_table_drop import JOB_NAME, METADATA, job
 from analytics_ingestion.google_sheets import source
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.kit.windowed import pipeline as windowed_pipeline
 from analytics_ingestion.source_data import migrate_source
 from tests import bigquery_fakes
 from tests.bigquery_fakes import FakeBigQuery
@@ -153,13 +152,13 @@ def test_drop_after_migration_deletes_a_table_that_never_reloaded(
     for name, value in env.items():
         monkeypatch.setenv(name, value)
 
-    def old_pipeline(env: Mapping[str, str]) -> Pipeline:
-        return target(env, "c").source_pipeline("raw_c")
-
-    legacy = replace(
-        source.snapshot("c", (PRODUCTS, PRICES), ZONE), pipeline=old_pipeline
+    sheets = source.GOOGLE_SHEETS.connection("c")
+    # As release 1.x wrote it, before the connection's schema was renamed.
+    _ = (
+        target(env, "c")
+        .pipeline("c", "raw_c")
+        .run(source.read(env, sheets, (PRODUCTS, PRICES), WINDOW[1].date()))
     )
-    _ = load(legacy, env, WINDOW)
     env["ANALYTICS_CLIENT_CONFIG"] = str(write_client(monkeypatch, tmp_path, AFTER))
     [migration] = migrate_source(env, "google_sheets.c")
     assert "prices" in migration.tables_copied
@@ -168,12 +167,8 @@ def test_drop_after_migration_deletes_a_table_that_never_reloaded(
         _ = load(current, env, WINDOW)
     elif reload_products == "before_fix":
         # Older releases ran the new pipeline without restoring the migrated schema.
-        pipeline = current.pipeline(env)
-        _ = pipeline.run(
-            source.read(
-                env, source.GOOGLE_SHEETS.connection("c"), (PRODUCTS,), WINDOW[1].date()
-            )
-        )
+        pipeline = windowed_pipeline(current.name, env)
+        _ = pipeline.run(source.read(env, sheets, (PRODUCTS,), WINDOW[1].date()))
         assert pipeline.default_schema.data_table_names() == ["products"]
 
     result = report(job.execute_in_process(run_config=settings(PRICES_TABLE)))
@@ -182,7 +177,7 @@ def test_drop_after_migration_deletes_a_table_that_never_reloaded(
     assert rows(tmp_path, TABLES, "c") == [("products",)]
     if reload_products == "before_fix":
         # The migration is not permanent authorization to delete this name.
-        with current.pipeline(env).sql_client() as client:
+        with windowed_pipeline(current.name, env).sql_client() as client:
             _ = client.execute_sql("create table raw_google_sheets_c.prices (id int)")
         with pytest.raises(
             dg.Failure, match="prices exists but is not in the dlt schema"
@@ -207,7 +202,7 @@ def test_a_drop_run_again_finds_nothing(
 def test_a_drop_refuses_a_table_that_dlt_does_not_own(
     taken_out: dict[str, str], tmp_path: Path
 ) -> None:
-    pipeline = source.snapshot("c", (PRODUCTS,), ZONE).pipeline(taken_out)
+    pipeline = windowed_pipeline("google_sheets.c", taken_out)
     with pipeline.sql_client() as client:
         _ = client.execute_sql("create table raw_google_sheets_c.prices_keys (id int)")
 

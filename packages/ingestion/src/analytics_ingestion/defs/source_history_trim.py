@@ -8,7 +8,6 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 import dagster as dg
-from analytics_client_config import ClientConfig
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 from dagster._core.execution.backfill import BulkActionsFilter, BulkActionStatus
 from dlt.destinations.exceptions import DatabaseException
@@ -29,7 +28,8 @@ from analytics_ingestion.kit.history_trim import (
 )
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import resource_tag, target_name
-from analytics_ingestion.registry import SourceDeclaration, default_registry
+from analytics_ingestion.kit.windowed import pipeline as windowed_pipeline
+from analytics_ingestion.registry import default_registry
 
 JOB_NAME = "source_history_trim"
 OP_NAME = "trim_history"
@@ -70,17 +70,15 @@ class TrimConfig(dg.Config):
     )
 
 
-def trimmable(source: str) -> tuple[SourceDeclaration, HistoryTrim]:
-    """``source``'s declaration and its history trim support."""
+def trimmable(source: str) -> HistoryTrim:
+    """``source``'s history trim support."""
     declaration = default_registry().declarations.get(source)
     if declaration is None or declaration.history_trim is None:
         raise ValueError("This source does not support a history trim")
-    return declaration, declaration.history_trim()
+    return declaration.history_trim()
 
 
-def _checked_trim(
-    env: Mapping[str, str], ask: TrimConfig
-) -> tuple[Trim, str, ClientConfig]:
+def _checked_trim(env: Mapping[str, str], ask: TrimConfig) -> tuple[Trim, str]:
     revision, config = checked_config(env)
     options = options_for(config, ask.source)
     cutoff = date.fromisoformat(ask.cutoff)
@@ -91,7 +89,7 @@ def _checked_trim(
         raise ValueError("The cutoff must be a YYYY-MM-DD date no later than today")
     if options.retain_from is not None and cutoff < options.retain_from:
         raise ValueError("A history trim cannot lower the retained cutoff")
-    return Trim(ask.source, cutoff, zone), revision, config
+    return Trim(ask.source, cutoff, zone), revision
 
 
 def _busy(context: dg.OpExecutionContext, source: str) -> bool:
@@ -201,15 +199,15 @@ def _row_metadata(counts: dict[str, int]) -> dict[str, dg.IntMetadataValue]:
 def _operate(
     context: dg.OpExecutionContext, env: Mapping[str, str], ask: TrimConfig
 ) -> Mapping[str, dg.TextMetadataValue | dg.JsonMetadataValue | dg.IntMetadataValue]:
-    declaration, support = trimmable(ask.source)
-    trim, revision, config = _checked_trim(env, ask)
+    support = trimmable(ask.source)
+    trim, revision = _checked_trim(env, ask)
     if context.run.tags.get(EXCLUSIVE_RESOURCE) != resource_tag(trim.source):
         raise ValueError("History trim needs the source's exclusive-resource tag")
     if _busy(context, trim.source):
         raise ValueError(
             "Wait for this source's queued loads or active backfills to finish"
         )
-    pipeline = declaration.loader(config, env, None).pipeline(env)
+    pipeline = windowed_pipeline(trim.source, env)
     if pipeline.has_pending_data:
         raise ValueError("A pending dlt package must finish before trimming history")
     metadata = {

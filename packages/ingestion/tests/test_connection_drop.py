@@ -37,7 +37,7 @@ def _loaded(env: dict[str, str], source: str, name: str) -> Path:
     """Load a row into ``raw_<name>`` and publish coverage of connection
     ``<source>.<name>``, as its load would; the connection's state folder."""
     where = target(env, f"{source}_{name}")
-    pipeline = where.source_pipeline(f"raw_{source}_{name}")
+    pipeline = where.pipeline(where.source, f"raw_{source}_{name}")
     _ = open_writes(pipeline).run(dlt.resource([{"id": 1}], name="rows"))
     publish(pipeline, f"{source}.{name}", NOON)
     return where.root

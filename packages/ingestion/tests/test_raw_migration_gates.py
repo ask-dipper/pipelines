@@ -42,7 +42,7 @@ def _local_env(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
 
 def _seed_local_legacy(env: Mapping[str, str]) -> Path:
     old_where = target(env, "oms")
-    pipeline = old_where.source_pipeline("raw_oms")
+    pipeline = old_where.pipeline(old_where.source, "raw_oms")
     _ = pipeline.run(dlt.resource([{"id": 1}], name="orders"))
     return old_where.duckdb_path
 
@@ -74,7 +74,7 @@ def test_local_duckdb_migration_refuses_pending_load_packages(
     env = _local_env(tmp_path, monkeypatch)
     _ = _seed_local_legacy(env)
     old_where = target(env, "oms")
-    pending = old_where.source_pipeline("raw_oms")
+    pending = old_where.pipeline(old_where.source, "raw_oms")
     _ = pending.extract(dlt.resource([{"id": 2}], name="orders"))
 
     with pytest.raises(MigrationConflictError, match="pending"):
@@ -90,7 +90,7 @@ def test_local_duckdb_conflict_and_unloaded_check_behavior(
     assert not new_where.duckdb_path.exists()
 
     old_db = _seed_local_legacy(env)
-    _ = new_where.source_pipeline("raw_veracore_oms").run(
+    _ = new_where.pipeline(new_where.source, "raw_veracore_oms").run(
         dlt.resource([{"id": 9}], name="orders")
     )
     with pytest.raises(MigrationConflictError):
@@ -171,7 +171,7 @@ def test_shopify_migration_and_gates_refuse_pending_legacy_packages(
     body = "sources:\n  shopify_orders:\n    history_start: 2026-01-01\n"
     env = write_environment(monkeypatch, tmp_path, body)
     where = target(env, "shopify_orders")
-    legacy = where.source_pipeline("shopify_orders_raw")
+    legacy = where.pipeline("shopify_orders_legacy", "shopify_orders_raw")
     _ = legacy.extract(dlt.resource([{"id": 1}], name="orders"))
     assert not where.duckdb_path.exists()
 
@@ -179,7 +179,7 @@ def test_shopify_migration_and_gates_refuse_pending_legacy_packages(
         _ = migrate_target(env, "shopify_orders", SHOPIFY_RENAME)
     with pytest.raises(PendingMigrationError, match="raw_upgrade"):
         require_migrated(
-            where.source_pipeline("raw_shopify_orders"),
+            where.pipeline(where.source, "raw_shopify_orders"),
             "shopify_orders",
             SHOPIFY_RENAME,
             env,
@@ -188,7 +188,7 @@ def test_shopify_migration_and_gates_refuse_pending_legacy_packages(
     _ = legacy.normalize()
     _ = legacy.load()
     assert migrate_target(env, "shopify_orders", SHOPIFY_RENAME)
-    canonical = where.source_pipeline("raw_shopify_orders")
+    canonical = where.pipeline(where.source, "raw_shopify_orders")
     _ = canonical.extract(dlt.resource([{"id": 2}], name="orders"))
     assert migrate_target(env, "shopify_orders", SHOPIFY_RENAME) == []
 

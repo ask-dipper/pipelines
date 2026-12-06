@@ -15,6 +15,7 @@ from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit import migrations as module
+from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.migrations import (
     MigrationConflictError,
     PendingMigrationError,
@@ -126,11 +127,18 @@ def test_migration_copies_all_tables_verifies_counts_and_is_idempotent(
 
 @pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])
 def test_subsequent_windowed_load_merges_on_migrated_tables(
-    tmp_path: Path, warehouse: Callable[[Path], Pipeline]
+    tmp_path: Path,
+    warehouse: Callable[[Path], Pipeline],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     legacy = _seed_legacy(warehouse, tmp_path)
     _ = migrate_destination(legacy.destination, SHOPIFY_RENAME)
     target_pipe = _pipeline_for(warehouse, tmp_path, "raw_shopify_orders")
+
+    def opened(_name: str, _env: Mapping[str, str]) -> Pipeline:
+        return target_pipe
+
+    monkeypatch.setattr(windowed, "pipeline", opened)
 
     def read(_env: Mapping[str, str], _s: datetime, _e: datetime) -> DltSource:
         res = dlt.resource(
@@ -146,7 +154,6 @@ def test_subsequent_windowed_load_merges_on_migrated_tables(
     source = WindowedSource(
         "shopify_orders",
         (Table("orders", ("id",), None, "Orders."),),
-        lambda _env: target_pipe,
         read,
     )
     _ = load(source, {}, (START, END))
@@ -239,10 +246,17 @@ def test_non_base_table_in_legacy_schema_is_refused(
 
 @pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])
 def test_require_migrated_blocks_load_before_read_and_stoppable_disables_retries(
-    tmp_path: Path, warehouse: Callable[[Path], Pipeline]
+    tmp_path: Path,
+    warehouse: Callable[[Path], Pipeline],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pipeline = _seed_legacy(warehouse, tmp_path)
     target_pipe = _pipeline_for(warehouse, tmp_path, "raw_shopify_orders")
+
+    def opened(_name: str, _env: Mapping[str, str]) -> Pipeline:
+        return target_pipe
+
+    monkeypatch.setattr(windowed, "pipeline", opened)
     read_called = False
 
     def read(_env: Mapping[str, str], _s: datetime, _e: datetime) -> DltSource:
@@ -253,7 +267,6 @@ def test_require_migrated_blocks_load_before_read_and_stoppable_disables_retries
     source = WindowedSource(
         "shopify_orders",
         (Table("orders", ("id",), None, "Orders."),),
-        lambda _env: target_pipe,
         read,
     )
     with pytest.raises(PendingMigrationError, match="raw_upgrade"):

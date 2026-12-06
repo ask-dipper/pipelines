@@ -49,7 +49,7 @@ def test_a_plan_can_set_days_per_run_and_api_budget(
     assert job.tags[API_BUDGET] == "shopifyql"
 
     with pytest.raises(ValueError, match="days_per_run"):
-        Plan(date(2026, 7, 1), Load(JOB, "raw_fake"), None, days_per_run=0)
+        Plan(date(2026, 7, 1), Load(JOB, "raw_roster"), None, days_per_run=0)
 
 
 @pytest.mark.usefixtures("env")
@@ -108,10 +108,10 @@ def test_weekly_refresh_keeps_larger_rerun_days(
         zone="America/New_York",
     )
     recorder = Recorder()
-    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
+    source = WindowedSource(NAME, TABLES, recorder.read)
     plan = Plan(
         FIRST,
-        Load(JOB, "raw_fake"),
+        Load(JOB, "raw_roster"),
         Refresh("weekly"),
         rerun_days=10,
     )
@@ -198,16 +198,14 @@ def test_refresh_fills_a_large_gap_oldest_first_a_bounded_span_at_a_time(
         zone="America/New_York",
     )
     bounded_rec = Recorder()
-    bounded_source = WindowedSource(
-        NAME, TABLES, bounded_rec.pipeline, bounded_rec.read
-    )
+    bounded_source = WindowedSource(NAME, TABLES, bounded_rec.read)
     bounded_defs = partitioned_capture(
         config,
         dict(os.environ),
         bounded_source,
         Plan(
             FIRST,
-            Load(JOB, "raw_fake"),
+            Load(JOB, "raw_roster"),
             Refresh("daily"),
             rerun_days=7,
             days_per_run=7,
@@ -251,14 +249,14 @@ def _utc_plan(
         zone="UTC",
     )
     recorder = Recorder()
-    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
+    source = WindowedSource(NAME, TABLES, recorder.read)
     defs = partitioned_capture(
         config,
         dict(os.environ),
         source,
         Plan(
             FIRST,
-            Load(JOB, "raw_fake"),
+            Load(JOB, "raw_roster"),
             Refresh("daily"),
             rerun_days=2,
             days_per_run=7,

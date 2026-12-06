@@ -39,7 +39,6 @@ from analytics_client_config import SheetTab
 from dlt.common.normalizers.naming.snake_case import NamingConvention
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.auth import BearerTokenAuth
 from dlt.sources.helpers.rest_client.client import RESTClient
 from google.auth.transport.requests import Request
@@ -49,7 +48,6 @@ from analytics_ingestion.google_sheets.source_declaration import (
 )
 from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.settings_file import SettingsFile, json_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 
@@ -77,15 +75,10 @@ def snapshot(name: str, tabs: Sequence[SheetTab], time_zone: str) -> WindowedSou
     settings = GOOGLE_SHEETS.connection(name)
     zone = ZoneInfo(time_zone)
 
-    def pipeline(env: Mapping[str, str]) -> Pipeline:
-        return target(env, target_name(f"{SOURCE}.{name}")).source_pipeline(
-            dataset_name(f"{SOURCE}.{name}")
-        )
-
     def window(env: Mapping[str, str], _start: datetime, end: datetime) -> DltSource:
         return read(env, settings, tabs, end.astimezone(zone).date())
 
-    return WindowedSource(f"{SOURCE}.{name}", tables, pipeline, window)
+    return WindowedSource(f"{SOURCE}.{name}", tables, window)
 
 
 def _about(tab: SheetTab) -> str:

@@ -62,7 +62,7 @@ def _older_orders(env: Mapping[str, str], dataset: str = "raw_shopify_orders") -
         name="orders",
         columns={name: hints[name] for name in OLDER},
     )
-    _ = open_writes(where.source_pipeline(dataset)).run(rows)
+    _ = open_writes(where.pipeline(where.source, dataset)).run(rows)
     return where.duckdb_path
 
 
@@ -184,7 +184,7 @@ def test_a_connection_gets_its_source_s_declared_columns(
     hints = DECLARED["veracore"]["offers"]
     first = next(iter(hints))
     rows = dlt.resource([{first: "x"}], name="offers", columns={first: hints[first]})
-    _ = open_writes(where.source_pipeline("raw_veracore_a")).run(rows)
+    _ = open_writes(where.pipeline(where.source, "raw_veracore_a")).run(rows)
     tags = _resource(env, "veracore.a")
 
     result = _execute("veracore.a", tags)
@@ -451,7 +451,7 @@ def test_sensor_tick_publishes_pending_status(
     full_env = {**env, MIGRATION_STATUS_VARIABLE: str(status_file)}
 
     where = target(full_env, "shopify_orders")
-    legacy = where.source_pipeline("shopify_orders_raw")
+    legacy = where.pipeline("shopify_orders_legacy", "shopify_orders_raw")
     _ = legacy.extract(dlt.resource([{"secret_row": "do-not-leak"}], name="orders"))
 
     sensor = module.defs().resolve_sensor_def(module.SENSOR_NAME)

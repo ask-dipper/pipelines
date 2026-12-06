@@ -44,7 +44,6 @@ import dlt
 import requests
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONResponseCursorPaginator
 from dlt.sources.helpers.rest_client.typing import Hooks
@@ -60,7 +59,6 @@ from analytics_ingestion.google_ads.tables import (
     query,
 )
 from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import with_table
 from analytics_ingestion.kit.settings_file import json_value, text_value
 from analytics_ingestion.kit.windowed import (
@@ -179,13 +177,7 @@ def windowed(time_zone: str) -> WindowedSource:
     def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
         return read_days(partial(read, env), start, end, time_zone)
 
-    return WindowedSource(SOURCE, TABLES, pipeline, window)
-
-
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    """The account's pipeline; its state belongs to the account and destination."""
-    customer = text_value(GOOGLE_ADS.read(env), "customer_id")
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=customer)
+    return WindowedSource(SOURCE, TABLES, window)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:

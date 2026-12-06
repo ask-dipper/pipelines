@@ -33,11 +33,9 @@ from functools import cache
 import dlt
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.client import RESTClient
 
 from analytics_ingestion.kit import windowed
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.klaviyo.api import (
     SOURCE,
     Entity,
@@ -71,7 +69,7 @@ from analytics_ingestion.klaviyo.reports import (
     flow_daily,
 )
 
-__all__ = ["KLAVIYO", "SOURCE", "TABLES", "pipeline", "read"]
+__all__ = ["KLAVIYO", "SOURCE", "TABLES", "read"]
 
 TABLES: tuple[Table, ...] = (
     *(entity_table(entity) for entity in ENTITIES),
@@ -202,10 +200,6 @@ def klaviyo(
     yield from _activity(client, settings, metric, (start, end))
 
 
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE))
-
-
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
     """Every table: the windowed ones over ``[start, end)``, the snapshots in
     full. Settings fail before any request."""
@@ -214,5 +208,5 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
 
 
 KLAVIYO = windowed.WindowedSource(
-    SOURCE, tuple(table.manifest for table in TABLES), pipeline, read
+    SOURCE, tuple(table.manifest for table in TABLES), read
 )

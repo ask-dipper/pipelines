@@ -2,7 +2,6 @@
 local DuckDB is the destination, with no credentials or paid queries."""
 
 import json
-from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -12,7 +11,7 @@ from typing import cast
 import pytest
 import sqlalchemy as sa
 from analytics_client_config import SqlTable
-from dlt.pipeline.pipeline import Pipeline
+from dlt.extract.source import DltSource
 
 from analytics_ingestion.bigquery.source import connect, engine_from_info
 from analytics_ingestion.kit.runtime import target
@@ -186,14 +185,12 @@ def test_first_keys_only_load_prunes_migrated_orders(
         )
     )
 
-    def old_pipeline(env: Mapping[str, str]) -> Pipeline:
-        return target(env, "goodday").source_pipeline(
-            "raw_goodday", scope="source-project.merchant_fixture"
-        )
-
     source = goodday()
-    legacy = replace(source, pipeline=old_pipeline)
-    _ = load(legacy, env, (START, END), ["orders"])
+    read = source.read(env, START, END)
+    assert isinstance(read, DltSource)
+    # As release 1.x wrote it, before the connection's schema was renamed.
+    legacy = target(env, "goodday").pipeline("goodday", "raw_goodday")
+    _ = legacy.run(read.with_resources("orders"))
     [migration] = migrate_source(env, source.name)
     assert "orders" in migration.tables_copied
     fake.run("delete from orders where order_id = 1")
@@ -399,12 +396,3 @@ def test_settings_are_checked_before_any_query(tmp_path: Path) -> None:
     key.unlink()
     with pytest.raises(ValueError, match="bigquery_goodday.json"):
         _ = connect(env, "goodday", CONNECTION)
-
-
-def test_pipeline_state_is_kept_apart_per_project_and_dataset(tmp_path: Path) -> None:
-    env = environment(tmp_path)
-    other = replace(CONNECTION, dataset="another")
-
-    names = {goodday(c).pipeline(env).pipeline_name for c in (CONNECTION, other)}
-
-    assert len(names) == 2

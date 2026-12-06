@@ -5,11 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from analytics_ingestion.meta_ads.fields import (
-    OBJECTS_SOURCE,
-    SOURCE_NESTED_TABLES,
-    SOURCE_TABLES,
-)
+from analytics_ingestion.meta_ads.fields import OBJECTS_SOURCE, SOURCE_TABLES
+from analytics_ingestion.meta_ads.source import tables_for
 from tests import test_meta_ads as meta
 from tests.duckdb_reads import raw_count, raw_rows
 from tests.meta_fakes import freeze_meta_clock
@@ -38,7 +35,8 @@ def test_an_empty_meta_ad_account_has_every_table(
             tmp_path / f"state/{source_name}/local/{source_name}.duckdb",
             f"raw_{source_name}",
         )
-        expected = dict.fromkeys((*top_level, *SOURCE_NESTED_TABLES[source_name]), 0)
+        nested = [name for table in tables_for(source_name) for name in table.nested]
+        expected = dict.fromkeys((*top_level, *nested), 0)
         if source_name == OBJECTS_SOURCE:
             expected["ad_accounts"] = 1
         assert found == expected

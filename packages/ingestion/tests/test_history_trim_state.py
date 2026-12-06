@@ -15,6 +15,7 @@ from analytics_ingestion.kit.history_trim import (
     preview_trim,
 )
 from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.kit.windowed import pipeline as windowed_pipeline
 from analytics_ingestion.shopify import order_source
 from analytics_ingestion.shopify.history_trim import ORDERS
 from analytics_ingestion.shopify.order_source import windowed
@@ -58,7 +59,7 @@ def test_a_queued_load_checks_the_committed_cutoff_and_receipt(
     with pytest.raises(dg.Failure, match="trim is still pending"):
         _ = updated.execute_in_process(partition_key="2026-10-01")
 
-    pipeline = windowed().pipeline(write_settings(tmp_path))
+    pipeline = windowed_pipeline("shopify_orders", write_settings(tmp_path))
     trim = Trim("shopify_orders", date(2026, 1, 1), ZoneInfo("UTC"))
     counts = preview_trim(pipeline, trim, ORDERS)
     _ = apply_trim(pipeline, trim, ORDERS, ConfirmedTrim(counts, "confirmed"))

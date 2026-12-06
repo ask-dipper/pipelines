@@ -20,7 +20,6 @@ from dlt.extract.source import DltSource
 
 from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.kit.dagster import DATASET
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.settings_file import SettingsFile
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.registry import (
@@ -105,9 +104,6 @@ def test_two_source_connection_connector_shares_settings_file_and_separates_data
             return WindowedSource(
                 full_name,
                 (Table("rows", ("id",), "updated_at", "Fake rows."),),
-                lambda runtime_env: target(
-                    runtime_env, target_name(full_name)
-                ).source_pipeline(dataset_name(full_name)),
                 _read,
             )
 

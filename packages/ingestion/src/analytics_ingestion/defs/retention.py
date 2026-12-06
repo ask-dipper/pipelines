@@ -3,19 +3,20 @@ writes paused until a trim commits (ADR 0065)."""
 
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import datetime
 from typing import cast
 from zoneinfo import ZoneInfo
 
 import dagster as dg
 from analytics_client_config import ClientConfig, Windowed, load
-from dlt.pipeline.pipeline import Pipeline
+from dlt.extract.source import DltSource
 
 from analytics_ingestion.kit.history_trim import (
     Trim,
     check_applied_floor,
     committed_trim,
 )
-from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.kit.windowed import WindowedSource, WindowRead, pipeline
 
 
 def options_for(config: ClientConfig, listing: str) -> Windowed | None:
@@ -31,11 +32,15 @@ def options_for(config: ClientConfig, listing: str) -> Windowed | None:
 def guard_load(
     source: WindowedSource, options: Windowed, config: ClientConfig
 ) -> WindowedSource:
-    """Open the pipeline only for a load with current, committed retention settings."""
+    """Read, and so write, only for a load with current, committed retention
+    settings. A package an earlier load left pending completes first: that
+    load passed this check, and a trim does not start while one is pending."""
     retained = options.retain_from
     zone = config.reporting_time_zone
 
-    def pipeline(env: Mapping[str, str]) -> Pipeline:
+    def read(
+        env: Mapping[str, str], start: datetime, end: datetime
+    ) -> DltSource | WindowRead:
         fresh = load(env, registry=config.sources.registry)
         current = options_for(fresh, source.name)
         latest = current.retain_from if current is not None else None
@@ -46,7 +51,7 @@ def guard_load(
                 f"{source.name}: retention settings changed; start a new load",
                 allow_retries=False,
             )
-        opened = source.pipeline(env)
+        opened = pipeline(source.name, env)
         try:
             if retained is None:
                 check_applied_floor(opened, source.name, retained)
@@ -57,6 +62,6 @@ def guard_load(
                 raise ValueError("history trim is still pending")
         except ValueError as error:
             raise dg.Failure(f"{source.name}: {error}", allow_retries=False) from None
-        return opened
+        return source.read(env, start, end)
 
-    return replace(source, pipeline=pipeline)
+    return replace(source, read=read)

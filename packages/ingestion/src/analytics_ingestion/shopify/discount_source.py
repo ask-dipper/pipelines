@@ -32,7 +32,6 @@ from datetime import datetime
 import dlt
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.shopify.client import ExecutionLimits, ShopifyClient, Transport
@@ -71,7 +70,6 @@ from analytics_ingestion.shopify.jsonvalue import (
 from analytics_ingestion.shopify.pipeline import (
     Row,
     nested_tables,
-    pipeline,
     table_resource,
 )
 from analytics_ingestion.shopify.queries import search_window
@@ -113,15 +111,12 @@ def windowed(
     """Discounts behind the ``kit.windowed`` interface; tests pass a fake
     ``transport``."""
 
-    def opened(env: Mapping[str, str]) -> Pipeline:
-        return pipeline(settings_from_env(env, SOURCE), "discounts")
-
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         settings = settings_from_env(env, SOURCE)
         shop = Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper)
         return discounts(shop, start, end)
 
-    return WindowedSource(SOURCE, TABLES, opened, read)
+    return WindowedSource(SOURCE, TABLES, read)
 
 
 @dlt.source(name=SOURCE)

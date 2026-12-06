@@ -26,11 +26,9 @@ import sqlalchemy as sa
 from analytics_client_config import SnowflakeConnection
 from cryptography.hazmat.primitives import serialization
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.sql_database.schema_types import TypeEngineAny
 
 from analytics_ingestion.kit import sql, windowed
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.settings_file import Value, text_value
 from analytics_ingestion.snowflake.source_declaration import SETTINGS as SNOWFLAKE
 
@@ -47,12 +45,6 @@ def source(
     relation = f"{connection.database}.{connection.schema}"
     tables = connection.tables
 
-    def pipeline(env: Mapping[str, str]) -> Pipeline:
-        # The scope keeps another database or schema from sharing its state.
-        return target(env, target_name(f"{SOURCE}.{name}")).source_pipeline(
-            dataset_name(f"{SOURCE}.{name}"), scope=relation
-        )
-
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         engine = connect(env, name, connection)
         database = sql.Database(engine, connection.schema, generic_type)
@@ -60,7 +52,7 @@ def source(
 
     label = f"{SOURCE}.{name}"
     manifest = sql.manifest(label, tables, relation)
-    return windowed.WindowedSource(label, manifest, pipeline, read)
+    return windowed.WindowedSource(label, manifest, read)
 
 
 def connect(

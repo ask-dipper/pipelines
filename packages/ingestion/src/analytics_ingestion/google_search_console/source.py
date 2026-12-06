@@ -41,7 +41,6 @@ from dlt.common.data_types.typing import TDataType
 from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.paginators import (
     OffsetPaginator,
     SinglePagePaginator,
@@ -53,7 +52,6 @@ from analytics_ingestion.google_search_console.source_declaration import (
     SETTINGS as GOOGLE_SEARCH_CONSOLE,
 )
 from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import json_value, text_value
 from analytics_ingestion.kit.windowed import (
@@ -163,14 +161,7 @@ def windowed() -> WindowedSource:
     def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
         return read_days(partial(read, env), start, end, PACIFIC)
 
-    return WindowedSource(SOURCE, TABLES, pipeline, window)
-
-
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    """The property's pipeline; its state belongs to the property and
-    destination."""
-    site_url = text_value(GOOGLE_SEARCH_CONSOLE.read(env), "site_url")
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=site_url)
+    return WindowedSource(SOURCE, TABLES, window)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:

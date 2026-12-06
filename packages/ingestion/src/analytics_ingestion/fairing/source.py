@@ -31,7 +31,6 @@ from datetime import datetime
 from dlt.common.data_types import TDataType
 from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 from dlt.sources.rest_api import rest_api_source
@@ -39,7 +38,6 @@ from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 
 from analytics_ingestion.fairing.source_declaration import SETTINGS
 from analytics_ingestion.kit.parse import json_object, json_text
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
@@ -142,10 +140,6 @@ TABLES = (
 )
 
 
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE))
-
-
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
     """Responses changed in ``[start, end)``, and every response id and
     question. Settings fail before any request."""
@@ -214,4 +208,4 @@ def _keep(name: str, fields: Fields) -> Callable[[object], dict[str, object]]:
     return keep
 
 
-FAIRING = WindowedSource(SOURCE, TABLES, pipeline, read)
+FAIRING = WindowedSource(SOURCE, TABLES, read)

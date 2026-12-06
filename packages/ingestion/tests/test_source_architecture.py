@@ -12,11 +12,9 @@ from typing import cast
 import dlt
 import pytest
 from analytics_client_config import (
-    CONNECTION_SOURCES,
     CONNECTORS,
     SOURCE_NAMES,
     ClientConfig,
-    load,
     parse,
 )
 from analytics_client_config.sources import SourceRegistry, windowed_source
@@ -25,13 +23,11 @@ from dlt.extract.source import DltSource
 import analytics_ingestion
 from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.kit.dagster import DATASET
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.settings_file import SettingsFile
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.registry import (
     IngestionRegistry,
     SourceDeclaration,
-    default_registry,
 )
 from tests.source_environment import write_environment
 
@@ -180,41 +176,28 @@ def test_every_connector_package_has_source_declaration() -> None:
             )
 
 
-def test_every_source_pipeline_uses_unified_dataset_and_state_folder(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Every connector's loader uses ``dataset_name`` and ``target_name``."""
-    env = write_environment(monkeypatch, tmp_path)
-    config = load(env)
-    state_root = Path(env["ANALYTICS_INGESTION_STATE_ROOT"])
-    registry = default_registry()
-
-    for source_name, decl in registry.declarations.items():
-        if source_name in CONNECTION_SOURCES:
-            enabled = [
-                name
-                for name in config.sources.enabled
-                if name.startswith(f"{source_name}.")
-            ]
-            assert enabled, f"No enabled connection fixture for {source_name}"
-            full_name = enabled[0]
-            connection: str | None = full_name.split(".", 1)[1]
-        else:
-            full_name = source_name
-            connection = None
-
-        windowed = decl.loader(config, env, connection)
-        pipeline = windowed.pipeline(env)
-        expected_dataset = dataset_name(full_name)
-        assert pipeline.dataset_name == expected_dataset, (
-            f"{full_name}: pipeline dataset {pipeline.dataset_name!r} "
-            f"!= {expected_dataset!r}"
-        )
-        expected_dir = state_root / target_name(full_name)
-        assert Path(pipeline.pipelines_dir).is_relative_to(expected_dir), (
-            f"{full_name}: pipeline dir {pipeline.pipelines_dir!r} "
-            f"not under {expected_dir}"
-        )
+def test_no_source_opens_its_own_pipeline() -> None:
+    """``kit.windowed.pipeline`` names every source's pipeline after the
+    source and loads its ``dataset_name``, so no connector opens one."""
+    root = Path(analytics_ingestion.__file__).parent
+    connector_dirs = set(CONNECTORS.values())
+    found: dict[str, list[int]] = {}
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root)
+        if rel.parts[0] not in connector_dirs:
+            continue
+        lines = [
+            node.lineno
+            for node in ast.walk(ast.parse(path.read_text(), filename=str(path)))
+            if (isinstance(node, ast.FunctionDef) and node.name == "pipeline")
+            or (
+                isinstance(node, ast.Attribute)
+                and node.attr in {"pipeline", "source_pipeline"}
+            )
+        ]
+        if lines:
+            found[str(rel)] = lines
+    assert found == {}
 
 
 def test_synthetic_single_source_builds_definitions_without_shared_edits(
@@ -250,9 +233,6 @@ def test_synthetic_single_source_builds_definitions_without_shared_edits(
         return WindowedSource(
             "example_api",
             (Table("rows", ("id",), "updated_at", "Example rows."),),
-            lambda runtime_env: target(
-                runtime_env, target_name("example_api")
-            ).source_pipeline(dataset_name("example_api")),
             _read,
         )
 
