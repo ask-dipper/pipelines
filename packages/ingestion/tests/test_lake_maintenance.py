@@ -34,6 +34,16 @@ def _snapshots(pipeline: Pipeline) -> int:
     return int(str(rows[0][0]))
 
 
+def _snapshot_times(pipeline: Pipeline) -> list[datetime]:
+    with pipeline.sql_client() as client:
+        rows: Sequence[Sequence[object]] | None = client.execute_sql(
+            "select snapshot_time from ducklake_snapshots('lake') order by 1"
+        )
+    times = [row[0] for row in rows or []]
+    assert all(isinstance(time, datetime) for time in times)
+    return [time for time in times if isinstance(time, datetime)]
+
+
 def _people(pipeline: Pipeline) -> int:
     with pipeline.sql_client() as client:
         rows: Sequence[Sequence[object]] | None = client.execute_sql(
@@ -69,6 +79,21 @@ def test_older_snapshots_expire_and_their_files_are_deleted(tmp_path: Path) -> N
     assert done.files > 0
     assert len(_files(tmp_path)) == len(files) - done.files
     assert _people(pipeline) == len(ROWS), "the current data still reads"
+
+
+def test_the_lake_as_it_was_a_window_ago_still_reads(tmp_path: Path) -> None:
+    pipeline = _grown(tmp_path)
+    times = _snapshot_times(pipeline)
+    middle = len(times) // 2
+    # The window starts between two commits.
+    start = times[middle] + (times[middle + 1] - times[middle]) / 2
+
+    done = maintain(pipeline.destination, 7, start + timedelta(days=7))
+
+    assert _snapshot_times(pipeline) == times[middle:], (
+        "the newest snapshot at or before the window's start stays"
+    )
+    assert done.snapshots == middle
 
 
 def test_a_file_no_snapshot_lists_is_deleted_once_no_run_can_be_writing_it(
