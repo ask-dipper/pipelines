@@ -64,7 +64,8 @@ CHANGED = "state:modified+"
 CHECKED_TYPES = ("model", "seed", "snapshot", "test", "unit_test")
 # What a build after loads selects whole, beside models.
 NODE_TYPES = ("seed", "snapshot", "test", "unit_test")
-UNION_CONNECTIONS = "macro.analytics_toolkit.union_connections"
+TOOLKIT_PACKAGE = "analytics_toolkit"
+UNION_CONNECTIONS = f"macro.{TOOLKIT_PACKAGE}.union_connections"
 # The variables, beside the project's files, that change what dbt renders or
 # where a relation is. DBT_NAMESPACE is left out: a check reads a build kept
 # in another namespace.
@@ -225,16 +226,57 @@ def _selector(node: object) -> str:
     return "fqn:" + ".".join(map(text, sequence(mapping(node)["fqn"])))
 
 
+def _reads_connections(node: object) -> bool:
+    """Whether a node reads every connection of a source. Its SQL lists the
+    connections whose raw tables were there when it was built, so a
+    connection's first load changes it."""
+    depends_on = mapping(mapping(node).get("depends_on") or {})
+    return UNION_CONNECTIONS in sequence(depends_on.get("macros") or [])
+
+
 def _is_view(node: object) -> bool:
-    """A view whose SQL depends on the project's files alone. One that reads
-    every connection of a source lists the connections whose raw tables were
-    there when it was built, so a connection's first load re-creates it."""
+    """A toolkit view whose SQL depends on the project's files alone. A
+    client's view may render its SQL from the warehouse, as with
+    ``run_query``, so only the toolkit's, whose macros are known, qualify."""
     entry = mapping(node)
     config = mapping(entry["config"])
-    macros = sequence(mapping(entry.get("depends_on") or {}).get("macros") or [])
-    reads_warehouse = UNION_CONNECTIONS in macros
     view = entry["resource_type"] == "model" and config["materialized"] == "view"
-    return view and not reads_warehouse
+    ours = entry.get("package_name") == TOOLKIT_PACKAGE
+    return view and ours and not _reads_connections(entry)
+
+
+def narrowable(manifest: object) -> bool:
+    """Whether a build may select nodes itself: not when the project names a
+    default selector, which a selection would replace."""
+    selectors = mapping(mapping(manifest).get("selectors") or {})
+    return not any(mapping(found).get("default") for found in selectors.values())
+
+
+def _between(manifest: object, modified: Iterable[str]) -> set[str]:
+    """The nodes from a node that reads every connection of a source to one
+    in ``modified``. A deferred relation on that path may predate a
+    connection's first load."""
+    nodes = _nodes(manifest)
+    parents = mapping(mapping(manifest).get("parent_map") or {})
+    reaches: dict[str, bool] = {}
+
+    def reads(id_: str) -> bool:
+        if id_ not in reaches:
+            reaches[id_] = False
+            above = map(text, sequence(parents.get(id_) or []))
+            node = nodes.get(id_)
+            here = node is not None and _reads_connections(node)
+            reaches[id_] = here or any(reads(parent) for parent in above)
+        return reaches[id_]
+
+    queue = list(modified)
+    seen: set[str] = set()
+    while queue:
+        id_ = queue.pop()
+        if id_ not in seen:
+            seen.add(id_)
+            queue += map(text, sequence(parents.get(id_) or []))
+    return {id_ for id_ in seen - set(modified) if id_ in nodes and reads(id_)}
 
 
 def _tested(manifest: object, unit_tests: Iterable[str] | None = None) -> set[str]:
@@ -289,12 +331,13 @@ def draft_changes(
     manifest: object, kept: KeptBuild, skipped: Unloaded, modified: Iterable[str]
 ) -> Narrowing:
     """Build what a draft changes, what depends on it, the models whose
-    ``modified`` unit tests changed, and the toolkit staging the kept build
-    left out that has loaded since; read the rest from the kept build's
+    ``modified`` unit tests changed, each node from one that reads every
+    connection of a source to a modified one, and the toolkit staging the kept
+    build left out that has loaded since; read the rest from the kept build's
     namespace."""
     nodes = _nodes(manifest)
     loaded = set(kept.skipped) - set(skipped.models)
-    loaded |= _tested(manifest, modified)
+    loaded |= _tested(manifest, modified) | _between(manifest, modified)
     restored = sorted(id_ for id_ in loaded if id_ in nodes)
     selectors = (CHANGED, *(_selector(nodes[id_]) for id_ in restored))
     return Narrowing(select=selectors, state=kept.folder, defer=True)

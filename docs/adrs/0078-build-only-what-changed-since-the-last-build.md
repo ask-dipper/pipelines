@@ -43,26 +43,31 @@ costs repeated on every run, whatever had changed:
   midway leaves none, and the next build builds everything.
 - **A build after loads leaves unchanged views in place.** A `dbt_build`
   without a `ref` compares the project with the kept build. A view that is in
-  the warehouse, was built by that build, and neither changed since nor reads
-  a node that changed (dbt's `state:modified+`) is left out of the build; its
+  the warehouse, was built by that build, comes from the toolkit, and neither
+  changed since nor reads a node that changed (dbt's `state:modified+`) is
+  left out of the build; its
   data tests still run. Every other model builds as before. A view that
   unions a source's connections is always re-created: its SQL lists the
   connections that had loaded when it was built. So is a view a unit test
-  tests, since dbt runs a unit test only with its model. Only DuckDB and DuckLake leave views in
+  tests, since dbt runs a unit test only with its model, and every view of
+  a client's own: its SQL may come from the warehouse, as with `run_query`. Only DuckDB and DuckLake leave views in
   place; Snowflake fixes a `select *` view's columns when it creates it, so
   there every build re-creates them.
 - **A build of a `ref` re-creates everything.** Publishing an approved commit
   rebuilds every model, view or not.
 - **A check builds what its draft changes.** `dbt_check` compares the draft
   with the environment namespace's kept build and builds only the changed
-  nodes, what depends on them, the model of each changed unit test, and the
+  nodes, what depends on them, the model of each changed unit test, each
+  node from one that unions a source's connections to a changed one, and the
   toolkit staging that build left out that has loaded since, tests included. Each other node it reads comes from
   the kept build's relations in the environment's namespace, as dbt's
   `--defer --favor-state` reads them. A draft that changes nothing dbt builds,
   or a check with no kept build, builds everything as before. A check that a
   build of the environment's namespace overlapped, which DuckLake and
   Snowflake allow, may have read relations of two builds; it builds
-  everything again, and its result is that build's. The report's
+  everything again with `--full-refresh`, and its result is that build's.
+  A project that names a default selector is never narrowed, since a
+  selection would replace it. The report's
   `deferred_to` names the namespace it read from.
 
 ## Consequences

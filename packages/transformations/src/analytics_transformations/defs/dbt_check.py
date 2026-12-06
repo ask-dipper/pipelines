@@ -68,6 +68,7 @@ from analytics_transformations.dbt_state import (
     changed,
     draft_changes,
     last_build,
+    narrowable,
     still_kept,
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
@@ -162,6 +163,11 @@ def check(
     return run_check(env, draft, build=True)
 
 
+# A check's build again, after a build overlapped it: everything, and
+# incremental models from nothing, so no row of the first attempt stays.
+AGAIN = Narrowing(full_refresh=True)
+
+
 @dataclass(frozen=True)
 class _Plan:
     """What a check builds, and the kept build it reads the rest from."""
@@ -178,7 +184,7 @@ def _plan(
     keeps a build to read the rest from; build everything when it keeps
     none or the draft changes nothing dbt builds (ADR 0078)."""
     namespace = docs_namespace(env)
-    kept = last_build(env, where, namespace)
+    kept = last_build(env, where, namespace) if narrowable(manifest) else None
     modified = [] if kept is None else changed(env, where, kept, CHECKED_TYPES)
     if kept is None or not modified:
         return _Plan()
@@ -227,7 +233,7 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
                 deferred_to = plan.deferred_to
                 if not _built(dbt_env, where, skipped, plan):
                     deferred_to = ""
-                    dbt_build(dbt_env, where, skipped)
+                    dbt_build(dbt_env, where, skipped, AGAIN)
                 if skipped.models and not results(where.target):
                     tables = ", ".join(skipped.tables) or "none"
                     raise RuntimeError(

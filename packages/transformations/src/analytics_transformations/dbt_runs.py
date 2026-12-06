@@ -313,14 +313,18 @@ class Narrowing:
 
     With ``select``, it builds only those nodes, compared with the build kept
     in ``state`` for ``state:`` selectors. With ``defer``, every other node a
-    selected one reads comes from that build's relations."""
+    selected one reads comes from that build's relations. With
+    ``full_refresh``, incremental models rebuild from nothing."""
 
     select: tuple[str, ...] = ()
     state: Path | None = None
     defer: bool = False
+    full_refresh: bool = False
 
     def options(self) -> list[str]:
         found = ["--select", *self.select] if self.select else []
+        if self.full_refresh:
+            found.append("--full-refresh")
         if self.state is not None:
             found += ["--state", str(self.state)]
         if self.defer:

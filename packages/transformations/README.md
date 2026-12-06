@@ -496,11 +496,12 @@ the settings that rendered it and a digest of the project's and the toolkit's
 `dbt_project.yml`, whose `vars` dbt does not compare. A build forgets it before
 it writes, so a failed build keeps none. A later build without a `ref` on DuckDB or
 DuckLake compares the project with it (`state:modified+`) and leaves in place
-each view that is in the warehouse, that build built, and that neither changed
-nor reads a node that changed. Such a view still shows the rows loaded since,
+each toolkit view that is in the warehouse, that build built, and that neither
+changed nor reads a node that changed. Such a view still shows the rows loaded since,
 since DuckDB reads its tables when it is read, and its data tests still run. A
 view that unions a source's connections is always re-created, as is a view a
-unit test tests, and every view on Snowflake, on a build of a `ref`, after a
+unit test tests, a client's own view, every view of a project that names a
+default selector, and every view on Snowflake, on a build of a `ref`, after a
 change of settings, of `dbt_project.yml` or of dbt's version, and when no build
 is kept. The step's `kept_views` output metadata
 counts the views left in place.
@@ -631,14 +632,16 @@ When the environment's namespace keeps a successful build (see [building
 after loads](#building-after-loads)) rendered with the same settings, the
 check builds only what the draft changes: the nodes that differ from that
 build, everything that depends on them, the model of each changed unit test,
-and toolkit staging that build left out that has loaded since, with their
+each node from one that unions a source's connections to a changed one, and
+toolkit staging that build left out that has loaded since, with their
 tests. It reads every other node from
 that build's relations in the environment's namespace (dbt's `--defer
 --favor-state`), and its `deferred_to` metadata names that namespace. A
 breakage downstream of the draft still fails the check. A draft that changes
 nothing dbt builds, or a check with no kept build, builds everything, and
-`deferred_to` is empty. So does a check that a build of the environment's
-namespace overlapped, on DuckLake or Snowflake, once its first build ends. The
+`deferred_to` is empty. So does a project that names a default selector, and
+a check that a build of the environment's namespace overlapped, on DuckLake or
+Snowflake, once its first build ends, then with `--full-refresh`. The
 step's output metadata, which Dagster's API returns, names the commit, the
 namespace, how many nodes failed, and each model's and test's outcome: its
 status, the rows the warehouse says it wrote where the warehouse says, and how
