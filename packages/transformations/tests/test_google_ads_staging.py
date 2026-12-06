@@ -6,10 +6,9 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 REPORTS = (
     "campaign_daily",
@@ -79,22 +78,14 @@ select {ACCOUNT}, '1' as campaign_id, '2840' as country_criterion_id,
 """
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _ = build_sources(monkeypatch, raw, "google_ads", namespace="google")
-
-
-def write_raw(raw: Path) -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW)
+STAGING = Staging(("google_ads",), namespace="google", raw=RAW)
 
 
 def test_text_becomes_typed_and_micros_become_amounts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "google.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,

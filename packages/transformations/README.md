@@ -447,9 +447,12 @@ toolkit's models.
 The ordinary suite is offline and uses DuckDB. `tests/model_build.py` builds a
 project in a disposable DuckDB file through the same gates: `dbt parse`, the
 model checks, `dbt build` with every data and unit test, and
-`validate_model_outputs`. A staging test writes its raw tables to that file
-and calls `build_sources`, which enables the named sources in a `client.yaml`
-beside it and runs the same gates; `rows` reads the built models back.
+`validate_model_outputs`. A staging test module declares a `Staging`: its
+sources, the namespace their schemas take, and the SQL of their raw tables.
+`Staging.build` writes those tables to that file, enables the sources in a
+`client.yaml` beside it and runs the same gates; `rows` reads the built
+models back. Staging is tested this way, on real raw shapes; dbt unit tests
+are for mart logic (ADR 0026).
 `tests/fixtures/sample/` is a small project that exercises those gates,
 including a mart.
 

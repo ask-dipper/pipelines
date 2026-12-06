@@ -49,6 +49,15 @@ The cost of dbt checks follows the change, not the project.
   execution code, and parsed-manifest checks for project-wide conventions.
   A test builds the whole real project only when the whole project is its
   subject.
+- Amended 2026-12-06: staging is tested through real DuckDB builds of
+  raw-shaped fixtures written from Python, through the same gates as any
+  build: the manifest checks, `dbt build` with every data test, and the
+  declared output types. A staging model renames, types and keys raw columns
+  and drops rows the source deleted; its faults come from real raw shapes on a
+  real engine, which a unit test's mocked inputs skip. Each staging test module
+  declares its sources once (`Staging` in
+  `packages/transformations/tests/model_build.py`) and builds only them. dbt
+  unit tests are for model logic over staged inputs, such as a client's marts.
 
 ## Consequences
 
@@ -56,7 +65,7 @@ The cost of dbt checks follows the change, not the project.
 - Change selection can miss an effect dbt does not track. The full local run
   before a dbt-affecting merge catches it before Release deploys, if someone
   runs it.
-- Test modules carry a dbt selector, and model logic moves from Python fixtures
-  to dbt unit tests.
+- Test modules carry a dbt selector. Staging tests stay as Python fixtures
+  built on DuckDB; mart logic goes in dbt unit tests.
 - Routing rules decide which changes can affect dbt; their tests must cover
   each rule.

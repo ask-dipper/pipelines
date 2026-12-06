@@ -5,11 +5,10 @@ its real type."""
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
 from analytics_transformations.manifest_values import mapping, read_json, sequence, text
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt("+stg_fairing__responses", "+stg_fairing__questions")
@@ -68,26 +67,20 @@ def table(name: str, values: dict[str, str]) -> str:
     return f"create table raw_fairing.{name} as select {selected};\n"
 
 
-def write_raw(raw: Path) -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(
-            "create schema raw_fairing;\n"
-            + table("responses", RESPONSE)
-            + table("questions", QUESTION)
-        )
-
-
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _ = build_sources(monkeypatch, raw, "fairing", namespace="fairing")
+STAGING = Staging(
+    ("fairing",),
+    namespace="fairing",
+    raw="create schema raw_fairing;\n"
+    + table("responses", RESPONSE)
+    + table("questions", QUESTION),
+)
 
 
 def test_text_becomes_typed_and_keyed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "fairing.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,

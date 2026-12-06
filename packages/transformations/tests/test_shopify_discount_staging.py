@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 from tests.shopify_catalog_fixtures import Rows, write_tables
 from tests.shopify_discount_fixtures import DISCOUNT_TABLES
 
@@ -18,6 +18,7 @@ ROOT = Path(__file__).parents[1]
 SHOP = "gid://shopify/Shop/1"
 KEPT, DELETED, NEW, OLD = (f"gid://shopify/DiscountCodeNode/{n}" for n in (1, 2, 3, 4))
 WHEN = datetime(2026, 11, 1, 5, tzinfo=UTC)
+STAGING = Staging(("shopify_discounts",), namespace="discounts")
 
 
 def discount(discount_id: str, title: str) -> dict[str, object]:
@@ -98,12 +99,7 @@ def test_staging_keeps_what_raw_holds_and_leaves_out_codes_of_pruned_discounts(
 ) -> None:
     raw = tmp_path / "discounts.duckdb"
     write_tables(raw, "raw_shopify_discounts", DISCOUNT_TABLES, RAW)
-    _ = build_sources(
-        monkeypatch,
-        raw,
-        "shopify_discounts",
-        namespace="discounts",
-    )
+    _ = STAGING.build(monkeypatch, raw)
 
     # Staging stores UTC instants without a zone.
     assert rows(

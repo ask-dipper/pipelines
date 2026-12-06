@@ -5,10 +5,9 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows, utc
+from tests.model_build import Staging, rows, utc
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -153,24 +152,14 @@ select 'P1' as id, 'a@example.com' as email, cast(null as varchar)
 NOON = utc(2026, 11, 10, 12)
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Build through the model gates: the manifest checks, every test, and
-    declared column types against the built ones."""
-    _ = build_sources(monkeypatch, raw, "klaviyo", namespace="klaviyo")
-
-
-def write_raw(raw: Path) -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW)
+STAGING = Staging(("klaviyo",), namespace="klaviyo", raw=RAW)
 
 
 def test_definitions_are_renamed_typed_and_flagged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "klaviyo.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     # The sender's contact details stay in raw.
     assert rows(
@@ -226,9 +215,7 @@ def test_activity_membership_and_performance_are_staged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "klaviyo.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,

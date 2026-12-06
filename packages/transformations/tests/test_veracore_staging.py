@@ -15,7 +15,7 @@ import yaml
 
 from analytics_transformations.dbt_runs import Unloaded, Where, unloaded
 from analytics_transformations.manifest_values import mapping, sequence, text
-from tests.model_build import ROOT, build_models, build_sources, rows, run_dbt
+from tests.model_build import ROOT, Staging, build_models, rows, run_dbt
 from tests.veracore_fixtures import raw_tables
 
 PROJECT = ROOT / "dbt"
@@ -33,18 +33,17 @@ pytestmark = pytest.mark.dbt(
 )
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Build connection ``oms``, the one the fixture client.yaml lists."""
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(raw_tables("raw_veracore_oms"))
-    _ = build_sources(monkeypatch, raw, "veracore", namespace="veracore")
+# Connection ``oms``, the one the fixture client.yaml lists.
+STAGING = Staging(
+    ("veracore",), namespace="veracore", raw=raw_tables("raw_veracore_oms")
+)
 
 
 def test_text_becomes_typed_and_keyed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "veracore.duckdb"
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,
@@ -87,7 +86,7 @@ def test_a_voided_package_is_left_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "veracore.duckdb"
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,
