@@ -30,7 +30,7 @@ sources:
   shopify_orders:
     history_start: 2025-01-01
 """
-TAGS = {module.ACTOR: "test@example.com", EXCLUSIVE_RESOURCE: module.resource(SOURCE)}
+TAGS = {EXCLUSIVE_RESOURCE: module.resource(SOURCE)}
 
 
 class CheckConfig(dg.Config):
@@ -116,7 +116,6 @@ def test_only_matching_confirmation_can_delete(
         with pytest.raises(dg.Failure, match="exclusive-resource tag"):
             _ = module.job.execute_in_process(
                 instance=instance,
-                tags={module.ACTOR: TAGS[module.ACTOR]},
                 run_config=settings("preview"),
             )
         preview = module.job.execute_in_process(
@@ -147,11 +146,15 @@ def test_only_matching_confirmation_can_delete(
                 + f"    retain_from: {CUTOFF}\n"
             },
         )
-        with pytest.raises(dg.Failure, match="review run from the same person"):
+        with pytest.raises(dg.Failure, match=f"successful {module.DBT_JOB} run"):
             _ = module.job.execute_in_process(
                 instance=instance,
-                tags={**TAGS, module.ACTOR: "elsewhere@example.com"},
-                run_config=apply,
+                tags=TAGS,
+                run_config=settings(
+                    "apply",
+                    preview_run_id=preview.run_id,
+                    project_check_run_id=preview.run_id,
+                ),
             )
         done = module.job.execute_in_process(
             instance=instance, tags=TAGS, run_config=apply

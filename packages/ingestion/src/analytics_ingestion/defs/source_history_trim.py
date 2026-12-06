@@ -35,7 +35,6 @@ JOB_NAME = "source_history_trim"
 OP_NAME = "trim_history"
 DBT_JOB = "dbt_history_trim_check"
 DBT_OP = "check_history_trim_project"
-ACTOR = "dipper/started-by"
 PREVIEW_SECONDS = 15 * 60
 METADATA = (
     "source",
@@ -123,9 +122,8 @@ def _approved_run(
         found is None
         or found.job_name != job
         or found.status != dg.DagsterRunStatus.SUCCESS
-        or found.tags.get(ACTOR) != context.run.tags.get(ACTOR)
     ):
-        raise ValueError("Use a successful review run from the same person")
+        raise ValueError(f"Use a successful {job} run to review the trim")
     return found
 
 
@@ -211,12 +209,8 @@ def _operate(
     context: dg.OpExecutionContext, env: Mapping[str, str], ask: TrimConfig
 ) -> Mapping[str, dg.TextMetadataValue | dg.JsonMetadataValue | dg.IntMetadataValue]:
     trim, revision = _checked_trim(env, ask)
-    if not context.run.tags.get(ACTOR) or context.run.tags.get(
-        EXCLUSIVE_RESOURCE
-    ) != resource(trim.source):
-        raise ValueError(
-            "History trim needs the actor and the source's exclusive-resource tag"
-        )
+    if context.run.tags.get(EXCLUSIVE_RESOURCE) != resource(trim.source):
+        raise ValueError("History trim needs the source's exclusive-resource tag")
     if _busy(context, trim.source):
         raise ValueError(
             "Wait for this source's queued loads or active backfills to finish"
