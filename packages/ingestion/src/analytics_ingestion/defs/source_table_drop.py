@@ -21,12 +21,13 @@ from collections.abc import Mapping
 from typing import cast
 
 import dagster as dg
-from analytics_client_config import ClientConfig, load
+from analytics_client_config import ClientConfig, load, renames_for_source
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 from pydantic import Field
 
 from analytics_ingestion.kit.dagster import active_runs
 from analytics_ingestion.kit.drop import DropFailed, drop_table, table_hints
+from analytics_ingestion.kit.migrated_schema import restore_migrated_schema
 from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.sql import KEYS_OF, KEYS_SUFFIX
 from analytics_ingestion.kit.windowed import WindowedSource
@@ -121,7 +122,8 @@ def drop(
     if target(env, target_name(source.name)).existing() is None:
         return left(source, table, {}), []
     pipeline = source.pipeline(env)
-    names = left(source, table, table_hints(pipeline))
+    restore_migrated_schema(pipeline, renames_for_source(source.name, load(env)))
+    names = left(source, table, table_hints(pipeline, f"{table}{KEYS_SUFFIX}"))
     return names, [name for name in names if drop_table(pipeline, name)]
 
 

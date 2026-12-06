@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- After a raw schema rename, a removed table can be dropped without reloading
+  it first. A snapshot also removes stale rows from a migrated table on its
+  first load. `source_table_drop` now refuses an existing table if dlt cannot
+  confirm it loaded that table. Upgrade step: none.
+
 ## 3.4.0
 
 - `shopify_orders` now splits `order_ids` snapshots into up to 64 `created_at`
