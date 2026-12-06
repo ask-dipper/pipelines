@@ -111,11 +111,30 @@ case " $allowed_targets " in
         ;;
 esac
 
+# Checks run at low priority, so a machine's real work goes first: check
+# containers take the lowest CPU share (deploy/compose/compose.yaml), and
+# HEAVY_CHECKS_CPUS caps their CPUs. HEAVY_CHECKS_FULL_SPEED=1 runs them, and
+# the queued command below, at normal priority without waiting for runs.
+case "${HEAVY_CHECKS_FULL_SPEED:-0}" in
+    0) ;;
+    1) export ANALYTICS_CHECK_CPU_SHARES=1024 ;;
+    *)
+        echo "HEAVY_CHECKS_FULL_SPEED is 1 or 0, not '$HEAVY_CHECKS_FULL_SPEED'" >&2
+        exit 2
+        ;;
+esac
+
 # On a developer machine, heavy commands wait for their turn: one at a time
-# across every checkout, and across Dipper's checks. CI machines run one job.
+# across every checkout, and across Dipper's checks. Holding the place, they
+# wait while any stack on the machine runs a Dagster run or a one-off load or
+# dbt container, up to HEAVY_CHECKS_YIELD_SECONDS (scripts/active_runs.py).
+# CI machines run one job.
 case "$command_name" in
     check|verify)
         if [ -z "${CI:-}" ] && [ -z "${HEAVY_CHECKS_QUEUED:-}" ]; then
+            if [ "${HEAVY_CHECKS_FULL_SPEED:-0}" != 1 ]; then
+                export HEAVY_CHECKS_BEFORE="$repo_root/scripts/active_runs.py"
+            fi
             exec "$repo_root/scripts/queue.sh" sh "$repo_root/scripts/platform" "$target" "$command_name" "$@"
         fi
         ;;

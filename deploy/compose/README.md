@@ -95,15 +95,38 @@ does not mount that volume. dbt errors can contain data values, so do not
 serve these files or copy them into tickets.
 
 Checks run two at a time, each in its own container with a 4 GiB memory limit
-or less; ingestion and transformations run their tests on four workers: ingestion and transformations first, then client-config and the sample
-client. Every package's status is
-collected, so one failure cannot hide another. Output is grouped by package.
+or less; ingestion and transformations run their tests on four workers. Lanes
+start in order (ingestion, transformations, client-config, the sample client),
+each as soon as a place frees. Every package's status is
+collected, so one failure cannot hide another. Output is grouped by package,
+in the order packages finish.
 Focused checks still run only the selected package. On a developer machine
 `check` and `verify` wait in a queue (`scripts/queue.sh`), so one runs at a time
 across every checkout and Dipper's checks, and a queued command stops after 30
 minutes. The two test packages share Docker's CPUs: on four or fewer, each runs
 two workers. Transformation tests use
 one process so shared dbt builds and parsed manifests are reused across the suite.
+
+Checks yield to a machine's real work, such as a client's loads and dbt
+builds on a shared host:
+
+- Check containers take Docker's lowest CPU share, so they get only the CPU
+  that other containers leave; on an idle machine they run at full speed.
+  `HEAVY_CHECKS_CPUS=2` also caps each check container at two CPUs.
+- A queued command runs at low priority on the host: `nice`, `ionice` on Linux
+  and `taskpolicy` on macOS.
+- Holding its place in the queue, a check or verify first waits while any
+  stack on the machine runs a Dagster run container (label
+  `analytics/project`) or a one-off `ingestion` or `transformations`
+  container, such as `platform development dbt`
+  (`scripts/active_runs.py`). It waits up to `HEAVY_CHECKS_YIELD_SECONDS`
+  (600 by default; the wait does not count toward the 30 minutes), then starts
+  anyway. While such work runs, lanes run one at a time.
+- `HEAVY_CHECKS_FULL_SPEED=1` skips the wait and runs everything at normal
+  priority.
+
+The integration stack that `ci verify` starts, and the sample client's own
+check container, run at normal priority.
 
 GitHub runs these checks on a GitHub or Blacksmith runner ([CI checks](#ci-checks)).
 `./scripts/platform ci check --base origin/main`

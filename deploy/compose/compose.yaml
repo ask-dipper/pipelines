@@ -54,6 +54,11 @@ x-check: &check
   network_mode: none
   # Four test workers in ingestion and transformations.
   mem_limit: 4g
+  # The lowest CPU share Docker allows: a check gets the CPUs a machine's
+  # real work leaves. scripts/platform sets 1024, Docker's default, for
+  # HEAVY_CHECKS_FULL_SPEED=1; HEAVY_CHECKS_CPUS caps the CPUs, 0 for none.
+  cpu_shares: ${ANALYTICS_CHECK_CPU_SHARES:-2}
+  cpus: ${HEAVY_CHECKS_CPUS:-0}
 
 x-control: &control
   <<: *service
