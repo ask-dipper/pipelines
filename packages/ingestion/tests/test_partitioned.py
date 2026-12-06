@@ -229,7 +229,7 @@ def test_today_reads_only_up_to_the_run(
 
 
 @pytest.mark.usefixtures("env")
-def test_the_job_is_startable_serialized_and_may_retry(
+def test_the_job_is_startable_serialized_and_retries_only_its_steps(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     defs = definitions(monkeypatch, tmp_path, Recorder())
@@ -239,7 +239,8 @@ def test_the_job_is_startable_serialized_and_may_retry(
     assert tags["analytics/dataset"] == "raw_fake"
     assert API_BUDGET not in tags
     assert STARTABLE.items() <= tags.items()
-    assert "dagster/retry_on_asset_or_op_failure" not in tags
+    # A failed step retries by its policy; the run is not relaunched as well.
+    assert tags["dagster/retry_on_asset_or_op_failure"] == "false"
     assert list(defs.schedules or []) == []
 
 

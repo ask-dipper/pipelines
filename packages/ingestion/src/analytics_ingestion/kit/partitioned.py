@@ -37,9 +37,10 @@ a source knows this module exists.
   ``OVERLAP`` before the end of that day's last read (``READ_FROM``) when a
   partition has already materialized, starting at midnight for its first read
   and closing the prior day across midnight in one incremental pass.
-* **Retries.** A failed window or snapshot is retried in place; a run
-  cancelled or stopped at its max runtime is not, nor a plain run that
-  refuses.
+* **Retries.** A failed window or snapshot is retried in place by its
+  step's ``RETRY`` policy, and only there: the run is not relaunched after a
+  step fails. A step that fails without retries (a cancelled run, a stop at
+  its max runtime, a plain run that refuses) is not retried at all.
 * **One step at a time.** The windowed and snapshot steps write one dlt
   pipeline, so a run takes them in turn (``kit.dagster.load_job``).
 * **Schedule.** One refresh schedule at the ``schedule.refresh`` cadence in
@@ -169,8 +170,6 @@ def partitioned_capture(
 
 def _source_tags(source: WindowedSource, plan: Plan) -> dict[str, str]:
     base = job_tags(resource_tag(source.name), plan.max_runtime)
-    # Windows and snapshots are idempotent, so Dagster may retry them.
-    base.pop("dagster/retry_on_asset_or_op_failure", None)
     budget = {API_BUDGET: plan.api_budget} if plan.api_budget is not None else {}
     return {**base, **dataset_tag(plan.job.dataset), **budget}
 
