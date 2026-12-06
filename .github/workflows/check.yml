@@ -1,26 +1,33 @@
-# Runs the platform checks on every push to main, and on any branch when
-# started by hand. Other branches are checked locally before they merge
-# (`scripts/platform local check`), so a pushed branch spends no minutes.
+# Runs the platform checks on every push to main, each night, and on any
+# branch when started by hand. Other branches are checked locally before they
+# merge (`scripts/platform local check`), so a pushed branch spends no minutes.
 #
-# A push to main runs what the change router selects for everything since the
-# last commit that passed on main. A cancelled or failed run therefore leaves
-# its changes to the next run. A run started by hand runs everything, unless
-# its scope is `changed`.
+# Pipelines has two channels (ADR 0083):
 #
-# A push or manual run on main whose CHANGELOG.md has entries under
-# "## Unreleased" is a release (ADR 0082): it runs every check, every dbt test
-# and the upgrade rehearsal, and once they pass, the `release` job commits the
-# new VERSION, changelog and sample pin to main, tags it `v<version>` and
-# publishes a GitHub release. Its commit, made with the workflow's token,
-# starts no run of its own. When the version VERSION names has a tag but no
-# GitHub release, as when publishing failed after the push, the next run on
-# main publishes it.
+# - Nightly. A push to main runs what the change router selects for
+#   everything since the last push that passed on main, so a cancelled or
+#   failed run leaves its changes to the next one, in the same side-by-side
+#   lanes as the stable gate. Once it passes, the
+#   `nightly` job moves the `nightly` tag and its GitHub prerelease to that
+#   commit, only ever forward. A newer push cancels an older push's run.
+# - Stable. The nightly schedule, and a run started by hand on main, release
+#   when CHANGELOG.md has entries under "## Unreleased" (ADR 0082). The `gate`
+#   jobs run every package, every dbt test, the stack and the upgrade
+#   rehearsal side by side, and once all pass, the `release` job commits the
+#   new VERSION, changelog and sample pin to main, tags it `v<version>` and
+#   publishes a GitHub release. Its commit, made with the workflow's token,
+#   starts no run of its own. These runs are never cancelled, so a release is
+#   never cut off halfway. When main moves while the gate runs, the release
+#   waits for the next stable run. When the version VERSION names has a tag
+#   but no GitHub release, the next run on main publishes it.
 #
-# Each night it rehearses an upgrade from the last release to main
-# (ADR 0075), unless main has not changed for a day. A push rehearses only
-# when the change router says the change needs it.
+# Without entries, the nightly schedule rehearses an upgrade from the last
+# release to main (ADR 0075), unless main has not changed for a day. A run
+# started by hand runs the whole gate, unless its scope is `changed`. To
+# retry a failed `release` or `nightly` job without running the checks
+# again, re-run the failed jobs of that run.
 #
-# `check` runs on GitHub's hosted Ubuntu runner, which is free for a public
+# The jobs run on GitHub's hosted Ubuntu runner, which is free for a public
 # repository. A manual run can choose Blacksmith's 4-core ARM runner with the
 # `runner` input, for when GitHub's runners are unavailable; Blacksmith bills
 # its own minutes.
@@ -35,12 +42,12 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: Where `check` runs
+        description: Where the checks run
         type: choice
         options: [github-hosted, blacksmith]
         default: github-hosted
       scope:
-        description: What to check (changed uses the change router; all checks every package and dbt test)
+        description: What to check (changed uses the change router; all runs the whole gate, and releases on main)
         type: choice
         options: [all, changed]
         default: all
@@ -51,11 +58,10 @@ on:
         default: auto
 
 concurrency:
-  # The nightly rehearsal and a push to main do not cancel each other. On main
-  # a run is never cut off, so a release is never cut off halfway: a newer
-  # push waits, and only the newest waiting one runs.
-  group: check-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || 'push' }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # A push's run gives way to a newer push. A stable run, scheduled or started
+  # by hand on main, is never cancelled; a newer one waits.
+  group: check-${{ github.ref }}-${{ github.event_name == 'push' && 'push' || 'stable' }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -63,141 +69,185 @@ permissions:
   actions: read
 
 jobs:
-  check:
-    # GitHub's and Blacksmith's Ubuntu images are the same, and provide Docker,
-    # Python 3 and ShellCheck. The next step adds Compose 5.
-    runs-on: ${{ inputs.runner == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 90
+  # Decides what this run checks, scans for secrets once, and on a stable run
+  # refuses a hand-made change to VERSION or the sample pin.
+  route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
-      release: ${{ steps.pending.outputs.release }}
-      publish: ${{ steps.pending.outputs.publish }}
-    env:
-      # Each run gets its own Compose project, and cleanup removes its volumes.
-      ANALYTICS_PROJECT: analytics-ci-${{ github.run_id }}
+      mode: ${{ steps.route.outputs.mode }}
+      lanes: ${{ steps.route.outputs.lanes }}
+      base: ${{ steps.route.outputs.base }}
+      release: ${{ steps.route.outputs.release }}
+      publish: ${{ steps.route.outputs.publish }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           # The change router compares with the base commit.
           fetch-depth: 0
-      # The Ubuntu image has Compose 2, which rejects a service that names
-      # another service as a build context. Developers use Compose 5.
-      - name: Install Compose 5
-        env:
-          COMPOSE_VERSION: v5.6.1
-        run: |
-          case "$(uname -m)" in
-            x86_64) arch=x86_64 ;;
-            aarch64) arch=aarch64 ;;
-            *) echo "No Compose build for $(uname -m)" >&2; exit 1 ;;
-          esac
-          base="https://github.com/docker/compose/releases/download/$COMPOSE_VERSION"
-          dir="$HOME/.docker/cli-plugins"
-          mkdir -p "$dir"
-          curl -fsSL -o "$dir/docker-compose" "$base/docker-compose-linux-$arch"
-          echo "$(curl -fsSL "$base/docker-compose-linux-$arch.sha256" | cut -d' ' -f1)  $dir/docker-compose" | sha256sum -c -
-          chmod +x "$dir/docker-compose"
-          docker compose version
-      - name: Set up Docker Buildx
-        if: runner.environment == 'github-hosted'
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        # Only the platform's builds use this builder (scripts/platform). The
-        # sample client builds FROM local toolkit images, which only the default
-        # builder can see.
-        with:
-          name: analytics-gha
-          use: false
-      # BuildKit's gha cache reads the runner's cache URL and token, which only
-      # actions can see; this exports them to the later run steps.
-      - name: Expose GitHub runtime for the BuildKit cache
-        if: runner.environment == 'github-hosted'
-        uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
-      # GitHub's image leaves about 20 GB free, and a full run fills it: the
-      # check images, then two more sets of toolkit images for the upgrade
-      # rehearsal. Nothing here uses these preinstalled toolchains. Removing
-      # them takes two minutes, so it goes on behind the next steps; without
-      # a tracking ID the runner leaves the process alone when this step ends.
-      - name: Free disk space
-        if: runner.environment == 'github-hosted'
-        run: |
-          RUNNER_TRACKING_ID='' nohup sudo rm -rf /usr/local/lib/android /usr/share/dotnet \
-            /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift \
-            >/dev/null 2>&1 &
-      # Whether this run releases, and whether the release VERSION names still
-      # needs its GitHub release.
-      - id: pending
-        if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "release=$(python3 scripts/release.py --pending)" >> "$GITHUB_OUTPUT"
-          version=$(cat VERSION)
-          if gh release view "v$version" --json tagName > /dev/null 2>&1; then
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "v$version has no GitHub release yet, so this run publishes it."
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Scan history for secrets
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --no-banner .
-      - name: Run checks
+      - id: route
         env:
-          ANALYTICS_GHA_CACHE: ${{ runner.environment == 'github-hosted' && '1' || '0' }}
+          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          GH_TOKEN: ${{ github.token }}
-          RELEASE: ${{ steps.pending.outputs.release }}
           SCOPE: ${{ inputs.scope || 'all' }}
-          DBT_TESTS: ${{ inputs.dbt_tests || 'auto' }}
         run: |
-          if [ "$EVENT" = schedule ]; then
-            if [ -z "$(git log -1 --since='25 hours ago' --format=%H)" ]; then
-              echo 'main has not changed since the last rehearsal.'
-              exit 0
-            fi
-            ./scripts/platform ci upgrade
-            exit 0
+          all='["ingestion","transformations","client-config","sample-client","upgrade","stack"]'
+          on_main=false
+          [ "$REF" = refs/heads/main ] && on_main=true
+          pending=false
+          if [ "$on_main" = true ] && [ "$EVENT" != push ]; then
+            pending=$(python3 scripts/release.py --pending)
           fi
+          version=$(cat VERSION)
+          publish=false
+          if [ "$on_main" = true ] && [ -n "$(git tag --list "v$version")" ] &&
+            ! gh release view "v$version" --json tagName > /dev/null 2>&1; then
+            echo "v$version has no GitHub release yet, so this run publishes it."
+            publish=true
+          fi
+          mode=gate lanes=$all base=
+          if [ "$EVENT" = push ] || { [ "$EVENT" = workflow_dispatch ] && [ "$SCOPE" = changed ]; }; then
+            # main compares with the last pushed commit that passed here.
+            # Without one in this history, the whole gate runs. Another
+            # branch, started by hand, compares with origin/main.
+            if [ "$on_main" = true ]; then
+              base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?branch=main&event=push&status=success&per_page=1" \
+                --jq '.workflow_runs[0].head_sha // empty') || base=
+              if [ -n "$base" ] && ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
+                base=
+              fi
+            else
+              base=origin/main
+            fi
+            if [ -n "$base" ]; then
+              # The lanes the change router selects since the base: its
+              # packages, the stack when it needs integration, and the
+              # rehearsal when it needs one. A change to documentation
+              # alone runs the checks every lane starts with.
+              route=$(python3 scripts/ci_docs.py "$base")
+              lanes=$(printf '%s\n' "$route" | python3 -c '
+          import json, sys
+          route = dict(line.split("=", 1) for line in sys.stdin.read().splitlines())
+          lanes = json.loads(route["packages"])
+          lanes += ["stack"] if route["integration"] == "true" else []
+          lanes += ["upgrade"] if route["upgrade"] == "true" else []
+          print(json.dumps(lanes or ["docs"], separators=(",", ":")))')
+            fi
+          elif [ "$EVENT" = schedule ] && [ "$pending" != true ]; then
+            if [ -n "$(git log -1 --since='25 hours ago' --format=%H)" ]; then
+              lanes='["upgrade"]'
+            else
+              echo 'main has not changed since the last rehearsal.'
+              mode=skip
+            fi
+          fi
+          release=false
+          if [ "$mode" = gate ] && [ "$pending" = true ] && [ -z "$base" ] && [ "$lanes" = "$all" ]; then
+            release=true
+            # Only the release job changes VERSION and the sample pin: check
+            # every commit since the last release (ADR 0082).
+            last=$(git rev-list -n 1 "v$version")
+            python3 scripts/ci_docs.py "$last" HEAD > /dev/null
+          fi
+          {
+            echo "mode=$mode"
+            echo "lanes=$lanes"
+            echo "base=$base"
+            echo "release=$release"
+            echo "publish=$publish"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  # The checks, side by side: each package, the stack, and the upgrade
+  # rehearsal on a machine of its own. The whole gate runs every lane and
+  # every dbt test; a push runs the lanes its change selects, compared with
+  # the base. A nightly run without changelog entries rehearses alone.
+  gate:
+    needs: route
+    if: needs.route.outputs.mode != 'skip'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.route.outputs.lanes) }}
+    name: gate (${{ matrix.lane }})
+    runs-on: ${{ inputs.runner == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    env:
+      ANALYTICS_PROJECT: analytics-ci-${{ github.run_id }}-${{ matrix.lane }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # The upgrade rehearsal builds the last release from its commit.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-stack
+      - name: Run ${{ matrix.lane }}
+        env:
+          ANALYTICS_GHA_CACHE: ${{ runner.environment == 'github-hosted' && '1' || '0' }}
+          DBT_TESTS: ${{ inputs.dbt_tests || 'auto' }}
+          LANE: ${{ matrix.lane }}
+          BASE: ${{ needs.route.outputs.base }}
+        run: |
           if [ "$DBT_TESTS" = none ] || [ "$DBT_TESTS" = all ]; then
             export ANALYTICS_DBT_CHECKS="$DBT_TESTS"
           fi
-          # A release, and a manual run (default scope=all), run every
-          # package, every dbt test and the upgrade rehearsal.
-          if [ "$RELEASE" = true ] || { [ "$EVENT" = workflow_dispatch ] && [ "$SCOPE" != changed ]; }; then
-            ./scripts/platform ci verify
-            exit 0
-          fi
-          # main compares with the last pushed commit that passed here (a
-          # nightly run checks less), so the changes
-          # of a cancelled or failed run are checked by the next one. Without
-          # such a commit in this history, everything runs. Another branch,
-          # started by hand, compares with origin/main.
-          if [ "$REF" = refs/heads/main ]; then
-            BASE=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?branch=main&event=push&status=success&per_page=1" \
-              --jq '.workflow_runs[0].head_sha // empty') || BASE=
-            if [ -z "$BASE" ] || ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
-              ./scripts/platform ci verify
-              exit 0
-            fi
-          else
-            BASE="origin/main"
-          fi
-          route=$(python3 scripts/ci_docs.py "$BASE")
-          # With a base, check.sh runs the changed dbt tests where the router
-          # selects them all; every dbt test runs on a full manual run.
-          if printf '%s\n' "$route" | grep -qx 'integration=true'; then
-            ./scripts/platform ci verify --base "$BASE"
-          else
-            ./scripts/platform ci check --base "$BASE"
-          fi
+          # With a base, check.sh runs the changed dbt tests where the
+          # router selects them all.
+          case "$LANE" in
+            upgrade) ./scripts/platform ci upgrade ;;
+            stack) ./scripts/platform ci verify --stack-only ;;
+            docs) ./scripts/platform ci check --base "$BASE" ;;
+            *) ./scripts/platform ci check "$LANE" ${BASE:+--base "$BASE"} ;;
+          esac
       - name: Report disk space
         if: always()
         run: df -h / && docker system df
 
+  # Moves the nightly channel to the commit a push's checks passed, and
+  # never back: a slower run of an older push leaves it alone.
+  nightly:
+    needs: [route, gate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Move nightly to the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED: ${{ github.sha }}
+        run: |
+          git fetch --quiet --force origin 'refs/tags/nightly:refs/tags/nightly' 2> /dev/null || :
+          if git rev-parse --quiet --verify 'refs/tags/nightly^{commit}' > /dev/null &&
+            ! git merge-base --is-ancestor 'refs/tags/nightly^{commit}' "$TESTED"; then
+            echo "nightly is already past $TESTED."
+            exit 0
+          fi
+          git tag --force nightly "$TESTED"
+          git push --force origin refs/tags/nightly
+          notes="$RUNNER_TEMP/nightly.md"
+          python3 scripts/release.py --nightly-notes "$TESTED" "$notes"
+          if gh release view nightly --json tagName > /dev/null 2>&1; then
+            gh release edit nightly --notes-file "$notes" --prerelease --latest=false
+          else
+            gh release create nightly --title "Pipelines nightly" --notes-file "$notes" \
+              --prerelease --latest=false --verify-tag
+          fi
+
   release:
-    needs: check
-    if: needs.check.outputs.release == 'true' || needs.check.outputs.publish == 'true'
+    needs: [route, gate]
+    if: >-
+      !cancelled() && needs.route.result == 'success' &&
+      ((needs.route.outputs.release == 'true' && needs.gate.result == 'success') ||
+      needs.route.outputs.publish == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -227,14 +277,14 @@ jobs:
             gh release create "v$version" --title "Pipelines $version" --notes-file "$notes" --verify-tag
           fi
       - name: Release
-        if: needs.check.outputs.release == 'true'
+        if: needs.route.outputs.release == 'true' && needs.gate.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           TESTED: ${{ github.sha }}
         run: |
           git fetch --quiet origin main
           if [ "$(git rev-parse FETCH_HEAD)" != "$TESTED" ]; then
-            echo "main is no longer $TESTED: a newer push releases, or this release has landed."
+            echo "main is no longer $TESTED: the next stable run releases, or this release has landed."
             exit 0
           fi
           notes="$RUNNER_TEMP/notes.md"

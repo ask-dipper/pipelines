@@ -58,7 +58,8 @@ Dipper. Its `pnpm e2e` verifies compatibility and does not gate Pipelines merges
 - Keep secrets out of source and output. Live integration and deployment commands
   require explicit environment selection; ordinary checks use offline fixtures.
 - Add a `CHANGELOG.md` entry for a change users would notice. A passing push to
-  main with entries releases itself; never edit `VERSION` by hand
+  main moves nightly, and entries become a stable release each night; never
+  edit `VERSION` by hand
   (`engineering-standards.md`, "Containers and releases").
 
 ## Review guidelines

@@ -3,7 +3,8 @@
 check.yml runs it. `--pending` prints whether "## Unreleased" in CHANGELOG.md
 has entries. `--cut NOTES` raises VERSION, sets the sample client's pin to it,
 moves the entries under the new version, writes the GitHub release's notes to
-NOTES and prints the version. `--section VERSION` prints a released version's
+NOTES and prints the version. `--nightly-notes COMMIT NOTES` writes the
+nightly prerelease's notes. `--section VERSION` prints a released version's
 changelog section, which publishes a past release. The workflow commits, tags,
 pushes and publishes.
 """
@@ -139,19 +140,32 @@ def notes(version: str, body: str) -> str:
     )
 
 
-def release(notes_path: Path) -> str:
+def nightly_notes(commit: str, changelog: str) -> str:
+    """The nightly prerelease's notes: its commit and the changes no stable
+    release has yet."""
+    body = unreleased(changelog) or "No changes since the latest release."
+    return (
+        f"**Nightly build of {commit}.** It passed the checks its changes need; "
+        "a stable release runs every check first. To run it, build its images "
+        "with `./scripts/platform local release nightly` and set "
+        "`TOOLKIT_VERSION=nightly` in the client's `toolkit.env`."
+        f"\n\n## Unreleased changes\n\n{body}\n"
+    )
+
+
+def release(notes_path: Path, root: Path = ROOT) -> str:
     """Write the release into VERSION, CHANGELOG.md and the sample pin."""
-    changelog = (ROOT / "CHANGELOG.md").read_text()
+    changelog = (root / "CHANGELOG.md").read_text()
     body = unreleased(changelog)
-    version = next_version((ROOT / "VERSION").read_text().strip(), entries(body))
+    version = next_version((root / "VERSION").read_text().strip(), entries(body))
     released = cut(changelog, version)
-    pin = PIN.sub(f"TOOLKIT_VERSION={version}", (ROOT / PIN_FILE).read_text())
+    pin = PIN.sub(f"TOOLKIT_VERSION={version}", (root / PIN_FILE).read_text())
     problems = release_problems(version, released, pin)
     if problems:
         raise ValueError("\n".join(problems))
-    (ROOT / "VERSION").write_text(f"{version}\n")
-    (ROOT / "CHANGELOG.md").write_text(released)
-    (ROOT / PIN_FILE).write_text(pin)
+    (root / "VERSION").write_text(f"{version}\n")
+    (root / "CHANGELOG.md").write_text(released)
+    (root / PIN_FILE).write_text(pin)
     notes_path.write_text(notes(version, body))
     return version
 
@@ -163,11 +177,14 @@ def main() -> None:
         print(str(pending(changelog)).lower())
     elif len(arguments) == 2 and arguments[0] == "--cut":
         print(release(Path(arguments[1]).resolve()))
+    elif len(arguments) == 3 and arguments[0] == "--nightly-notes":
+        Path(arguments[2]).write_text(nightly_notes(arguments[1], changelog))
     elif len(arguments) == 2 and arguments[0] == "--section":
         print(section(changelog, arguments[1]))
     else:
         print(
-            "Usage: release.py --pending | --cut NOTES | --section VERSION",
+            "Usage: release.py --pending | --cut NOTES | --section VERSION"
+            " | --nightly-notes COMMIT NOTES",
             file=sys.stderr,
         )
         sys.exit(2)

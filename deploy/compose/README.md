@@ -168,8 +168,8 @@ For changed dbt tests, the check extracts the base commit's
 `packages/transformations` into a temporary folder and compares with it.
 Without `--base`, `ci check` and `ci verify` run every package and every dbt
 test and check every Markdown link. This full check runs only in CI, where `CI`
-is set: manual GitHub runs use it, and so does a push to `main` with no
-earlier passing push in its history. On a developer machine `ci check` and
+is set: manual GitHub runs use it, one lane per job, and so does a push to
+`main` with no earlier passing push in its history. On a developer machine `ci check` and
 `ci verify` refuse to run without `--base`; `local check` compares with the
 commit the checkout shares with `main`, and an unchanged checkout runs no
 package. With a base, there or in CI (a push to
@@ -208,34 +208,43 @@ supplementary group to launch runs as non-root users.
 
 ## CI checks
 
-`.github/workflows/check.yml` runs `check` on GitHub's hosted `ubuntu-24.04`
-runner, which is free for a public repository. A manual run can choose
-Blacksmith's 4-core ARM runner, `blacksmith-4vcpu-ubuntu-2404-arm`, with its
-`runner` input, for when GitHub's runners are unavailable; Blacksmith bills its
-own minutes. Both use the same Ubuntu image with Docker; `check` installs
-Compose 5 for the machine's architecture.
+`.github/workflows/check.yml` runs on GitHub's hosted `ubuntu-24.04` runner,
+which is free for a public repository. A manual run can choose Blacksmith's
+4-core ARM runner, `blacksmith-4vcpu-ubuntu-2404-arm`, with its `runner`
+input, for when GitHub's runners are unavailable; Blacksmith bills its own
+minutes. Both use the same Ubuntu image with Docker; each job installs
+Compose 5 for the machine's architecture (`.github/actions/setup-stack`).
 
-`check` first scans the full history for secrets with gitleaks, using
-`.gitleaks.toml`. Only a push to `main` starts it; a pushed branch does not,
-to save runner minutes, and is checked locally before it merges. A push to
-`main` compares with the last commit that passed on `main`, so the next run
-also checks the changes of a cancelled or failed run. It runs `ci verify --base`
-when the change router selects integration and `ci check --base` otherwise.
-Integration does not rerun unrelated package checks. A run started by hand, on
-any branch (`gh workflow run check.yml --ref BRANCH`), runs every check through
-`ci verify`, unless its `scope` input is `changed`. Each night the workflow
-runs only the upgrade rehearsal on `main`, unless `main` has had no commit for
-a day. Each run uses its own Compose project, so cleanup removes its volumes.
+The `route` job scans the full history for secrets with gitleaks, using
+`.gitleaks.toml`, and chooses the lanes. Each lane is a `gate` job on a
+machine of its own, side by side: a package (`ci check <package>`), the stack
+(`ci verify --stack-only`: the configuration checks, `ci up` and
+`ci smoke`), or the upgrade rehearsal (`ci upgrade`). Only a push to `main`
+starts the workflow; a pushed branch does not, to save runner minutes, and is
+checked locally before it merges. A push to `main` compares with the last
+push that passed on `main`, so the next run also checks the changes of a
+cancelled or failed run, and runs the lanes the change router selects with
+`--base`. Integration does not rerun unrelated package checks. A run started
+by hand, on any branch (`gh workflow run check.yml --ref BRANCH`), runs every
+lane and every dbt test, unless its `scope` input is `changed`. Each run uses
+its own Compose project per lane, so cleanup removes its volumes.
 
-A push or manual run on `main` whose `CHANGELOG.md` has entries under
-`## Unreleased` is a release
-([ADR 0082](../../docs/adrs/0082-release-every-passing-push-to-main.md)): it
-runs every check through `ci verify` without a base, which includes every dbt
-test and the upgrade rehearsal. Once `check` passes, the `release` job runs
-`scripts/release.py`, commits "Release v<version>" to `main`, tags it and
-publishes a GitHub release. When `main` moved on during the checks, it
-releases nothing, and the newer push's run releases both. A run on `main` is
-not cancelled by a newer push, so a release is never cut off halfway.
+Pipelines has two channels
+([ADR 0083](../../docs/adrs/0083-ship-nightly-on-each-push-and-stable-each-night.md)).
+Once a push's lanes pass, the `nightly` job moves the `nightly` tag and the
+"Pipelines nightly" prerelease to that commit, only ever forward. A newer
+push cancels an older push's run. Each night, and on a run started by hand on
+`main`, a `CHANGELOG.md` with entries under `## Unreleased` makes a stable
+release ([ADR 0082](../../docs/adrs/0082-release-every-passing-push-to-main.md)):
+the route refuses a change to `VERSION` or the sample pin since the last
+release that the release job did not make, every lane runs, and once all
+pass, the `release` job runs `scripts/release.py`, commits
+"Release v<version>" to `main`, tags it and publishes a GitHub release. When
+`main` moved on during the checks, it releases nothing, and the next stable
+run releases. A stable run is never cancelled, so a release is never cut off
+halfway. A night without entries runs only the upgrade rehearsal, unless
+`main` has had no commit for a day. To retry a failed `release` or `nightly`
+job alone, re-run the run's failed jobs.
 
 Running the same checks locally is optional, for faster feedback while
 iterating. For package changes, start with

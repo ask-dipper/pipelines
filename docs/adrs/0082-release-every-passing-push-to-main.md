@@ -9,7 +9,9 @@ Accepted by the owner on 2026-12-06. Amends
 which it gives a release flow, and
 [0076](0076-reserve-major-versions-for-shape-changes.md), whose
 "everything else is a minor version" now leaves fixes to the last number.
-Images stay built on each machine:
+Amended by [0083](0083-ship-nightly-on-each-push-and-stable-each-night.md):
+a push now moves the nightly channel, and the numbered release runs each
+night or by hand. Images stay built on each machine:
 [0005](0005-promote-immutable-release-images.md)'s registry is still unbuilt.
 
 ## Context

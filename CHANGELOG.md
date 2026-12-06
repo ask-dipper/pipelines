@@ -2,14 +2,24 @@
 
 Each toolkit version is one set of images built from one tagged commit by
 `./scripts/platform local release v<version>` ([ADR 0036](docs/adrs/0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md)).
-Every push to main with entries under `## Unreleased` becomes a release once
-its checks pass, and the entries move under its version
-([ADR 0082](docs/adrs/0082-release-every-passing-push-to-main.md)). Each
+Each push to main that passes the checks it needs moves the `nightly` tag
+and prerelease, which a client can pin as `TOOLKIT_VERSION=nightly`. Each
+night, entries under `## Unreleased` become a stable release once every
+check passes, and the entries move under its version
+([ADR 0082](docs/adrs/0082-release-every-passing-push-to-main.md),
+[ADR 0083](docs/adrs/0083-ship-nightly-on-each-push-and-stable-each-night.md)). Each
 section lists breaking changes and the steps a client upgrade needs. Its
 [GitHub release](https://github.com/ask-dipper/pipelines/releases) says
 first whether an upgrade needs any step.
 
 ## Unreleased
+
+- A push to main no longer makes a numbered release. Once the checks its
+  change needs pass, it moves the `nightly` tag and the "Pipelines nightly"
+  GitHub prerelease, and a client can pin `TOOLKIT_VERSION=nightly` after
+  `./scripts/platform local release nightly`. A stable release runs each
+  night, or when the `check` workflow is started by hand on main, after every
+  check passes in side-by-side jobs (ADR 0083). Upgrade step: none.
 
 ## 5.0.0
 

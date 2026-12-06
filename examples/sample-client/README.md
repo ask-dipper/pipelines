@@ -63,6 +63,12 @@ upgrade, follow ADR 0036:
    release needs.
 4. Resume schedules and confirm that the next run succeeds.
 
+To run the newest changes before their release, pin `TOOLKIT_VERSION=nightly`
+and build its images with `./scripts/platform local release nightly`, after
+`git fetch --tags --force origin`. Nightly passed only the checks its changes
+need, and its upgrade steps are the `## Unreleased` entries its prerelease
+lists. Build it again to move to a newer nightly.
+
 Upgrade one client at a time. To roll back, redeploy the previous version.
 When a release notes that it changes stored data, fix forward instead.
 

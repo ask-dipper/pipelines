@@ -63,11 +63,13 @@ reset_state() {
 
 expect_failure() {
     reset_state
-    if run_release > "$RELEASE_STATE/out" 2>&1; then
-        echo "Release unexpectedly passed: $1" >&2
+    expected=$1
+    shift
+    if run_release "$@" > "$RELEASE_STATE/out" 2>&1; then
+        echo "Release unexpectedly passed: $expected" >&2
         exit 1
     fi
-    grep -q "$1" "$RELEASE_STATE/out"
+    grep -q "$expected" "$RELEASE_STATE/out"
 }
 
 commit 1.2 '## 1.2' > /dev/null
@@ -108,4 +110,20 @@ if (cd "$release_fixture/repo" && set -- no-such-rev && . "$release_source") \
     exit 1
 fi
 grep -q 'Unknown revision: no-such-rev' "$RELEASE_STATE/out"
-echo "Release guards hold: version format, changelog section, immutable tags."
+# nightly builds the nightly tag's commit, without a VERSION section, and
+# rebuilds when the tag moves.
+expect_failure 'No nightly tag here' nightly
+night=$(commit 0.1.1 '## 0.0.9')
+git -C "$release_fixture/repo" tag nightly "$night"
+reset_state
+run_release nightly > /dev/null
+grep -qx "built nightly $night" "$RELEASE_STATE/trace"
+: > "$RELEASE_STATE/trace"
+run_release nightly | grep -q 'already exist'
+if grep -q built "$RELEASE_STATE/trace"; then exit 1; fi
+later=$(commit 0.1.1 '## 0.0.9
+Later.')
+git -C "$release_fixture/repo" tag --force nightly "$later" > /dev/null
+run_release nightly > /dev/null
+grep -qx "built nightly $later" "$RELEASE_STATE/trace"
+echo "Release guards hold: version format, changelog section, immutable tags, nightly."

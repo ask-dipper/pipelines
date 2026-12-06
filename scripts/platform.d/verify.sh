@@ -1,9 +1,16 @@
 # shellcheck shell=sh
-# summary: Run CI checks and integration with cleanup: verify [--base REV]
+# summary: Run CI checks and integration with cleanup: verify [--base REV | --stack-only]
 # targets: ci
 
-if [ "$#" -ne 0 ] && { [ "$#" -ne 2 ] || [ "$1" != --base ] || [ -z "$2" ]; }; then
-    echo 'Usage: scripts/platform ci verify [--base REV]' >&2
+# --stack-only runs the configuration checks and the stack alone: the stable
+# release's gate runs each package and the upgrade rehearsal in jobs of
+# their own, beside it (ADR 0083).
+verify_stack_only=
+if [ "$#" -eq 1 ] && [ "$1" = --stack-only ]; then
+    verify_stack_only=true
+    shift
+elif [ "$#" -ne 0 ] && { [ "$#" -ne 2 ] || [ "$1" != --base ] || [ -z "$2" ]; }; then
+    echo 'Usage: scripts/platform ci verify [--base REV | --stack-only]' >&2
     exit 2
 fi
 
@@ -80,7 +87,7 @@ rm -r "$verify_snowflake"
 [ "$verify_snowflake_rc" -eq 0 ] || exit "$verify_snowflake_rc"
 # Integration does not make unrelated packages relevant. With no base, in CI,
 # this still runs every package and every dbt test.
-./scripts/platform ci check "$@" || exit $?
+[ -n "$verify_stack_only" ] || ./scripts/platform ci check "$@" || exit $?
 # The upgrade rehearsal has its own project and cleanup (ADR 0075). It goes
 # first, so two stacks never run at once. With a base, it runs only for a
 # change to what it runs or to the upgrade code; CI rehearses main each night.
@@ -88,7 +95,9 @@ verify_upgrade=true
 if [ "$#" -eq 2 ]; then
     verify_upgrade=$(python3 scripts/ci_docs.py "$2" | sed -n 's/^upgrade=//p')
 fi
-if [ "$verify_upgrade" = false ]; then
+if [ -n "$verify_stack_only" ]; then
+    :
+elif [ "$verify_upgrade" = false ]; then
     echo 'This change leaves the upgrade rehearsal to the nightly run.'
 else
     ./scripts/platform ci upgrade || exit $?

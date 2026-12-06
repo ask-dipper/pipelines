@@ -1,13 +1,17 @@
 """Offline checks of the release a passing push to main makes."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
 from release import (
     cut,
     entries,
     next_version,
+    nightly_notes,
     notes,
     pending,
+    release,
     release_problems,
     section,
     unreleased,
@@ -86,6 +90,29 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(
             notes("4.1.0", wrapped).startswith("**Upgrade: restart only.**")
         )
+
+    def test_release_rewrites_the_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "VERSION").write_text("4.0.0\n")
+            (root / "CHANGELOG.md").write_text(CHANGELOG)
+            pin = root / "examples/sample-client/toolkit.env"
+            pin.parent.mkdir(parents=True)
+            pin.write_text("# The pin.\nTOOLKIT_VERSION=4.0.0\n")
+            self.assertEqual(release(root / "notes.md", root), "4.1.0")
+            self.assertEqual((root / "VERSION").read_text(), "4.1.0\n")
+            self.assertEqual(pin.read_text(), "# The pin.\nTOOLKIT_VERSION=4.1.0\n")
+            self.assertFalse(pending((root / "CHANGELOG.md").read_text()))
+            written = (root / "notes.md").read_text()
+            self.assertTrue(written.startswith("**Upgrade: restart only.**"))
+
+    def test_nightly_notes(self) -> None:
+        text = nightly_notes("abc123", CHANGELOG)
+        self.assertTrue(text.startswith("**Nightly build of abc123.**"))
+        self.assertIn("- Fix: a load retries.", text)
+        self.assertNotIn("Breaking", text)
+        empty = nightly_notes("abc123", cut(CHANGELOG, "4.1.0"))
+        self.assertIn("No changes since the latest release.", empty)
 
     def test_entries_keep_wrapped_lines(self) -> None:
         self.assertEqual(
