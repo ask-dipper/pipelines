@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- VeraCore staging builds on Snowflake. Reading each connection's rows
+  quoted the raw column names in lower case, which Snowflake's upper-case
+  raw columns do not match, so every VeraCore model failed there. Upgrade
+  step: none.
+
 - `dbt_check_drop` now refuses while a `dbt_check` whose name differs only
   in its underscores, such as `orders_` for `orders`, is queued or running.
   Both build into the same scratch namespace, and the drop used to compare

@@ -139,8 +139,14 @@ def test_each_connection_is_read_and_named(
             raw_tables("raw_veracore_a") + raw_tables("raw_veracore_b") + SECOND
         )
     _connections(tmp_path, monkeypatch, "a", "b")
-    _ = build_models(raw, namespace="veracore")
+    built = build_models(raw, namespace="veracore")
 
+    # Raw columns are read unquoted, as every staging model reads them:
+    # Snowflake folds them to upper case, which a quoted lower-case name misses.
+    compiled = next(built.glob("compiled/**/stg_veracore__warehouse_orders.sql"))
+    sql = compiled.read_text()
+    assert "warehouse_order_id" in sql
+    assert '"warehouse_order_id"' not in sql
     # Columns match by name, and a canceled order marks only its own
     # connection's warehouse orders.
     assert rows(
