@@ -11,21 +11,10 @@
 # (ADR 0075), unless main has not changed for a day. A push rehearses only
 # when the change router says the change needs it.
 #
-# `pick-runner` runs first on GitHub's hosted Ubuntu runner and reads the org's
-# Actions minutes for this month from the billing API, with the
-# `ACTIONS_BILLING_TOKEN` org secret: a fine-grained token with read access to
-# the org's Administration, since the workflow's own token can't read billing.
-# Below STOP_AT minutes, `check` runs on GitHub's Ubuntu image, and at or above
-# it on Blacksmith's 4-core ARM machine. The Team plan includes 3,000 minutes,
-# and usage is reported late, so STOP_AT leaves some spare. A missing or
-# rejected token, or any API error, picks Blacksmith with a warning. A manual
-# run can choose the runner with the `runner` input. Blacksmith bills its own
-# minutes, free each month up to its allowance and then paid, so they don't
-# count toward STOP_AT.
-#
-# "Re-run failed jobs" reuses the runner `pick-runner` chose before, so a
-# hosted run that failed because the minutes ran out fails again. "Re-run all
-# jobs" asks the billing API again.
+# `check` runs on GitHub's hosted Ubuntu runner, which is free for a public
+# repository. A manual run can choose Blacksmith's 4-core ARM runner with the
+# `runner` input, for when GitHub's runners are unavailable; Blacksmith bills
+# its own minutes.
 name: Check
 
 on:
@@ -39,8 +28,8 @@ on:
       runner:
         description: Where `check` runs
         type: choice
-        options: [auto, github-hosted, blacksmith]
-        default: auto
+        options: [github-hosted, blacksmith]
+        default: github-hosted
       scope:
         description: What to check (changed uses the change router; all checks every package and dbt test)
         type: choice
@@ -63,76 +52,10 @@ permissions:
   actions: read
 
 jobs:
-  pick-runner:
-    # Keep an explicit Blacksmith run available if GitHub blocks hosted minutes.
-    runs-on: ${{ inputs.runner == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 2
-    outputs:
-      runs-on: ${{ steps.pick.outputs.runs-on }}
-    steps:
-      - id: pick
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
-        env:
-          BILLING_TOKEN: ${{ secrets.ACTIONS_BILLING_TOKEN }}
-          CHOICE: ${{ inputs.runner || 'auto' }}
-        with:
-          script: |
-            const STOP_AT = 2900;
-            const HOSTED = "ubuntu-24.04";
-            const BLACKSMITH = "blacksmith-4vcpu-ubuntu-2404-arm";
-
-            async function minutesUsed() {
-              const now = new Date();
-              const query = new URLSearchParams({
-                year: String(now.getUTCFullYear()),
-                month: String(now.getUTCMonth() + 1),
-                product: "actions",
-              });
-              const url = `${process.env.GITHUB_API_URL}/organizations/${context.repo.owner}/settings/billing/usage/summary?${query}`;
-              const response = await fetch(url, {
-                headers: {
-                  Accept: "application/vnd.github+json",
-                  Authorization: `Bearer ${process.env.BILLING_TOKEN}`,
-                  "X-GitHub-Api-Version": "2022-11-28",
-                },
-              });
-              if (!response.ok) throw new Error(`HTTP ${response.status}`);
-              const data = await response.json();
-              if (!Array.isArray(data.usageItems)) throw new Error("the response has no usageItems");
-              return data.usageItems
-                .filter((item) => item.product?.toLowerCase() === "actions" && item.unitType === "minutes")
-                .reduce((sum, item) => sum + Number(item.grossQuantity), 0);
-            }
-
-            async function pick() {
-              const choice = process.env.CHOICE;
-              if (choice === "github-hosted") return { runner: HOSTED, reason: "chosen by hand" };
-              if (choice === "blacksmith") return { runner: BLACKSMITH, reason: "chosen by hand" };
-              if (!process.env.BILLING_TOKEN) {
-                core.warning("No ACTIONS_BILLING_TOKEN secret, so check runs on Blacksmith.");
-                return { runner: BLACKSMITH, reason: "no billing token" };
-              }
-              try {
-                const used = await minutesUsed();
-                if (!Number.isFinite(used)) throw new Error("the minutes used are not a number");
-                const runner = used < STOP_AT ? HOSTED : BLACKSMITH;
-                return { runner, used, reason: `${used} of ${STOP_AT} minutes used this month` };
-              } catch (error) {
-                core.warning(`Could not read Actions minutes (${error.message}), so check runs on Blacksmith.`);
-                return { runner: BLACKSMITH, reason: `billing API error: ${error.message}` };
-              }
-            }
-
-            const { runner, reason } = await pick();
-            core.info(`check runs on ${runner}: ${reason}.`);
-            core.setOutput("runs-on", runner);
-            await core.summary.addRaw(`check runs on ${runner}: ${reason} (limit ${STOP_AT}).`, true).write();
-
   check:
     # GitHub's and Blacksmith's Ubuntu images are the same, and provide Docker,
     # Python 3 and ShellCheck. The next step adds Compose 5.
-    needs: pick-runner
-    runs-on: ${{ needs.pick-runner.outputs.runs-on }}
+    runs-on: ${{ inputs.runner == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 90
     env:
       # Each run gets its own Compose project, and cleanup removes its volumes.
