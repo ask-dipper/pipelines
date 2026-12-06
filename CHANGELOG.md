@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A pipe's secrets are now hidden in a response its Python reads with
+  `binary=True`, and where a URL or form encodes them, as in a failed
+  request's address. Both used to pass a secret through to rows, sample
+  rows or failure metadata. Upgrade step: none.
+
 - A source load whose step fails after its retries is no longer relaunched
   as a whole run, which read the same window three more times, and a step
   failure marked not retryable (a pending migration, a stop at the maximum

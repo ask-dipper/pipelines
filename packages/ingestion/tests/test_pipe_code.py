@@ -231,6 +231,26 @@ def test_a_response_goes_back_to_the_code_with_the_key_replaced(
     assert report.tables[0].sample[0]["echo"] == "***"
 
 
+def test_a_binary_response_goes_back_with_the_key_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = Api().install(monkeypatch)
+    code = (
+        "import json\n"
+        "def tickets(http, since=None):\n"
+        "    secret = http.setting('client_secret')\n"
+        "    found = http.post('token', json={'secret': secret}, binary=True)\n"
+        "    yield {'id': 1, 'updated': 9, 'body': found.content.decode()}\n"
+    )
+    env, ref = _environment(tmp_path, code)
+
+    report = check_pipe(env, ref, "helpdesk")
+
+    body = str(report.tables[0].sample[0]["body"])
+    assert SECRET not in body
+    assert '"echo": "***"' in body
+
+
 def test_the_code_reaches_only_the_pipes_hosts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
