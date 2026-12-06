@@ -23,6 +23,8 @@ DEFAULT_SECONDS = 600
 POLL_SECONDS = 15.0
 # The queue holds its lock while this runs, so a hung Docker must not hold it.
 PROBE_SECONDS = 10.0
+# Enough for docker ps to answer, for the probe at the end of a wait.
+PROBE_FLOOR_SECONDS = 2.0
 RUN_LABEL = "analytics/project"
 SERVICES = ("ingestion", "transformations")
 FORMAT = "\t".join(
@@ -57,7 +59,7 @@ def active(listing: str) -> list[str]:
     return found
 
 
-def running_containers() -> str:
+def running_containers(timeout: float) -> str:
     """docker ps rows; a Docker that does not answer in time counts as unseen."""
     try:
         result = subprocess.run(
@@ -65,7 +67,7 @@ def running_containers() -> str:
             capture_output=True,
             text=True,
             check=False,
-            timeout=PROBE_SECONDS,
+            timeout=timeout,
         )
     except subprocess.TimeoutExpired as error:
         raise OSError(
@@ -85,16 +87,22 @@ def duration(seconds: float) -> str:
 
 def wait(
     seconds: float,
-    list_containers: Callable[[], str],
+    list_containers: Callable[[float], str],
     clock: Clock,
     say: Callable[[str], None],
 ) -> bool:
-    """Whether the machine is idle, after waiting up to ``seconds`` for it."""
+    """Whether the machine is idle, after waiting up to ``seconds`` for it.
+
+    ``list_containers`` takes the longest a probe may take. The first probe
+    gets PROBE_SECONDS, so ``seconds`` 0 still looks once; later ones get the
+    time left, at least PROBE_FLOOR_SECONDS, so the wait ends about on time.
+    """
     deadline = clock.time() + seconds
+    probe = PROBE_SECONDS
     shown: list[str] = []
     while True:
         try:
-            work = active(list_containers())
+            work = active(list_containers(probe))
         except OSError as error:
             say(f"Cannot see this machine's containers, so not waiting: {error}")
             return True
@@ -118,6 +126,7 @@ def wait(
             )
             shown = work
         clock.sleep(min(POLL_SECONDS, remaining))
+        probe = min(PROBE_SECONDS, max(deadline - clock.time(), PROBE_FLOOR_SECONDS))
 
 
 def limit(argv: list[str], env: Mapping[str, str]) -> float:
@@ -137,7 +146,7 @@ def limit(argv: list[str], env: Mapping[str, str]) -> float:
 def main(
     argv: list[str],
     env: Mapping[str, str],
-    list_containers: Callable[[], str],
+    list_containers: Callable[[float], str],
     clock: Clock,
 ) -> int:
     try:
@@ -154,5 +163,15 @@ def main(
     return 0
 
 
+class MonotonicClock:
+    """The system's clock, which a change to the date does not move."""
+
+    def time(self) -> float:
+        return time.monotonic()
+
+    def sleep(self, seconds: float, /) -> None:
+        time.sleep(seconds)
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], os.environ, running_containers, time))
+    sys.exit(main(sys.argv[1:], os.environ, running_containers, MonotonicClock()))
