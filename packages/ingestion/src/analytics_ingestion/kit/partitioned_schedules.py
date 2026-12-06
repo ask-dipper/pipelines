@@ -38,8 +38,7 @@ from analytics_ingestion.kit.recovery import (
     TickDays,
     day_range,
     lookback_start,
-    repair_start,
-    spans,
+    tick_spans,
 )
 from analytics_ingestion.kit.schedule_descriptions import (
     daily_audit_description,
@@ -83,8 +82,8 @@ def _narrow_requests(
         yield dg.SkipReason("Before the source's first day")
         return
     span_days = max(plan.days_per_run, plan.rerun_days + 1, WEEKLY_RERUN_DAYS)
-    repair = repair_start(context.instance, TickDays(daily, keys, span_days), selection)
-    ranges = spans(keys, keys[-1], repair, plan.days_per_run)
+    days = TickDays(daily, keys, span_days, plan.days_per_run)
+    ranges = tick_spans(context.instance, days, selection, keys[-1])
     for index, (first, last) in enumerate(ranges):
         tags = {RANGE_START: first, RANGE_END: last, **REFRESH_PRIORITY}
         if plan.incremental and selection:
@@ -126,8 +125,8 @@ def _full_refresh_requests(
     default_first = keys[max(0, len(keys) - 1 - rerun_days)]
     span_days = max(plan.days_per_run, rerun_days + 1, WEEKLY_RERUN_DAYS)
     windowed = windowed_keys(source).values()
-    repair = repair_start(context.instance, TickDays(daily, keys, span_days), windowed)
-    ranges = spans(keys, default_first, repair, max(plan.days_per_run, rerun_days))
+    days = TickDays(daily, keys, span_days, max(plan.days_per_run, rerun_days))
+    ranges = tick_spans(context.instance, days, windowed, default_first)
     for index, (first, last) in enumerate(ranges):
         tags = {RANGE_START: first, RANGE_END: last, **REFRESH_PRIORITY}
         if index < len(ranges) - 1:
@@ -203,13 +202,13 @@ def daily_audit_schedule(
             return dg.SkipReason("Before the source's first day")
         default_first = keys[max(0, len(keys) - 1 - plan.rerun_days)]
         span_days = max(plan.days_per_run, plan.rerun_days + 1, WEEKLY_RERUN_DAYS)
+        before = max(plan.days_per_run, plan.rerun_days)
+        days = TickDays(daily, keys, span_days, before)
         recovery = lookback_start(
-            context.instance,
-            TickDays(daily, keys, span_days),
-            windowed_keys(source).values(),
+            context.instance, days, windowed_keys(source).values()
         )
         first = default_first if recovery is None else min(default_first, recovery)
-        first, last = day_range(keys, first, max(plan.days_per_run, plan.rerun_days))
+        first, last = day_range(keys, first, before)
         return dg.RunRequest(
             run_key=f"{job}:daily_audit:{now.isoformat()}",
             asset_selection=chosen,

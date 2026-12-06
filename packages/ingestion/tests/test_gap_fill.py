@@ -99,6 +99,33 @@ def test_a_stop_fills_from_the_day_cut_short_while_today_is_read(
 
 
 @pytest.mark.usefixtures("env")
+def test_a_recent_day_read_in_part_goes_before_an_old_gap(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A gap fills a few days a tick, so a recent day waiting behind it would
+    leave the look-back unread, and then no tick would read it again."""
+    clock = [STOPPED]
+    _freeze(monkeypatch, clock)
+    recorder = Recorder()
+    recorder.days_per_run = 1
+    defs = definitions(monkeypatch, tmp_path, recorder, Refresh("daily"))
+    schedule = _schedule(defs, "fake_refresh_schedule")
+
+    with dg.instance_for_test() as instance:
+        assert run(defs, instance, ("2026-07-01", "2026-07-01")).success
+        # August 5 to 10 read in full, August 11 until its run, and August 12
+        # not at all: its run failed.
+        clock[0] = datetime(2026, 8, 11, 15, tzinfo=UTC)
+        assert run(defs, instance, ("2026-08-05", "2026-08-11")).success
+        repair, recent = _ticks(
+            schedule, instance, datetime(2026, 8, 13, 15, tzinfo=UTC)
+        )
+
+    assert _span(repair) == ("2026-08-11", "2026-08-11")
+    assert _span(recent) == ("2026-08-12", "2026-08-13")
+
+
+@pytest.mark.usefixtures("env")
 def test_a_weekly_refresh_reads_its_week_beside_the_gap(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -1,5 +1,5 @@
 """The days a scheduled tick reads besides its usual ones (``kit.partitioned``,
-Recovery): a day in the last week whose read stopped short, and a day never
+Recovery): a day in the look-back whose read stopped short, and a day never
 read after a table's first loaded day, however old (``plan.gap_start``), and
 how a tick splits them into runs."""
 
@@ -14,12 +14,14 @@ from analytics_ingestion.kit.plan import gap_start
 
 @dataclass(frozen=True)
 class TickDays:
-    """A tick's daily partitions through today (``keys``), and how many days
-    before today it looks back over for one whose read stopped short."""
+    """A tick's daily partitions through today (``keys``), how many days
+    before today it looks back over for one whose read stopped short, and
+    the most days a run reads besides its first."""
 
     daily: dg.DailyPartitionsDefinition
     keys: Sequence[str]
     span_days: int
+    before: int
 
 
 def _resume_window_start(
@@ -99,6 +101,46 @@ def repair_start(
     ]
     recent = lookback_start(instance, days, windowed)
     return min([*found, recent] if recent else found, default=None)
+
+
+def tick_spans(
+    instance: dg.DagsterInstance,
+    days: TickDays,
+    windowed: Iterable[dg.AssetKey],
+    first: str,
+) -> list[tuple[str, str]]:
+    """The day ranges a tick reads: ``first`` through today, and before it
+    the days that still need reading (``spans``). A day in the look-back
+    read only in part, as a failed run or a day's last run leaves it, goes
+    first: only the look-back finds it, so behind an old gap filling a few
+    days a tick it would leave the look-back unread. The usual run reads
+    from it when it is at most ``days.before`` days back; otherwise the
+    other run does, and an older gap waits a tick."""
+    windowed = tuple(windowed)
+    short = _cut_short(instance, days, windowed, first)
+    today = len(days.keys) - 1
+    if short is not None and today - days.keys.index(short) > days.before:
+        return spans(days.keys, first, short, days.before)
+    usual = first if short is None else short
+    return spans(days.keys, usual, repair_start(instance, days, windowed), days.before)
+
+
+def _cut_short(
+    instance: dg.DagsterInstance,
+    days: TickDays,
+    windowed: Iterable[dg.AssetKey],
+    first: str,
+) -> str | None:
+    """The earliest day in the look-back before ``first`` that any of
+    ``windowed`` read only in part."""
+    _, span = _recovery_span(days.keys, days.span_days)
+    found: list[str] = []
+    for key in windowed:
+        materialized = instance.get_materialized_partitions(key)
+        read = [day for day in span[:-1] if day < first and day in materialized]
+        complete = complete_days(instance, days.daily, key, read)
+        found.extend(day for day in read if day not in complete)
+    return min(found, default=None)
 
 
 def day_range(keys: Sequence[str], first: str, before: int) -> tuple[str, str]:

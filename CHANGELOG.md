@@ -57,14 +57,16 @@ lists breaking changes and the steps a client upgrade needs.
 
 - Schedules no longer leave a hole when a machine was off for longer than a
   week. A refresh tick that finds a day never read after a table's first
-  loaded day, however old, also starts a run of the windowed tables from
-  there, or from the day before when its last read stopped before that day
-  ended. That run reads at most `days_per_run` days besides its first (or
-  `rerun_days`, when more), beside the tick's usual run of today, so a gap
-  fills oldest first over several ticks while today stays current and
-  coverage moves on. The daily audit keeps to its week and leaves an older
-  gap to the refresh. A plain run starts at that day too, or refuses naming
-  it. Upgrade step: none.
+  loaded day, however old, reads from there, or from the day before when
+  its last read stopped before that day ended. When that is too many days
+  for one run (`days_per_run` besides the first, or `rerun_days` when more
+  on a daily or weekly refresh), the tick starts two: the windowed tables
+  from there, and its usual run of today. A gap fills oldest first over
+  several ticks while today stays current and coverage moves on. A recent
+  day read only in part, as a failed run leaves it, is read before an older
+  gap, so it is not left behind. The daily audit keeps to its look-back and
+  leaves an older gap to the refresh. A plain run starts at that day too, or
+  refuses naming it. Upgrade step: none.
 
 - Shopify order loads no longer fail on shops without Plus rate limits
   when a window is read by several threads. The client now reserves each

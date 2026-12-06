@@ -33,15 +33,20 @@ a source knows this module exists.
   pairs with ``<job without _load>_daily_audit_schedule`` to reload daily
   snapshots and reread ``rerun_days`` once a day (ADR 0077).
 * **Recovery.** A refresh tick reads from the earliest day it still needs:
-  an incomplete day in the last week, or a day never read after a table's
+  an incomplete day in its look-back (``days_per_run``, ``rerun_days`` and a
+  day, or a week, whichever is longest), or a day never read after a table's
   first loaded day, however old, or the day before it when that day's read
-  stopped short (``plan.gap_start``). When that span is longer than
-  ``days_per_run`` days besides the first (or ``rerun_days``, when more), the
-  tick asks for two runs: the windowed tables from that day for that many
-  days, and its usual run, which still reads today. A long gap fills oldest
-  first over several ticks, and coverage moves on with it. The daily audit
-  reads only the last week's incomplete days. A plain run starts at that day
-  too, and refuses, naming it, when the span is too long for one run.
+  stopped short (``plan.gap_start``). A run reads at most a set number of
+  days besides its first: ``days_per_run`` for a sub-daily refresh, else
+  ``rerun_days`` when that is more. When the span is longer, the tick asks
+  for two runs: the windowed tables from that day for that many days, and
+  its usual run, which still reads today. A long gap fills oldest first over
+  several ticks, and coverage moves on with it. A look-back day read only in
+  part goes first, since no later tick would find it: the usual run reads
+  from it when it fits, else the other run does (``kit.recovery``). The
+  daily audit reads the look-back's incomplete days, ``rerun_days`` and
+  today. A plain run starts at the earliest needed day too, and refuses,
+  naming it, when the span is too long for one run.
 * **Incremental refresh.** With ``incremental``, for a source whose windowed
   tables are filtered on a change time, each sub-daily refresh reads from
   ``OVERLAP`` before the end of that day's last read (``READ_FROM``) when a
