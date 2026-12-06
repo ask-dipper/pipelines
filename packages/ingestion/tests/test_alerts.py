@@ -6,6 +6,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import cast
 
 import dagster as dg
 import pytest
@@ -187,7 +188,7 @@ class Webhook(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         length = int(self.headers["Content-Length"])
-        body: object = json.loads(self.rfile.read(length))  # pyright: ignore[reportAny]  # json.loads returns Any; the test keeps it as an object.
+        body = cast(object, json.loads(self.rfile.read(length)))
         Webhook.received.append(body)
         self.send_response(Webhook.status)
         self.end_headers()

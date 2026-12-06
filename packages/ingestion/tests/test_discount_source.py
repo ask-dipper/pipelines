@@ -314,7 +314,9 @@ def test_a_discount_that_breaks_the_field_contract_fails_the_load(
 ) -> None:
     shop = FakeDiscountShop()
     broken = basic_code(1)
-    del broken["discount"]["title"]  # pyright: ignore[reportIndexIssue]  # The fixture's nested values are typed object.
+    discount = broken["discount"]
+    assert isinstance(discount, dict)
+    del discount["title"]
     shop.add(broken)
 
     with pytest.raises(PipelineStepFailed, match="title"):
