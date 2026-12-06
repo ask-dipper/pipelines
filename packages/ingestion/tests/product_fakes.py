@@ -16,7 +16,6 @@ from analytics_ingestion.shopify.jsonvalue import (
 from tests.extras_fakes import nodes_page
 from tests.shopify_fakes import (
     graphql_post,
-    matches_window,
     objs,
     scopes_reply,
 )
@@ -233,6 +232,8 @@ class FakeCatalogShop:
     child_size: int = 50
     on_follow: Callable[[FakeCatalogShop], None] | None = None
     calls: list[str] = field(default_factory=list)
+    # The search of each new listing of products and of collections.
+    searches: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
 
     def add(self, data: JsonObject) -> None:
         kind = str(data["id"]).split("/")[3]
@@ -279,14 +280,15 @@ class FakeCatalogShop:
         ):
             if f"{{ {name}(first" in query:
                 self.calls.append(f"{name}_page")
-                search = str(variables.get("search") or "")
-                ordered = sorted(
-                    store.values(), key=lambda n: (str(n["updatedAt"]), str(n["id"]))
-                )
+                search = str(variables["search"])
+                if variables.get("after") is None:
+                    self.searches.setdefault(name, []).append(search)
+                above = re.fullmatch(r"id:>(\d+)", search)
+                assert above is not None, search
                 matching = [
                     self._shape(n)
-                    for n in ordered
-                    if matches_window(str(n["updatedAt"]), search)
+                    for n in sorted(store.values(), key=_number)
+                    if _number(n) > int(above[1])
                 ]
                 start = int(str(variables.get("after") or 0))
                 return {name: nodes_page(matching, start, self.page_size)}
@@ -313,3 +315,7 @@ class FakeCatalogShop:
                 nodes = [self._shape(item) for item in nodes]
             shaped[name] = {**nodes_page(nodes, 0, self.child_size), "all": nodes}
         return shaped
+
+
+def _number(node: JsonObject) -> int:
+    return int(str(node["id"]).rsplit("/", 1)[-1])

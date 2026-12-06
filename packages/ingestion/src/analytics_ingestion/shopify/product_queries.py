@@ -90,11 +90,13 @@ class Entity:
 
     @property
     def page_query(self) -> str:
-        """One page of every node, sorted by ID: a node changed while the
-        read runs keeps its place, so the read sees every node once."""
+        """One page of the nodes matching ``$search``, sorted by ID: a node
+        changed while the read runs keeps its place, so the read sees every
+        node once, and ``extract.listing`` can start a new search after the
+        last ID read."""
         return (
-            f"query($after: String) {{ {self.connection}("
-            f"first: {self.page_size}, after: $after, sortKey: ID) "
+            f"query($search: String!, $after: String) {{ {self.connection}("
+            f"first: {self.page_size}, after: $after, query: $search, sortKey: ID) "
             f"{{ nodes {{ {self.fragment} }} {PAGE_INFO} }} }}"
         )
 
