@@ -515,7 +515,8 @@ unit test tests, a client's own view, a toolkit view with a hook besides the
 toolkit's own (marked `{# toolkit hook #}`), a view whose `ref` or `source`
 now resolves to another node, every view after a change of any macro, every view of a project that names a
 default selector or has a versioned model with an enforced contract, every
-view of a run whose environment or project flags make a warning fail, and
+view of a run whose environment or project flags make a warning fail or
+filter resource types, and
 every view on Snowflake, on a build of a `ref`, after a
 change of settings, of `dbt_project.yml`, of a variable the project reads or
 of dbt's version, and when no build
@@ -660,7 +661,7 @@ check with no kept build, builds everything, and
 a versioned model with an enforced contract, or has a seed over 1 MiB, which
 dbt compares by its path alone, a draft that changes any macro, which a model
 can call while it builds without dbt noting it, and a run whose flags make a
-warning fail. A
+warning fail or filter resource types. A
 narrowed run selects each selected model's tests (`--indirect-selection
 eager`) whatever the flags say. A deferred table
 holds the rows of that build, not those loaded since. A check that a build of

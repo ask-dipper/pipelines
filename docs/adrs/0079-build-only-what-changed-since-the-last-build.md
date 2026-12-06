@@ -83,7 +83,8 @@ costs repeated on every run, whatever had changed:
   node from one that unions a source's connections to a changed one, and the
   toolkit staging that build left out that has loaded since, each node whose
   `ref` or `source` now resolves to another node, which dbt does not
-  compare, with what depends on it, and every function, since a check writes
+  compare, with what depends on it and each node from one that unions a
+  source's connections to those, and every function, since a check writes
   functions where the next one reads them, tests included. Each other node it
   reads comes from
   the kept build's relations in the environment's namespace, as dbt's
@@ -97,8 +98,9 @@ costs repeated on every run, whatever had changed:
   with an enforced contract, whose breaking change fails dbt's state
   comparison, or has a seed over 1 MiB that dbt compares by its path alone,
   is never narrowed, nor is a run whose environment or project flags make a
-  warning fail: a narrowed selector can match nothing, and dbt lets no
-  option undo that flag. A narrowed run selects each selected model's tests
+  warning fail, since a narrowed selector can match nothing, or filter
+  resource types, which the listing of a draft's changes does not: dbt lets
+  no option undo either. A narrowed run selects each selected model's tests
   (`--indirect-selection eager`) whatever the flags say, as a whole build
   does. The report's `deferred_to` names the namespace it read
   from. Every check drops its scratch namespace just before it builds, so

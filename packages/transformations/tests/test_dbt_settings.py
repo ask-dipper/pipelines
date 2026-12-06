@@ -107,8 +107,11 @@ def test_settings_change_with_a_dbt_flag_but_not_a_runs_folders(
     assert settings({**env, "DBT_NAMESPACE": "dev_draft"}, where) == before
 
 
-@pytest.mark.parametrize("name", ["DBT_WARN_ERROR", "DBT_ENGINE_WARN_ERROR_OPTIONS"])
-def test_settings_are_not_comparable_when_a_warning_fails_the_run(
+@pytest.mark.parametrize(
+    "name",
+    ["DBT_WARN_ERROR", "DBT_ENGINE_WARN_ERROR_OPTIONS", "DBT_RESOURCE_TYPES"],
+)
+def test_settings_are_not_comparable_under_a_flag_no_narrowed_run_may_run_under(
     tmp_path: Path, name: str
 ) -> None:
     env, where = _project(tmp_path)
