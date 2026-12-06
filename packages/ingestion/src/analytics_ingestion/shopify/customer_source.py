@@ -71,7 +71,7 @@ from analytics_ingestion.shopify.pipeline import (
     table_resource,
 )
 from analytics_ingestion.shopify.queries import search_window
-from analytics_ingestion.shopify.settings import settings_from_env
+from analytics_ingestion.shopify.settings import credentials_from_env
 
 SOURCE = "shopify_customers"
 REQUIRED_SCOPES = frozenset({"read_customers"})
@@ -117,8 +117,8 @@ def windowed(
     fake ``transport``."""
 
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        settings = settings_from_env(env, SOURCE)
-        shop = Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper)
+        credentials = credentials_from_env(env, SOURCE)
+        shop = Shop(credentials, REQUIRED_SCOPES, LIMITS, transport, sleeper)
         access = probe_groups(shop, collect_tax_id)
         reader = Reader(shop, access, approved_metafields)
         return customers(reader, start, end)

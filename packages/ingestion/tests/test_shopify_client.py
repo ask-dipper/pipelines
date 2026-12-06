@@ -29,7 +29,7 @@ from analytics_ingestion.shopify.errors import (
     SourceError,
 )
 from analytics_ingestion.shopify.queries import API_VERSION, search_window
-from analytics_ingestion.shopify.settings import settings_from_env
+from analytics_ingestion.shopify.settings import credentials_from_env
 from tests.client_files import serving
 from tests.no_sleep import no_sleep
 
@@ -204,21 +204,23 @@ def test_configuration_fails_before_any_read_or_write(tmp_path: Path) -> None:
         "ANALYTICS_INGESTION_STATE_ROOT": str(tmp_path),
     }
     with pytest.raises(ConfigurationError, match="ANALYTICS_ENVIRONMENT"):
-        settings_from_env(base, "shopify_orders")
+        credentials_from_env(base, "shopify_orders")
     with pytest.raises(ConfigurationError, match="myshopify"):
-        settings_from_env({**base, "ANALYTICS_ENVIRONMENT": "local"}, "shopify_orders")
+        credentials_from_env(
+            {**base, "ANALYTICS_ENVIRONMENT": "local"}, "shopify_orders"
+        )
     credentials.write_text(
         json.dumps({"shop_domain": "example.myshopify.com", "access_token": "x" * 32})
     )
     with pytest.raises(ConfigurationError, match="SNOWFLAKE_"):
-        settings_from_env(
+        credentials_from_env(
             {**base, **serving(tmp_path), "ANALYTICS_ENVIRONMENT": "development"},
             "shopify_orders",
         )
-    local = settings_from_env(
+    local = credentials_from_env(
         {**base, "ANALYTICS_ENVIRONMENT": "local"}, "shopify_orders"
     )
-    assert local.target.root == tmp_path / "shopify_orders" / "local"
+    assert local.shop_domain == "example.myshopify.com"
 
 
 def test_graphql_responses_consume_the_source_byte_budget() -> None:

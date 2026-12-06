@@ -68,7 +68,7 @@ from analytics_ingestion.shopify.product_queries import (
     PUBLICATIONS,
     Entity,
 )
-from analytics_ingestion.shopify.settings import settings_from_env
+from analytics_ingestion.shopify.settings import credentials_from_env
 
 SOURCE = "shopify_products"
 REQUIRED_SCOPES = frozenset({"read_products", "read_publications"})
@@ -107,8 +107,8 @@ def windowed(
 
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         del start, end  # Every table is a snapshot.
-        settings = settings_from_env(env, SOURCE)
-        return catalog(Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper))
+        credentials = credentials_from_env(env, SOURCE)
+        return catalog(Shop(credentials, REQUIRED_SCOPES, LIMITS, transport, sleeper))
 
     return WindowedSource(SOURCE, TABLES, read)
 
