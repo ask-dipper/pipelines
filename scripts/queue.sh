@@ -7,6 +7,11 @@
 # started and left behind is stopped too, so none keeps running and holding memory afterwards.
 # Dipper has the same script, and both use one lock file, so the two repositories share the
 # queue. HEAVY_CHECKS_LOCK names another lock file, which this script's own test uses.
+#
+# The command runs at low CPU and IO priority, so the machine's real work, such as a client's
+# loads and builds, goes first: nice, with ionice on Linux and taskpolicy on macOS.
+# HEAVY_CHECKS_FULL_SPEED=1 runs it at normal priority. HEAVY_CHECKS_BEFORE names a program that
+# runs once the place is held and before the command's time starts, such as a wait for that work.
 # Usage: scripts/queue.sh <command> [arguments]
 set -eu
 lock=${HEAVY_CHECKS_LOCK:-/tmp/heavy-checks.lock}
@@ -21,6 +26,20 @@ fi
 if [ "${1:-}" = --holding ]; then
   shift
   export HEAVY_CHECKS_QUEUED=1
+  if [ -n "${HEAVY_CHECKS_BEFORE:-}" ]; then
+    "$HEAVY_CHECKS_BEFORE" >/dev/null || :
+  fi
+  if [ "${HEAVY_CHECKS_FULL_SPEED:-0}" != 1 ]; then
+    # Best effort, lowest level: an idle IO class could wait behind a busy disk indefinitely.
+    if ionice -c 2 -n 7 true >/dev/null 2>&1; then
+      set -- ionice -c 2 -n 7 "$@"
+    fi
+    # Utility clamps the command's CPU and IO below what a person is doing.
+    if taskpolicy -c utility true >/dev/null 2>&1; then
+      set -- taskpolicy -c utility "$@"
+    fi
+    set -- nice -n 10 "$@"
+  fi
   "$@" &
   command=$!
   (

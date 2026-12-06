@@ -89,8 +89,11 @@ from the checkout:
 ```
 
 This checks what the checkout changes compared with `main`, and waits while
-another check runs on the machine. Every package with every dbt test, the full
-check, runs only in CI.
+another check runs on the machine. It runs at low priority and first waits,
+for up to ten minutes, while any stack on the machine runs Dagster runs or
+dbt; `HEAVY_CHECKS_FULL_SPEED=1` runs it at once at full speed
+([checks](deploy/compose/README.md)). Every package with every dbt test, the
+full check, runs only in CI.
 
 Enable the commit hook, which blocks secrets, data files and files over
 500 KB, once per clone (needs
