@@ -59,29 +59,30 @@ def checks_unique_key(test: dict[str, object], key: tuple[str, ...]) -> bool:
     return len(names) == len(key) and set(names) == set(key)
 
 
-# dbt's defaults for the settings that decide when a test fails. A test that
-# changes one can pass whatever its model holds.
+# dbt's defaults for the settings that decide when an error test fails. A
+# test that changes one can pass whatever its model holds. warn_if decides
+# only warnings, and a limit above zero still returns a failing row.
 FAILS_WHEN: dict[str, object] = {
     "where": None,
-    "limit": None,
     "fail_calc": "count(*)",
-    "warn_if": "!= 0",
     "error_if": "!= 0",
 }
 
 
 def loosened(test: dict[str, object]) -> tuple[str, ...]:
-    """The settings ``test`` changes from dbt's defaults, in ``FAILS_WHEN``."""
+    """The settings ``test`` changes from dbt's defaults, in ``FAILS_WHEN``,
+    and a ``limit`` of zero, which returns no failing row."""
     config = mapping(test.get("config"))
 
     def spelled(value: object) -> object:
         return "".join(value.split()) if isinstance(value, str) else value
 
-    return tuple(
+    changed = tuple(
         name
         for name, default in FAILS_WHEN.items()
         if spelled(config.get(name, default)) != spelled(default)
     )
+    return (*changed, "limit") if config.get("limit") == 0 else changed
 
 
 def check_blocking(test_id: str, test: dict[str, object]) -> bool:

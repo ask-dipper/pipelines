@@ -183,7 +183,6 @@ def test_declared_key_requires_blocking_key_tests() -> None:
         ("where", "1=0"),
         ("limit", 0),
         ("error_if", ">1000000000"),
-        ("warn_if", ">1000000000"),
         ("fail_calc", "0"),
     ],
 )
@@ -206,7 +205,15 @@ def test_a_key_test_that_may_not_fail_does_not_block(
 
 @pytest.mark.parametrize(
     ("setting", "value"),
-    [("warn_if", "!=0"), ("error_if", " != 0 "), ("where", None), ("limit", None)],
+    [
+        ("warn_if", "!=0"),
+        ("error_if", " != 0 "),
+        ("where", None),
+        ("limit", None),
+        # An error test fails on error_if alone, and one failing row fails it.
+        ("warn_if", ">1000000000"),
+        ("limit", 1),
+    ],
 )
 def test_dbt_defaults_still_block(setting: str, value: object) -> None:
     tests = (

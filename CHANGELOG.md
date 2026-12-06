@@ -52,11 +52,11 @@ lists breaking changes and the steps a client upgrade needs.
   warehouses used to drop the offset and stage the wall-clock time. Text
   without an offset is still read as UTC. Upgrade step: none.
 
-- A key or correctness test that sets `where`, `limit`, `fail_calc`,
-  `warn_if` or `error_if` away from dbt's defaults no longer counts as
-  blocking, since it could pass whatever its model holds. The model check
-  names the test and the setting. Upgrade step: a client model whose key
-  relies on such a test gets a plain one beside it.
+- A key or correctness test that sets `where`, `fail_calc` or `error_if`
+  away from dbt's defaults, or `limit` to 0, no longer counts as blocking,
+  since it could pass whatever its model holds. The model check names the
+  test and the setting. Upgrade step: a client model whose key relies on
+  such a test gets a plain one beside it.
 
 - VeraCore staging builds on Snowflake. Reading each connection's rows
   quoted the raw column names in lower case, which Snowflake's upper-case
