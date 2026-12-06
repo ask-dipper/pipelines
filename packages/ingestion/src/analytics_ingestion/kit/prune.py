@@ -27,6 +27,8 @@ def prune(pipeline: Pipeline, table: Table, snapshot: str, began: datetime) -> N
     if table.window_field is None:
         raise ValueError(f"{snapshot} prunes {table.name}, which is not windowed")
     # The manifest keeps the source's names; dlt loaded them under its own.
+    # Nested table names are dlt's already, and normalizing them again would
+    # fold their double underscore.
     named = pipeline.default_schema.naming.normalize_identifier
     root_name = named(table.name)
     if root_name not in pipeline.default_schema.tables:
@@ -47,7 +49,7 @@ def prune(pipeline: Pipeline, table: Table, snapshot: str, began: datetime) -> N
             for child in table.nested:
                 try:
                     client.execute_sql(
-                        f"delete from {client.make_qualified_table_name(named(child))} "
+                        f"delete from {client.make_qualified_table_name(child)} "
                         f"where {root_id} in (select {row_id} from {root} "
                         f"where {gone})",
                         began,
