@@ -132,8 +132,10 @@ def select_lanes(names: list[str]) -> tuple[list[str], bool]:
 
 
 TRANSFORMATIONS = "packages/transformations/"
-# dbt state comparison covers these project folders (ADR 0026).
-DBT_NODE_FOLDERS = ("models/", "macros/", "tests/", "seeds/", "snapshots/", "analyses/")
+# dbt state comparison covers these project folders (ADR 0026). Macros are
+# not among them: a hook, the parser or run-operation calls macros no node
+# names, which state:modified never selects, so a macro change runs all.
+DBT_NODE_FOLDERS = ("models/", "tests/", "seeds/", "snapshots/", "analyses/")
 # The check environment and the routing itself.
 DBT_ENVIRONMENT = {
     "deploy/compose/Dockerfile.python",
