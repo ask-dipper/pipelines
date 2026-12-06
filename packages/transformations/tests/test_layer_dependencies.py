@@ -8,10 +8,10 @@ from typing import cast
 
 import pytest
 
+from analytics_transformations.compiled_reads import compiled_read_problems
 from analytics_transformations.layer_dependencies import (
     Violation,
     check,
-    find_hard_coded_relations,
     governed_projects,
     model_layer,
     parse_manifest,
@@ -21,14 +21,14 @@ FIXTURES = Path(__file__).parent / "fixtures" / "layer_dependencies"
 P = frozenset({"p"})
 
 
-def _parse_fixture(name: str, tmp_path: Path) -> Path:
+def _parse_fixture(name: str, tmp_path: Path, command: str = "parse") -> Path:
     project = FIXTURES / name
     dbt = shutil.which("dbt") or str(Path(sys.executable).parent / "dbt")
     target = tmp_path / "target"
     _ = subprocess.run(
         [
             dbt,
-            "parse",
+            command,
             "--quiet",
             "--project-dir",
             str(project),
@@ -77,84 +77,23 @@ def test_backward_bypassing_and_misplaced_dependencies_fail(tmp_path: Path) -> N
         ("stg_other__orders", "cross-source-staging"),
         ("int_orders__raw", "forbidden-dependency"),
         ("int_orders__from_mart", "forbidden-dependency"),
-        ("fct_orders", "hard-coded-relation"),
         ("stg_shop__misplaced", "prefix-mismatch"),
         ("stg_orders_dedup", "staging-name"),
         ("fct_unplaced", "unknown-layer"),
     }
 
 
-def test_hard_coded_relations_are_reported_with_their_names(tmp_path: Path) -> None:
-    manifest = _parse_fixture("invalid", tmp_path)
+def test_hard_coded_relations_in_compiled_sql_are_reported(tmp_path: Path) -> None:
+    manifest = _parse_fixture("invalid", tmp_path, "compile")
 
-    details = {
-        violation.detail
-        for violation in _violations(manifest)
-        if violation.rule == "hard-coded-relation"
+    problems = compiled_read_problems(cast(object, json.loads(manifest.read_text())))
+
+    assert {problem.message for problem in problems} == {
+        "fct_orders reads raw.shop.customers without ref() or source()",
+        "fct_orders reads main.countries without ref() or source()",
+        'fct_orders reads "legacy"."orders" without ref() or source()',
+        'fct_orders reads "orders.parquet" without ref() or source()',
     }
-
-    assert details == {
-        "reads raw.shop.customers without ref() or source()",
-        "reads {{ target.schema }}.countries without ref() or source()",
-        'reads "legacy"."orders" without ref() or source()',
-        "reads a string literal without ref() or source()",
-    }
-
-
-@pytest.mark.parametrize(
-    "sql",
-    [
-        "select * from {{ ref('o') }} join {{ source('shop', 't') }} as t on true",
-        "with a as (select 1 as x), b (x) as (select x from a) select * from b, a",
-        "select extract(year from at), trim(both ' ' from name) from {{ ref('o') }}",
-        "select * from {{ ref('o') }} where a is not distinct from b",
-        "select * from {{ ref('o') }}, lateral flatten(input => o.tags) as tag",
-        "select * from table(flatten(input => parse_json('[]')))",
-        "select * from {{ ref('o') }} cross join range(3) as r (n)",
-        "select * from ({{ ref('o') }} as o join {{ ref('p') }} as p on true)",
-        "with a as (with b as (select 1) select * from b) select * from a",
-        "with recursive t as (select 1 as n union all select n from t) select * from t",
-        "select * from (select 1) as one cross join unnest([1, 2]) as n (value)",
-        "select * from {{ ref('o') }} where id in (select id from {{ ref('p') }})",
-        "-- select * from raw.orders\nselect 'from raw.orders' from {{ ref('o') }}",
-        "/* join raw.orders */ select {# from raw.orders #} 1 from {{ this }}",
-        "{% if is_incremental() %} select 1 from {{ this }} {% endif %}",
-    ],
-)
-def test_declared_and_local_relations_are_not_hard_coded(sql: str) -> None:
-    assert find_hard_coded_relations(sql) == []
-
-
-@pytest.mark.parametrize(
-    ("sql", "relation"),
-    [
-        (
-            "select * from {{ ref('o') }} left join analytics.main.fct_x x on true",
-            "analytics.main.fct_x",
-        ),
-        (
-            "select * from {{ var('raw_schema') }}.orders",
-            "{{ var('raw_schema') }}.orders",
-        ),
-        ("select * from 'b.csv'", "a string literal"),
-        ("with a as (select * from raw.orders) select * from a", "raw.orders"),
-        ("select * from {{ 'raw.orders' }}", "{{ 'raw.orders' }}"),
-        (
-            "select * from {{ var('raw_relation', 'raw.orders') }}",
-            "{{ var('raw_relation', 'raw.orders') }}",
-        ),
-        (
-            "select * from ({{ ref('o') }} as o join raw.customers as c on true)",
-            "raw.customers",
-        ),
-        ("select * from identifier('raw.shop.orders')", "identifier(...)"),
-        ("select * from table('raw.shop.orders')", "table(...)"),
-        ("select * from read_parquet('s3://raw/orders.parquet')", "read_parquet(...)"),
-        ("select * from @raw_stage/orders.csv", "a stage"),
-    ],
-)
-def test_undeclared_relations_are_hard_coded(sql: str, relation: str) -> None:
-    assert find_hard_coded_relations(sql) == [relation]
 
 
 def _model(

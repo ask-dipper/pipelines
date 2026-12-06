@@ -19,6 +19,8 @@ dependencies = [
     "dulwich==1.2.21",
     # Types the Dagster job configs.
     "pydantic==2.13.5",
+    # Parses compiled model SQL for the relations it reads (compiled_reads).
+    "sqlglot==28.0.0",
 ]
 
 [project.scripts]

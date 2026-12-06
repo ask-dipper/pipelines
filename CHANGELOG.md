@@ -28,6 +28,16 @@ lists breaking changes and the steps a client upgrade needs.
   containers earlier releases left with
   `docker container prune --filter label=analytics/project=<project>`.
 
+- `dbt_check` and `analytics-check-client` check what each model reads in
+  its compiled SQL, after the build, in place of a pattern scan of the
+  uncompiled SQL (#276). A read through a macro, a second relation in a
+  FROM list, or a relation in parentheses now fails unless `ref()` or
+  `source()` declares it, and SQL that sqlglot cannot parse fails too.
+  `dbt_check` reports these under the `rules` step, with the rule
+  `compiled_reads`. Upgrade step: none, unless a client model reads a
+  relation that `ref()` or `source()` does not declare; change it to use
+  them.
+
 - Meta Ads objects records each id listing's start in a new raw table,
   `raw_meta_ads_objects.listings`, even when the listing finds nothing.
   Staging compares objects against it, so an account whose every campaign,

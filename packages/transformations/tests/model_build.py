@@ -4,8 +4,9 @@ dbt runs through ``analytics-dbt``, so the client configuration that
 ``ANALYTICS_CLIENT_CONFIG`` names chooses the enabled sources.
 
 The gates are the manifest checks, ``dbt build`` with every data and unit test,
-and a comparison of each built model's output columns and types with its
-declarations, including decimal precision and scale.
+the check of what each compiled model reads, and a comparison of each built
+model's output columns and types with its declarations, including decimal
+precision and scale.
 """
 
 import json
@@ -21,7 +22,7 @@ import pytest
 
 from analytics_transformations.client_dbt import executable
 from analytics_transformations.layer_dependencies import governed_projects
-from analytics_transformations.manifest_checks import check_manifest
+from analytics_transformations.manifest_checks import check_compiled, check_manifest
 from analytics_transformations.manifest_values import (
     mapping,
     read_json,
@@ -87,6 +88,7 @@ def build_models(
     run_dbt(["dbt", "parse", *_options(project, parsed)], env, timeout)
     check_manifest(read_json(parsed / "manifest.json"), namespace=namespace)
     run_dbt(["dbt", "build", *_options(project, built)], env, timeout)
+    check_compiled(read_json(built / "manifest.json"))
     validate_outputs(
         database,
         read_json(built / "manifest.json"),

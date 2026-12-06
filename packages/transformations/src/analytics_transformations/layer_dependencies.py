@@ -21,8 +21,8 @@ schema the schema macro gives them, and no case-insensitive collisions. The
 macro itself validates the namespace and each custom schema; this check catches
 a client project that bypasses it.
 
-Model SQL must reach relations through ``ref()`` or ``source()``; see
-``find_hard_coded_relations``.
+Model SQL must reach relations through ``ref()`` or ``source()``;
+``compiled_reads`` checks that once dbt has compiled it.
 """
 
 from __future__ import annotations
@@ -64,8 +64,6 @@ class Resource:
     package: str
     path: str
     dependencies: tuple[str, ...]
-    language: str
-    raw_code: str
     alias: str = ""
     database: str = ""
     schema: str = ""
@@ -123,8 +121,6 @@ def parse_manifest(data: object) -> list[Resource]:
                 package=_text(node.get("package_name", ""), f"{where}.package_name"),
                 path=_text(node.get("original_file_path", ""), where),
                 dependencies=_dependencies(node, where),
-                language=_text(node.get("language", "sql") or "sql", where),
-                raw_code=_text(node.get("raw_code", "") or "", where),
                 alias=_text(node.get("alias", "") or "", f"{where}.alias"),
                 database=_text(node.get("database", "") or "", f"{where}.database"),
                 schema=_text(node.get("schema", "") or "", f"{where}.schema"),
@@ -355,88 +351,6 @@ def _dependency_violations(
     return violations
 
 
-_JINJA = re.compile(r"\{#.*?#\}|\{%.*?%\}|\{\{(.*?)\}\}", re.DOTALL)
-_DECLARED = re.compile(r"\s*(?:(?:ref|source)\s*\(|this\s*$)")
-_PLACEHOLDER = re.compile(r"__jinja_(\d+)__")
-# Comments vanish; a string literal becomes an empty one.
-_NOISE = re.compile(r"--[^\n]*|/\*.*?\*/|('(?:[^']|'')*')", re.DOTALL)
-# Functions whose arguments may contain FROM without reading a relation.
-_VALUE_FUNCTIONS = re.compile(
-    r"\b(?:extract|trim|substring|position|overlay)\s*\([^()]*\)", re.IGNORECASE
-)
-_NAME = r'(?:"[^"]*"|[\w$]+)'
-# The first target after FROM or JOIN: a stage, a string, or a dotted name,
-# with the opening of a call. IS [NOT] DISTINCT FROM compares values.
-_TARGET = re.compile(
-    rf"(?<!distinct\s)\b(?:from|join)\s+(?:lateral\s+)?"
-    rf"(@|''|{_NAME}(?:\s*\.\s*{_NAME})*)(\s*\(\s*(\w*))?",
-    re.IGNORECASE,
-)
-# Table functions that produce rows without naming stored data.
-ROW_FUNCTIONS = frozenset(
-    {"flatten", "generate_series", "generator", "range", "split_to_table", "unnest"}
-)
-
-
-def _display(name: str, expressions: list[str]) -> str:
-    """Restore the Jinja expressions that placeholders stand for in ``name``."""
-    return _PLACEHOLDER.sub(
-        lambda match: f"{{{{ {expressions[int(match.group(1))]} }}}}", name
-    )
-
-
-def _call_finding(name: str, inner: str) -> str | None:
-    function = name.rpartition(".")[2].strip('"').lower()
-    if function in ROW_FUNCTIONS or (
-        function == "table" and inner.lower() in ROW_FUNCTIONS
-    ):
-        return None
-    return f"{function}(...)"
-
-
-def _finding(target: re.Match[str], expressions: list[str]) -> str | None:
-    """Describe one FROM or JOIN target that bypasses ``ref()`` and ``source()``."""
-    name, call, inner = target.group(1, 2, 3)
-    if name == "@":
-        return "a stage"
-    if name == "''":
-        return "a string literal"
-    if call:
-        return _call_finding(name, inner)
-    placeholder = _PLACEHOLDER.fullmatch(name)
-    if placeholder and _DECLARED.match(expressions[int(placeholder.group(1))]):
-        return None
-    if placeholder or "." in name:
-        return _display(name, expressions)
-    return None
-
-
-def find_hard_coded_relations(sql: str) -> list[str]:
-    """Return FROM and JOIN targets that bypass ``ref()`` and ``source()``.
-
-    A pattern check, not a SQL parser. It reports qualified names, Jinja other
-    than ``ref()``, ``source()`` and ``{{ this }}``, string literals, stages
-    and calls other than ``ROW_FUNCTIONS``. An unqualified name passes as a
-    CTE, and only the first relation of a comma-separated FROM list is read.
-    """
-    expressions: list[str] = []
-
-    def jinja(match: re.Match[str]) -> str:
-        if match.group(1) is None:
-            return " "
-        expressions.append(match.group(1).strip())
-        return f"__jinja_{len(expressions) - 1}__"
-
-    sql = _JINJA.sub(jinja, sql)
-    sql = _NOISE.sub(lambda match: " '' " if match.group(1) else " ", sql)
-    sql = _VALUE_FUNCTIONS.sub(" ", sql)
-    return [
-        finding
-        for target in _TARGET.finditer(sql)
-        if (finding := _finding(target, expressions)) is not None
-    ]
-
-
 def check(
     resources: list[Resource],
     projects: frozenset[str],
@@ -460,14 +374,5 @@ def check(
         if (layer := layers.get(model.unique_id)) is not None:
             violations.extend(
                 _dependency_violations(model, layer, layers, by_id, projects)
-            )
-        if model.language == "sql":
-            violations.extend(
-                Violation(
-                    model.name,
-                    "hard-coded-relation",
-                    f"reads {relation} without ref() or source()",
-                )
-                for relation in find_hard_coded_relations(model.raw_code)
             )
     return sorted(violations)

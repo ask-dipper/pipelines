@@ -14,6 +14,8 @@ needs no credentials or network. It stops at the first failure:
    an empty table with the columns and types its declaration names, so the
    build checks SQL, contracts and tests without data; dbt unit tests in the
    client project check its logic.
+5. Check that each compiled model reads only what its ``ref()`` and
+   ``source()`` calls declare (``compiled_reads``).
 
 These are the steps of ``dbt_check``, which a tool such as Dipper runs on a
 draft before it publishes, so a published model passes this check too. SQL
@@ -35,7 +37,7 @@ import duckdb
 from analytics_client_config import ConfigError, raw_dataset_name
 
 from analytics_transformations.client_dbt import ENABLED_SOURCES, dbt_env, executable
-from analytics_transformations.manifest_checks import check_manifest
+from analytics_transformations.manifest_checks import check_compiled, check_manifest
 from analytics_transformations.manifest_values import mapping, read_json, text
 
 NAMESPACE = "client_check"
@@ -208,6 +210,10 @@ def check_client(env: Mapping[str, str], work: Path) -> None:
         enabled=enabled,
     )
     _run([*dbt, "build", "--project-dir", str(project)], scratch, "dbt build")
+    try:
+        check_compiled(read_json(target / "manifest.json"))
+    except ValueError as error:
+        raise CheckFailed(f"The compiled SQL checks failed: {error}") from None
 
 
 def main() -> None:
