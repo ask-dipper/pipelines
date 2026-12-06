@@ -53,9 +53,10 @@ class Reports:
         self,
         url: str,
         body: bytes,
-        headers: Mapping[str, str],  # noqa: ARG002  # implements the Transport protocol
-        timeout: float,  # noqa: ARG002  # implements the Transport protocol
+        headers: Mapping[str, str],
+        timeout: float,
     ) -> HttpResponse:
+        del headers, timeout
         assert f"/admin/api/{API_VERSION}/" in url
         self.calls.append(load_object(body, "request"))
         return HttpResponse(

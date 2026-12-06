@@ -1,5 +1,4 @@
 {
-  "deploy/dagster/smoke-dagster.py": 3,
   "packages/ingestion/src/analytics_ingestion/defs/alerts.py": 1,
   "packages/ingestion/src/analytics_ingestion/defs/health.py": 1,
   "packages/ingestion/src/analytics_ingestion/google_sheets/source.py": 1,
@@ -12,7 +11,6 @@
   "packages/ingestion/tests/test_bigquery_source.py": 2,
   "packages/ingestion/tests/test_kit_coverage.py": 1,
   "packages/ingestion/tests/test_shopify_client.py": 1,
-  "packages/ingestion/tests/test_shopify_reports.py": 2,
   "packages/transformations/src/analytics_transformations/defs/dbt_docs.py": 2,
   "packages/transformations/src/analytics_transformations/defs/health.py": 1,
   "packages/transformations/tests/conftest.py": 4,
