@@ -21,6 +21,8 @@ from typing import Protocol
 
 DEFAULT_SECONDS = 600
 POLL_SECONDS = 15.0
+# The queue holds its lock while this runs, so a hung Docker must not hold it.
+PROBE_SECONDS = 10.0
 RUN_LABEL = "analytics/project"
 SERVICES = ("ingestion", "transformations")
 FORMAT = "\t".join(
@@ -56,12 +58,19 @@ def active(listing: str) -> list[str]:
 
 
 def running_containers() -> str:
-    result = subprocess.run(
-        ["docker", "ps", "--filter", "status=running", "--format", FORMAT],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    """docker ps rows; a Docker that does not answer in time counts as unseen."""
+    try:
+        result = subprocess.run(
+            ["docker", "ps", "--filter", "status=running", "--format", FORMAT],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=PROBE_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise OSError(
+            f"docker ps gave no answer in {PROBE_SECONDS:g} seconds"
+        ) from error
     if result.returncode:
         raise OSError(result.stderr.strip() or "docker ps failed")
     return result.stdout
