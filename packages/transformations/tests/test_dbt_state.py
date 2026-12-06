@@ -470,6 +470,36 @@ def test_a_kept_build_is_not_read_when_a_model_reads_a_variable_by_another_name(
     assert dbt_state.last_build(env, where, "local") is None
 
 
+def test_a_kept_build_is_not_read_when_a_client_model_reads_the_namespace(
+    tmp_path: Path,
+) -> None:
+    env, where = _kept(tmp_path)
+    toolkit = tmp_path / "toolkit"
+    toolkit.mkdir()
+    env = {**env, "ANALYTICS_TOOLKIT_DBT": str(toolkit)}
+    dbt_state.keep(env, where, Unloaded(), ())
+    assert dbt_state.last_build(env, where, "local") is not None
+    model = where.project / "models/where.sql"
+    model.parent.mkdir()
+    _ = model.write_text("select '{{ env_var('DBT_NAMESPACE') }}' as namespace\n")
+
+    assert dbt_state.last_build(env, where, "local") is None
+
+
+def test_a_kept_build_is_not_read_after_a_change_of_profile(tmp_path: Path) -> None:
+    env, where = _kept(tmp_path)
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    env = {**env, "DBT_PROFILES_DIR": str(profiles)}
+    _ = (profiles / "profiles.yml").write_text("local: {target: a}\n")
+    dbt_state.keep(env, where, Unloaded(), ())
+    assert dbt_state.last_build(env, where, "local") is not None
+
+    _ = (profiles / "profiles.yml").write_text("local: {target: b}\n")
+
+    assert dbt_state.last_build(env, where, "local") is None
+
+
 def test_a_build_that_left_a_relation_out_is_not_kept(tmp_path: Path) -> None:
     env, where = _kept(tmp_path)
     dbt_state.forget(env, "local")

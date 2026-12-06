@@ -73,6 +73,7 @@ RENDERED_FILES = (".sql", ".yml", ".yaml", ".py")
 # dbt keeps variables with this prefix out of everything but the profile.
 UNREAD_FILES = ("profiles.yml",)
 SECRET_PREFIX = "DBT_ENV_SECRET_"
+NAMESPACE = "DBT_NAMESPACE"
 UNCOMPARABLE = "uncomparable"
 SKIPPED_FOLDERS = frozenset({"target", "logs"})
 BUILD = "build.json"
@@ -149,31 +150,51 @@ def _project_files(files: Mapping[str, Path]) -> str:
     return hashlib.sha256(json.dumps(found).encode()).hexdigest()
 
 
-def _variables_read(env: Mapping[str, str], files: Mapping[str, Path]) -> str:
+def _variables_read(
+    env: Mapping[str, str], files: Mapping[str, Path], toolkit: Path
+) -> str:
     """A digest of each variable ``files`` read with ``env_var`` and its value
     in ``env``, DBT_NAMESPACE aside, or ``UNCOMPARABLE`` when a call names its
-    variable other than literally. A file can read a variable while dbt parses
-    or while it builds, so the files are read rather than what dbt noted while
-    parsing."""
+    variable other than literally or a file outside ``toolkit`` reads
+    DBT_NAMESPACE: only the toolkit's schema naming may tell a check's
+    namespace from the one it reads. A file can read a variable while dbt
+    parses or while it builds, so the files are read rather than what dbt
+    noted while parsing."""
     names: set[str] = set()
     for path in files.values():
         if not path.name.endswith(RENDERED_FILES) or path.name in UNREAD_FILES:
             continue
-        for match in ENV_VAR.finditer(path.read_text(errors="replace")):
-            if match.group(2) is None:
-                return UNCOMPARABLE
-            names.add(match.group(2))
-    names -= {"DBT_NAMESPACE"}
+        read = _names(path)
+        if read is None or (NAMESPACE in read and not _within(path, toolkit)):
+            return UNCOMPARABLE
+        names |= read
+    names -= {NAMESPACE}
     read = sorted(
         (name, env.get(name)) for name in names if not name.startswith(SECRET_PREFIX)
     )
     return hashlib.sha256(json.dumps(read).encode()).hexdigest()
 
 
+def _names(path: Path) -> set[str] | None:
+    """The variables ``path`` reads with ``env_var``; None when a call names
+    one other than literally."""
+    names: set[str] = set()
+    for match in ENV_VAR.finditer(path.read_text(errors="replace")):
+        if match.group(2) is None:
+            return None
+        names.add(match.group(2))
+    return names
+
+
+def _within(path: Path, folder: Path) -> bool:
+    return Path(os.path.realpath(path)).is_relative_to(os.path.realpath(folder))
+
+
 def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
     """What renders ``where.project`` besides what dbt compares: the client
     settings ``analytics-dbt`` generates, the warehouse and raw files the
-    profile and sources name, the dbt version, the ``dbt_project.yml`` and
+    profile and sources name, the profile, the dbt version, the
+    ``dbt_project.yml`` and
     ``vars.yml`` of the project, the toolkit and each package, whose ``vars``
     dbt does not compare, and the variables their files read with
     ``env_var``. Files and variables are kept as digests, so none is a
@@ -181,6 +202,7 @@ def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
     generated = dbt_env(env)
     project = where.project
     toolkit = Path(generated.get("ANALYTICS_TOOLKIT_DBT", "") or project)
+    profiles = Path(generated.get("DBT_PROFILES_DIR", "") or project)
     files = {
         f"{label}/{name}": path
         for label, folder in (("project", project), ("toolkit", toolkit))
@@ -189,8 +211,9 @@ def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
     return {
         **{name: generated.get(name, "") for name in RENDERING},
         "dbt": version("dbt-core"),
+        "profile": _digest(profiles / "profiles.yml"),
         "project_files": _project_files(files),
-        "env_var": _variables_read(generated, files),
+        "env_var": _variables_read(generated, files, toolkit),
     }
 
 
@@ -308,13 +331,15 @@ def _json(line: str) -> object:
 
 
 def changed(
-    env: Mapping[str, str], where: Where, kept: KeptBuild, kinds: Iterable[str]
+    env: Mapping[str, str], where: Where, kept: KeptBuild, skipped: Unloaded
 ) -> list[str]:
-    """Parse the project and list the nodes of ``kinds`` that changed since
-    ``kept`` or depend on one that did."""
+    """Parse the project and list the nodes a check builds that changed since
+    ``kept`` or depend on one that did, but for those ``skipped`` leaves out."""
     options = ["--quiet", "--log-format", "text", "--select", CHANGED]
     options += ["--state", str(kept.folder)]
-    listed = ["--resource-type", *kinds, "--output", "json"]
+    excluded = skipped.exclude()
+    options += ["--exclude", *excluded] if excluded else []
+    listed = ["--resource-type", *CHECKED_TYPES, "--output", "json"]
     keys = ["--output-keys", "unique_id"]
     return _listed(run_output(env, "ls", where, *options, *listed, *keys))
 

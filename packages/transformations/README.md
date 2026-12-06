@@ -494,11 +494,11 @@ That first parse uses `dbt build`'s flags, since dbt does not reparse for
 another command and a model's configuration can read `flags.WHICH`.
 When `ANALYTICS_DBT_STATE_PATH` names a folder, which Compose sets, a
 successful build keeps its manifest there, under the namespace's name, with
-the settings that rendered it and a digest of the `dbt_project.yml` and
+the settings that rendered it and a digest of the profile, of the `dbt_project.yml` and
 `vars.yml` of the project, the toolkit and each package, whose `vars` dbt does
 not compare, and of each variable their files name in an `env_var` call and
-its value; a project with a call whose name is not a whole literal is never
-narrowed. The kept manifest is the one parsed before the build, with no
+its value; a project with a call whose name is not a whole literal, or where a
+file outside the toolkit reads `DBT_NAMESPACE`, is never narrowed. The kept manifest is the one parsed before the build, with no
 compiled SQL. A build that left out a relation it neither skipped for unloaded
 raw tables nor left in place, as a dbt setting can make it, keeps none. A build forgets it before
 it writes, so a failed build keeps none. A later build without a `ref` on DuckDB or
@@ -645,7 +645,8 @@ tests. It reads every other node from
 that build's relations in the environment's namespace (dbt's `--defer
 --favor-state`), and its `deferred_to` metadata names that namespace. A
 breakage downstream of the draft still fails the check. A draft that changes
-nothing dbt builds, or a check with no kept build, builds everything, and
+nothing dbt builds but toolkit staging left out for unloaded raw tables, or a
+check with no kept build, builds everything, and
 `deferred_to` is empty. So does a project that names a default selector or
 has a seed over 1 MiB, which dbt compares by its path alone. A deferred table
 holds the rows of that build, not those loaded since. A check that a build of

@@ -39,12 +39,13 @@ costs repeated on every run, whatever had changed:
   folder, a successful `dbt_build` keeps its manifest there, one folder per
   namespace, with the settings that rendered it: the client settings
   `analytics-dbt` generates, the warehouse and raw-file paths the profile and
-  sources read, the dbt version, and a digest of the `dbt_project.yml` and
+  sources read, the dbt version, and a digest of the profile, of the `dbt_project.yml` and
   `vars.yml` of the project, the toolkit and each package, whose `vars` dbt
   does not compare, and of every variable their files name in an `env_var`
   call, with its value, since a model can read one while it builds as well
-  as while dbt parses. A project with a call whose name is not a whole
-  literal is never narrowed. The manifest kept is the one dbt parsed before
+  as while dbt parses. DBT_NAMESPACE is left out, since a check reads a build
+  of another namespace; so a project where a file outside the toolkit reads
+  it, or with a call whose name is not a whole literal, is never narrowed. The manifest kept is the one dbt parsed before
   the build, without the SQL it compiled, which can hold what a query
   returned. A build that a project's default selector chose is not kept, nor
   one that, as a dbt setting can make it, left out a relation it neither
@@ -72,7 +73,8 @@ costs repeated on every run, whatever had changed:
   node from one that unions a source's connections to a changed one, and the
   toolkit staging that build left out that has loaded since, tests included. Each other node it reads comes from
   the kept build's relations in the environment's namespace, as dbt's
-  `--defer --favor-state` reads them. A draft that changes nothing dbt builds,
+  `--defer --favor-state` reads them. A draft that changes nothing dbt builds
+  but toolkit staging left out for unloaded raw tables,
   or a check with no kept build, builds everything as before. A check that a
   build of the environment's namespace overlapped, which DuckLake and
   Snowflake allow, may have read relations of two builds; it fails and asks

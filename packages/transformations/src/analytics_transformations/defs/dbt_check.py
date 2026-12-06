@@ -64,7 +64,6 @@ from analytics_transformations.dbt_runs import (
     unloaded,
 )
 from analytics_transformations.dbt_state import (
-    CHECKED_TYPES,
     KeptBuild,
     changed,
     draft_changes,
@@ -183,7 +182,7 @@ def _plan(
     namespace = docs_namespace(env)
     narrow = narrowable(manifest) and seeds_compared(manifest)
     kept = last_build(env, where, namespace) if narrow else None
-    modified = [] if kept is None else changed(env, where, kept, CHECKED_TYPES)
+    modified = [] if kept is None else changed(env, where, kept, skipped)
     if kept is None or not modified:
         return _Plan()
     return _Plan(draft_changes(manifest, kept, skipped, modified), kept, namespace)
