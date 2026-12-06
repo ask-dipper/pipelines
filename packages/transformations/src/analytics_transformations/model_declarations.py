@@ -51,12 +51,13 @@ def _check_declaration(
         raise ValueError(f"{model_id}: key must name distinct documented columns")
     found = blocking_tests(model_id, tests)
     if not set(key) <= found.not_null:
-        raise ValueError(f"{model_id}: key columns need blocking not-null tests")
+        raise ValueError(
+            f"{model_id}: key columns need blocking not-null tests{found.note()}"
+        )
     if not has_unique_check(found, key):
         raise ValueError(
             f"{model_id}: key needs a blocking unique test, or for a composite "
-            "key a blocking unique_combination test "
-            "over the key"
+            f"key a blocking unique_combination test over the key{found.note()}"
         )
 
 

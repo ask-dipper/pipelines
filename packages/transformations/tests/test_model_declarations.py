@@ -178,6 +178,48 @@ def test_declared_key_requires_blocking_key_tests() -> None:
 
 
 @pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("where", "1=0"),
+        ("limit", 0),
+        ("error_if", ">1000000000"),
+        ("warn_if", ">1000000000"),
+        ("fail_calc", "0"),
+    ],
+)
+def test_a_key_test_that_may_not_fail_does_not_block(
+    setting: str, value: object
+) -> None:
+    for kind, message in (("not_null", "not-null"), ("unique", "unique test")):
+        tests = {
+            name: _test(f"{name}_order_id", name, "order_id")
+            for name in ("not_null", "unique")
+        }
+        config = cast(dict[str, object], tests[kind]["config"])
+        config[setting] = value
+
+        found = messages(declaration_problems(manifest(None, *tests.values())))
+
+        assert re.search(message, found), (setting, kind)
+        assert setting in found, (setting, kind)
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [("warn_if", "!=0"), ("error_if", " != 0 "), ("where", None), ("limit", None)],
+)
+def test_dbt_defaults_still_block(setting: str, value: object) -> None:
+    tests = (
+        _test("not_null_order_id", "not_null", "order_id"),
+        _test("unique_order_id", "unique", "order_id"),
+    )
+    for test in tests:
+        cast(dict[str, object], test["config"])[setting] = value
+
+    assert not declaration_problems(manifest(None, *tests))
+
+
+@pytest.mark.parametrize(
     ("severity", "blocking"),
     [("ERROR", None), ("ERROR", False), ("WARN", True), ("WARN", None)],
 )

@@ -59,21 +59,56 @@ def checks_unique_key(test: dict[str, object], key: tuple[str, ...]) -> bool:
     return len(names) == len(key) and set(names) == set(key)
 
 
+# dbt's defaults for the settings that decide when a test fails. A test that
+# changes one can pass whatever its model holds.
+FAILS_WHEN: dict[str, object] = {
+    "where": None,
+    "limit": None,
+    "fail_calc": "count(*)",
+    "warn_if": "!= 0",
+    "error_if": "!= 0",
+}
+
+
+def loosened(test: dict[str, object]) -> tuple[str, ...]:
+    """The settings ``test`` changes from dbt's defaults, in ``FAILS_WHEN``."""
+    config = mapping(test.get("config"))
+
+    def spelled(value: object) -> object:
+        return "".join(value.split()) if isinstance(value, str) else value
+
+    return tuple(
+        name
+        for name, default in FAILS_WHEN.items()
+        if spelled(config.get(name, default)) != spelled(default)
+    )
+
+
 def check_blocking(test_id: str, test: dict[str, object]) -> bool:
-    """Whether a test blocks the build, from dbt's native severity, failing closed."""
+    """Whether a test blocks the build: dbt's native severity is error, failing
+    closed, and it fails as dbt's defaults say (``loosened``)."""
     severity = mapping(test.get("config")).get("severity")
     if not isinstance(severity, str) or severity.lower() not in ("error", "warn"):
         raise ValueError(f"{test_id}: severity must be error or warn")
-    return severity.lower() == "error"
+    return severity.lower() == "error" and not loosened(test)
 
 
 @dataclass(frozen=True)
 class KeyTests:
-    """Blocking tests attached to one model, by test id."""
+    """Blocking tests attached to one model, by test id, and the tests on it
+    that would block but for the settings they loosen."""
 
     not_null: frozenset[str]
     unique: frozenset[str]
     tests: dict[str, dict[str, object]]
+    loose: dict[str, tuple[str, ...]]
+
+    def note(self) -> str:
+        """Why a loosened test does not count, or nothing."""
+        return "".join(
+            f"; {test_id} sets {', '.join(names)}, so it may never fail"
+            for test_id, names in sorted(self.loose.items())
+        )
 
 
 def blocking_tests(model_id: str, tests: dict[str, dict[str, object]]) -> KeyTests:
@@ -81,9 +116,14 @@ def blocking_tests(model_id: str, tests: dict[str, dict[str, object]]) -> KeyTes
     not_null: set[str] = set()
     unique: set[str] = set()
     found: dict[str, dict[str, object]] = {}
+    loose: dict[str, tuple[str, ...]] = {}
     for test_id, test in tests.items():
         depends = sequence(mapping(test.get("depends_on", {"nodes": []})).get("nodes"))
-        if model_id not in depends or not check_blocking(test_id, test):
+        if model_id not in depends:
+            continue
+        if not check_blocking(test_id, test):
+            if names := loosened(test):
+                loose[test_id] = names
             continue
         found[test_id] = test
         metadata = mapping(test.get("test_metadata", {}))
@@ -93,7 +133,7 @@ def blocking_tests(model_id: str, tests: dict[str, dict[str, object]]) -> KeyTes
                 not_null.add(column)
             if metadata.get("name") == "unique":
                 unique.add(column)
-    return KeyTests(frozenset(not_null), frozenset(unique), found)
+    return KeyTests(frozenset(not_null), frozenset(unique), found, loose)
 
 
 def has_unique_check(found: KeyTests, key: tuple[str, ...]) -> bool:
