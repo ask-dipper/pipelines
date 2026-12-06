@@ -297,7 +297,7 @@ def drop_jobs() -> dict[str, object]:
             jobs=[source_table_drop.job, source_drop.job, source_history_trim.job]
         ),
     )
-    jobs = {
+    jobs: dict[str, dict[str, object]] = {
         name: {
             "settings": typed(describe(loaded, name)["settings"]),
             "lane": loaded.resolve_job_def(name).tags[RUN_LANE],
