@@ -394,9 +394,7 @@ def _info(page: list[tuple[str, JsonObject]], more: bool) -> JsonObject:
 
 
 def _ids(variables: JsonObject) -> list[object]:
-    value = variables.get("ids")
-    assert isinstance(value, list)
-    return list(value)  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
+    return as_list(variables.get("ids"), "ids")
 
 
 def local_settings(name: str, root: Path) -> Settings:

@@ -9,7 +9,9 @@ from dataclasses import dataclass, field
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
+    as_list,
     as_object,
+    objects,
 )
 from tests.extras_fakes import nodes_page
 from tests.shopify_fakes import (
@@ -251,9 +253,8 @@ class FakeCatalogShop:
             return {"publications": nodes_page(self.publications, 0, 250)}
         if "nodes(ids" in query:
             self.calls.append("by_id")
-            ids = variables["ids"]
-            assert isinstance(ids, list)
-            return {"nodes": [self._find(str(i)) for i in ids]}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
+            ids = as_list(variables["ids"], "ids")
+            return {"nodes": [self._find(str(i)) for i in ids]}
         if "node(id" in query:
             self.calls.append("follow")
             if self.on_follow is not None:
@@ -264,13 +265,12 @@ class FakeCatalogShop:
             match = re.search(r"\{ (\w+)\(first: \d+, after: \$after", query)
             assert match is not None
             connection = as_object(found[match[1]], match[1])
-            nodes = connection["all"]
-            assert isinstance(nodes, list)
+            nodes = objects(connection["all"], "all")
             start = int(str(variables["after"]))
             return {
                 "node": {
                     "id": found["id"],
-                    match[1]: nodes_page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
+                    match[1]: nodes_page(nodes, start, self.child_size),
                 }
             }
         for name, store in (
