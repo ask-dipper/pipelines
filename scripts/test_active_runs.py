@@ -1,10 +1,16 @@
 """A check waits while a stack on this machine runs real work."""
 
 import io
+import os
+import stat
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
 
-from active_runs import DEFAULT_SECONDS, active, main, wait
+import active_runs
+from active_runs import DEFAULT_SECONDS, active, main, running_containers, wait
 
 # docker ps rows in active_runs.FORMAT: analytics/project, Compose project,
 # Compose service, Compose one-off flag, container name.
@@ -115,6 +121,21 @@ class Waiting(unittest.TestCase):
         self.assertTrue(wait(600, failing, clock, said.append))
         self.assertEqual(clock.slept, [])
         self.assertIn("docker: not found", said[0])
+
+
+class Probe(unittest.TestCase):
+    def test_a_docker_that_does_not_answer_is_given_up_on(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            docker = Path(directory) / "docker"
+            _ = docker.write_text("#!/bin/sh\nexec sleep 30\n")
+            docker.chmod(docker.stat().st_mode | stat.S_IXUSR)
+            path = f"{directory}{os.pathsep}{os.environ.get('PATH', '')}"
+            with (
+                mock.patch.dict(os.environ, {"PATH": path}),
+                mock.patch.object(active_runs, "PROBE_SECONDS", 0.2),
+                self.assertRaisesRegex(OSError, "no answer"),
+            ):
+                _ = running_containers()
 
 
 class Command(unittest.TestCase):

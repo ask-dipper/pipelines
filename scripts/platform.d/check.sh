@@ -169,19 +169,28 @@ check_interrupt() {
 trap 'check_interrupt 130' INT
 trap 'check_interrupt 143' TERM
 
-# Waits for the next lane to finish, then prints its output.
+# Waits for the next lane to finish, then prints its output. A lane that ended
+# without recording its status, such as one killed, failed.
 check_next() {
     while :; do
         for check_job in $check_running; do
             check_name=${check_job#*:}
-            [ -f "$check_work/$check_name.rc" ] || continue
-            wait "${check_job%%:*}" || :
+            if [ ! -f "$check_work/$check_name.rc" ] &&
+                kill -0 "${check_job%%:*}" 2>/dev/null; then
+                continue
+            fi
+            check_rc=0
+            wait "${check_job%%:*}" || check_rc=$?
             check_left=
             for check_other in $check_running; do
                 [ "$check_other" = "$check_job" ] || check_left="$check_left $check_other"
             done
             check_running=$check_left
-            check_rc=$(cat "$check_work/$check_name.rc")
+            if [ -s "$check_work/$check_name.rc" ]; then
+                check_rc=$(cat "$check_work/$check_name.rc")
+            elif [ "$check_rc" -eq 0 ]; then
+                check_rc=1
+            fi
             printf '\n--- %s (exit %s) ---\n' "$check_name" "$check_rc"
             cat "$check_work/$check_name.log"
             [ "$check_rc" -eq 0 ] || check_failed=1
@@ -258,12 +267,14 @@ case " $check_packages " in
 esac
 check_alone=
 for check_service in $check_lanes; do
-    check_free=$(check_slots)
-    if [ "$check_free" -eq 1 ] && [ -z "$check_alone" ]; then
-        echo 'Runs are active on this machine, so checks run one at a time.'
-        check_alone=1
-    fi
-    while [ "$(check_count)" -ge "$check_free" ]; do
+    # Runs can start while lanes run, so count the places again after each wait.
+    while :; do
+        check_free=$(check_slots)
+        if [ "$check_free" -eq 1 ] && [ -z "$check_alone" ]; then
+            echo 'Runs are active on this machine, so checks run one at a time.'
+            check_alone=1
+        fi
+        [ "$(check_count)" -ge "$check_free" ] || break
         check_next
     done
     printf 'Starting %s\n' "$check_service"
