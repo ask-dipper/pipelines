@@ -6,8 +6,6 @@ sources:
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
   schema: raw_loop_returns
-  config:
-    meta: {raw_file: loop_returns/local/loop_returns.duckdb}
   tables:
   - name: returns
     description: Source return headers, merged on shop and return id by update-time windows.

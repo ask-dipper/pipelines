@@ -6,8 +6,6 @@ sources:
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
   schema: raw_shopify_store_credit_transactions
-  config:
-    meta: {raw_file: shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb}
   tables:
   - name: store_credit_transactions
     description: 'Each store credit credit, debit or expiry by shop and shop-local day, with the customer, order and company it belongs to.'

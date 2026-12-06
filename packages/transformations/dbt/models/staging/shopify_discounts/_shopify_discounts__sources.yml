@@ -6,8 +6,6 @@ sources:
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
   schema: raw_shopify_discounts
-  config:
-    meta: {raw_file: shopify_discounts/local/shopify_discounts.duckdb}
   tables:
   - name: discounts
     description: 'One row per (shop_id, discount_id): each discount as Shopify had it when a load last read it.'

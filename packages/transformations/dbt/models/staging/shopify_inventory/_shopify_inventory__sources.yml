@@ -6,8 +6,6 @@ sources:
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
   schema: raw_shopify_inventory
-  config:
-    meta: {raw_file: shopify_inventory/local/shopify_inventory.duckdb}
   tables:
   - name: inventory_items
     description: 'One row per (shop_id, inventory_item_id): each inventory item Shopify has.'

@@ -5,8 +5,6 @@ sources:
   database: '{{ ''raw_google_search_console'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
   schema: raw_google_search_console
-  config:
-    meta: {raw_file: google_search_console/local/google_search_console.duckdb}
   tables:
   - name: site_daily
     description: 'Clicks, impressions, CTR and position by Pacific day, country and device: Google''s accurate totals. Each day read is replaced whole.'

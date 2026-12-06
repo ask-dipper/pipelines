@@ -5,8 +5,6 @@ sources:
   database: '{{ ''raw_google_ads'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
   schema: raw_google_ads
-  config:
-    meta: {raw_file: google_ads/local/google_ads.duckdb}
   tables:
   - name: customer
     description: 'The Google Ads account, read in full each run and merged on its ID.'
