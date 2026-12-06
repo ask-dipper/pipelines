@@ -28,9 +28,25 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
-from analytics_ingestion.client_pipes.errors import PipeError
+from analytics_client_config.pipes import NAME
 
-NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
+
+class PipeError(ValueError):
+    """The pipe file breaks a rule; the message names the rule and the place,
+    never a value from the settings file."""
+
+
+def mapping(value: object, where: str) -> Mapping[str, object]:
+    """``value`` as a mapping with text keys, or a ``PipeError`` naming
+    ``where``."""
+    if not isinstance(value, dict):
+        raise PipeError(f"{where} must be a mapping")
+    found = cast(dict[object, object], value)
+    if not all(isinstance(key, str) for key in found):
+        raise PipeError(f"{where} must be a mapping")
+    return cast(Mapping[str, object], found)
+
+
 MAX_CODE_BYTES = 100 * 1024
 # The modules a pipe's code may import: parsing, dates, math and hashing, with
 # no way to a file, a process or a socket. The child hands the code each
@@ -102,12 +118,6 @@ class CodeResource:
     initial_value: str | int | float | None = None
 
 
-def _mapping(value: object, where: str) -> Mapping[str, object]:
-    if not isinstance(value, dict):
-        raise PipeError(f"{where} must be a mapping")
-    return cast(Mapping[str, object], value)
-
-
 def _names(value: object, where: str) -> tuple[str, ...]:
     found = cast(list[object], value) if isinstance(value, list) else [value]
     if not all(isinstance(item, str) and item for item in found):
@@ -116,7 +126,7 @@ def _names(value: object, where: str) -> tuple[str, ...]:
 
 
 def _incremental(value: object, where: str) -> tuple[str, str | int | float | None]:
-    found = _mapping(value, where)
+    found = mapping(value, where)
     if set(found) - INCREMENTAL_KEYS:
         raise PipeError(f"{where} may set only {', '.join(sorted(INCREMENTAL_KEYS))}")
     path = found.get("cursor_path")
@@ -134,7 +144,7 @@ def is_code_resource(item: object) -> bool:
 
 def code_resource(item: object, where: str) -> CodeResource:
     """Parse one resource that names a Python function."""
-    found = _mapping(item, where)
+    found = mapping(item, where)
     unknown = set(found) - RESOURCE_KEYS
     if unknown:
         raise PipeError(
@@ -175,7 +185,7 @@ def code_settings(value: object) -> frozenset[str]:
     """The settings the code may name, from the file's top-level ``python``."""
     if value is None:
         return frozenset()
-    found = _mapping(value, "python")
+    found = mapping(value, "python")
     if set(found) - {"settings"}:
         raise PipeError("python may set only settings")
     listed = found.get("settings", [])
