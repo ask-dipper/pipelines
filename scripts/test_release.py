@@ -15,7 +15,7 @@ from release import (
 
 CHANGELOG = """# Changelog
 
-Intro.
+Intro: entries go under `## Unreleased`.
 
 ## Unreleased
 
@@ -48,7 +48,11 @@ class ReleaseTests(unittest.TestCase):
         released = cut(CHANGELOG, "4.1.0")
         self.assertIn("## Unreleased\n\n## 4.1.0\n\n- Fix: a load", released)
         self.assertIn("fills it.\n\n## 4.0.0\n\n- Breaking:", released)
-        self.assertTrue(released.startswith("# Changelog\n\nIntro.\n\n"))
+        self.assertTrue(
+            released.startswith(
+                "# Changelog\n\nIntro: entries go under `## Unreleased`.\n\n"
+            )
+        )
         self.assertFalse(pending(released))
         pin = "# The pin.\nTOOLKIT_VERSION=4.1.0\n"
         self.assertEqual(release_problems("4.1.0", released, pin), [])

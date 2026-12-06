@@ -88,7 +88,11 @@ def cut(changelog: str, version: str) -> str:
     if not body:
         message = '"## Unreleased" is empty, so there is nothing to release.'
         raise ValueError(message)
-    start = changelog.index("## Unreleased")
+    heading = re.search(r"^## Unreleased$", changelog, flags=re.MULTILINE)
+    if heading is None:
+        message = 'CHANGELOG.md has no "## Unreleased" heading.'
+        raise ValueError(message)
+    start = heading.start()
     end = changelog.find("\n## ", start)
     rest = "" if end == -1 else f"\n{changelog[end + 1 :]}"
     return f"{changelog[:start]}## Unreleased\n\n## {version}\n\n{body}\n{rest}"
