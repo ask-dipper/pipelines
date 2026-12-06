@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- VeraCore, Roster and TikTok Ads staging read a raw text time with an
+  offset, such as `2026-01-02T05:00:00-05:00`, as that instant in UTC. Both
+  warehouses used to drop the offset and stage the wall-clock time. Text
+  without an offset is still read as UTC. Upgrade step: none.
+
 - A key or correctness test that sets `where`, `limit`, `fail_calc`,
   `warn_if` or `error_if` away from dbt's defaults no longer counts as
   blocking, since it could pass whatever its model holds. The model check

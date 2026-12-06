@@ -14,6 +14,6 @@ select
     source.user_agent,
     source.query_params,
     source.utm_params,
-    cast(source.created_at as timestamp) as clicked_at,
+    {{ utc_timestamp_from_text('source.created_at') }} as clicked_at,
     {{ utc_timestamp('source._synced_at') }} as source_last_seen_at
 from source

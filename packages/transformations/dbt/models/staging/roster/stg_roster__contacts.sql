@@ -11,7 +11,8 @@ select
     source.program__program_id as program_id,
     source.program__program_key as program_key,
     source.program__program_name as program_name,
-    try_cast(source.program__date_added as timestamp) as program_added_at,
+    {{ utc_timestamp_from_text('source.program__date_added', try_cast=true) }}
+        as program_added_at,
     source.referral_link,
     source.referral_link_ids,
     source.sharable_codes as shareable_codes,
@@ -30,9 +31,14 @@ select
     source.tags,
     source.date_of_birth,
     source.life_time_points as lifetime_points,
-    try_cast(source.last_accessed_portal_date as timestamp)
-        as last_portal_access_at,
-    try_cast(source.terms_agreement_date as timestamp) as terms_agreed_at,
-    try_cast(source.date_added as timestamp) as added_at,
+    {{
+        utc_timestamp_from_text(
+            'source.last_accessed_portal_date', try_cast=true
+        )
+    }} as last_portal_access_at,
+    {{ utc_timestamp_from_text('source.terms_agreement_date', try_cast=true) }}
+        as terms_agreed_at,
+    {{ utc_timestamp_from_text('source.date_added', try_cast=true) }}
+        as added_at,
     {{ utc_timestamp('source._synced_at') }} as source_last_seen_at
 from source
