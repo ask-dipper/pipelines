@@ -49,6 +49,7 @@ def _objects_declared() -> Declared:
             table: columns(meta_fields.listed_fields(name), ("id",))
             for table, (_, name) in meta_fields.LISTED.items()
         },
+        meta_fields.LISTINGS: columns(meta_fields.LISTING, ("listed_table",)),
         **{
             table: columns(fields, ("id",))
             for table, (_, fields, _) in meta_fields.ASSETS.items()

@@ -2,23 +2,8 @@ with source as (
     select * from {{ source('meta_ads_objects', 'campaigns') }}
 ),
 
--- Every id Meta lists now. Meta stops listing an object it deletes, so one
--- read before the listing began and not in it was deleted.
-listed as (
-    select id from {{ source('meta_ads_objects', 'campaign_ids') }}
-),
-
-listing as (
-    select max(listed_at) as listed_at
-    from {{ source('meta_ads_objects', 'campaign_ids') }}
-),
-
 deleted as (
-    select source.id
-    from source
-    cross join listing
-    left join listed on source.id = listed.id
-    where listed.id is null and source.updated_time < listing.listed_at
+    {{ meta_ads_deleted_ids('source', 'campaign_ids') }}
 )
 
 select
