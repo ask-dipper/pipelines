@@ -36,6 +36,7 @@ from dlt.common.schema.utils import normalize_table_identifiers
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.migrated_schema import restore_migrated_schema
 from analytics_ingestion.kit.migrations import require_migrated
 from analytics_ingestion.kit.prune import prune
 from analytics_ingestion.kit.tables import ensure_nested_tables
@@ -170,13 +171,18 @@ def load(
         else None
     )
     pipeline = source.pipeline(env)
-    require_migrated(
-        pipeline, source.name, renames_for_source(source.name, config), env
-    )
+    renames = renames_for_source(source.name, config)
+    require_migrated(pipeline, source.name, renames, env)
     writes = open_writes(pipeline)
     began = datetime.now(UTC)
     opened = source.read(env, start, end)
     dlt_source = opened.source if isinstance(opened, WindowRead) else opened
+    if not pipeline.default_schema_name or any(
+        (parent := source.table(name).prunes)
+        and parent not in pipeline.default_schema.tables
+        for name in chosen
+    ):
+        restore_migrated_schema(pipeline, renames, dlt_source.schema.name)
     read = dlt_source.with_resources(*chosen)
     for name in chosen:
         _ = read.resources[name].apply_hints(
