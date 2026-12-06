@@ -18,6 +18,17 @@ lists breaking changes and the steps a client upgrade needs.
   set `ducklake.time_travel_days` before the first night to keep more than
   7 days.
 
+- Local checks yield to a machine's real work. `check` and `verify` run at
+  low CPU and IO priority, wait up to ten minutes
+  (`HEAVY_CHECKS_YIELD_SECONDS`) while any stack on the machine runs Dagster
+  runs or one-off load or dbt containers, and then run their lanes one at a
+  time while that work continues. `HEAVY_CHECKS_FULL_SPEED=1` restores full
+  speed; `HEAVY_CHECKS_CPUS` caps each check container's CPUs. A change to
+  client-config's source, tests or docs no longer rebuilds every image's
+  third-party dependencies. On Linux, a queued check no longer holds the
+  queue for 30 minutes after it ends when no terminal is attached, and what
+  it leaves behind is stopped. Upgrade step: none.
+
 - Raw upgrades now leave a former pipe’s data in place when a connection reuses
   its name. If two enabled sources claim the same legacy schema or local file,
   neither moves it. Existing unambiguous connection renames keep their fingerprints.

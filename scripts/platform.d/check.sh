@@ -148,17 +148,17 @@ done
 
 # Package logs and the extracted base project.
 check_work=$(mktemp -d)
-check_pending=
+check_running=
 check_failed=0
 trap 'rm -rf "$check_work"' EXIT
 mkdir "$check_work/base"
 # Called by signal traps rather than directly.
 # shellcheck disable=SC2317,SC2329
 check_interrupt() {
-    for check_job in $check_pending; do
+    for check_job in $check_running; do
         kill "${check_job%%:*}" 2>/dev/null || :
     done
-    for check_job in $check_pending; do
+    for check_job in $check_running; do
         wait "${check_job%%:*}" 2>/dev/null || :
     done
     # Stop only check services; a local runtime stack may still be in use.
@@ -169,21 +169,59 @@ check_interrupt() {
 trap 'check_interrupt 130' INT
 trap 'check_interrupt 143' TERM
 
-check_wait() {
-    for check_job in $check_pending; do
-        check_name=${check_job#*:}
-        check_rc=0
-        wait "${check_job%%:*}" || check_rc=$?
-        printf '\n--- %s (exit %s) ---\n' "$check_name" "$check_rc"
-        cat "$check_work/$check_name.log"
-        [ "$check_rc" -eq 0 ] || check_failed=1
+# Waits for the next lane to finish, then prints its output. The shell keeps
+# each finished lane's exit status for wait. While lanes run one at a time,
+# this returns early when the machine's runs end, so another lane can start.
+check_next() {
+    check_polls=0
+    while :; do
+        for check_job in $check_running; do
+            kill -0 "${check_job%%:*}" 2>/dev/null && continue
+            check_name=${check_job#*:}
+            check_rc=0
+            wait "${check_job%%:*}" || check_rc=$?
+            check_left=
+            for check_other in $check_running; do
+                [ "$check_other" = "$check_job" ] || check_left="$check_left $check_other"
+            done
+            check_running=$check_left
+            printf '\n--- %s (exit %s) ---\n' "$check_name" "$check_rc"
+            cat "$check_work/$check_name.log"
+            [ "$check_rc" -eq 0 ] || check_failed=1
+            return
+        done
+        sleep 1
+        check_polls=$((check_polls + 1))
+        if [ "$check_free" -lt 2 ] && [ $((check_polls % 15)) -eq 0 ] &&
+            [ "$(check_slots)" -gt "$check_free" ]; then
+            return
+        fi
     done
-    check_pending=
 }
 
-# Checks run two at a time, in lane order, using at most 8 GiB combined: each
-# check service has a 4 GiB limit or less (ingestion and transformations run
-# four test workers each), and the sample client's one check has 2 GiB. Wait for every result, even when one fails.
+# Lanes still running.
+check_count() {
+    # Word splitting is intended: one job per word.
+    # shellcheck disable=SC2086
+    set -- $check_running
+    echo "$#"
+}
+
+# Lanes run two at a time, using at most 8 GiB combined: each check service has
+# a 4 GiB limit or less (ingestion and transformations run four test workers
+# each), and the sample client's one check has 2 GiB. While a stack on this
+# machine runs real work (scripts/active_runs.py), they run one at a time. A
+# lane starts when a place frees, in lane order. Wait for every result, even
+# when one fails.
+check_slots() {
+    if [ -n "${CI:-}" ] || [ "${HEAVY_CHECKS_FULL_SPEED:-0}" = 1 ] ||
+        [ "$(python3 scripts/active_runs.py --seconds 0)" != busy ]; then
+        echo 2
+    else
+        echo 1
+    fi
+}
+
 # Changed dbt tests compare with the base commit's packages/transformations.
 case " $check_services " in
     *" transformations-check "*)
@@ -213,12 +251,22 @@ case " $check_services " in
         ;;
 esac
 
-check_count=0
 check_lanes=$check_services
 case " $check_packages " in
     *" sample-client "*) check_lanes="$check_lanes sample-client-check" ;;
 esac
+check_alone=
 for check_service in $check_lanes; do
+    # Runs can start while lanes run, so count the places again after each wait.
+    while :; do
+        check_free=$(check_slots)
+        if [ "$check_free" -eq 1 ] && [ -z "$check_alone" ]; then
+            echo 'Runs are active on this machine, so checks run one at a time.'
+            check_alone=1
+        fi
+        [ "$(check_count)" -ge "$check_free" ] || break
+        check_next
+    done
     printf 'Starting %s\n' "$check_service"
     if [ "$check_service" = sample-client-check ]; then
         TOOLKIT_VERSION=local sh examples/sample-client/check \
@@ -241,12 +289,9 @@ for check_service in $check_lanes; do
         compose --profile checks --profile toolkit run --rm --no-deps --pull never -T "$@" "$check_service" \
             > "$check_work/$check_service.log" 2>&1 &
     fi
-    check_pending="$check_pending $!:$check_service"
-    check_count=$((check_count + 1))
-    if [ "$check_count" -eq 2 ]; then
-        check_wait
-        check_count=0
-    fi
+    check_running="$check_running $!:$check_service"
 done
-check_wait
+while [ "$(check_count)" -gt 0 ]; do
+    check_next
+done
 exit "$check_failed"

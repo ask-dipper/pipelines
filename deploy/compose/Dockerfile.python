@@ -11,10 +11,14 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
     UV_COMPILE_BYTECODE=1
 ARG PROJECT_DIR
 WORKDIR /workspace/${PROJECT_DIR}
-# Path dependency of every Python project that reads client.yaml.
-COPY packages/client-config/ /workspace/packages/client-config/
+# client-config is a path dependency of every Python project that reads
+# client.yaml. Its pyproject.toml is enough to check the lock, so its source,
+# tests and docs do not rebuild these third-party layers; the stages below
+# install it with the project.
+COPY packages/client-config/pyproject.toml /workspace/packages/client-config/
 COPY ${PROJECT_DIR}/pyproject.toml ${PROJECT_DIR}/uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev \
+    --no-install-project --no-install-package analytics-client-config
 
 FROM dependencies AS lineage
 # Independent CLI environment for the Colibri lineage tool, locked on its own.
@@ -25,15 +29,18 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     else mkdir /opt/lineage; fi
 
 FROM dependencies AS build
+COPY packages/client-config/ /workspace/packages/client-config/
 COPY ${PROJECT_DIR}/ ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-editable
 
 FROM dependencies AS check-dependencies
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked \
+    --no-install-project --no-install-package analytics-client-config
 
 FROM check-dependencies AS checks
 COPY --from=lineage /opt/lineage /opt/lineage
 ENV COLIBRI_EXECUTABLE=/opt/lineage/bin/colibri
+COPY packages/client-config/ /workspace/packages/client-config/
 COPY ${PROJECT_DIR}/ ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-editable
 COPY contract.json /workspace/contract.json
