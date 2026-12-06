@@ -508,7 +508,9 @@ for none. When it ends, however it ended, and any of its loads succeeded, the
 sensor asks for one build, keyed by the backfill and when it ended. The sensor
 looks for ended backfills created in the last 30 days; one that ran longer asks
 for no build, and the next load's build reads its days. Other loads build as
-before while a history load runs.
+before while a history load runs. Each tick reads the history loads before the
+runs, and its cursor stops at the first read: a history load that ends between
+the two reads asks for its build on the next tick.
 
 On DuckLake, the `ducklake` profile has dbt retry a commit that lost the race
 for the next snapshot up to 100 times, starting at 100 ms and waiting 1.05

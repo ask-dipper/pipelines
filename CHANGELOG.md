@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A history load that ends while the build sensor is between reading history
+  loads and reading runs now asks for its build on the next tick. The
+  sensor's cursor used to move past its end when a later run succeeded in
+  that moment, and no build followed. Upgrade step: none.
+
 - Breaking: each source's dlt pipeline is now named for the source, such as
   `shopify_orders` or `google_sheets_c`, in its state folder. Names used to
   hash in the environment, destination, dataset and an account, which no
