@@ -316,6 +316,6 @@ add or remove a raw column on both sides in one change. It covers the
 `shopify_inventory`, `shopify_sessions`, `shopify_landing_pages`,
 `shopify_costs`, `shopify_inventory_history`, `shopify_gift_cards`,
 `shopify_store_credit_summaries`, `shopify_store_credit_transactions`,
-`shopify_subscriptions` and `loop_return_headers` dbt sources.
+`shopify_subscriptions` and `loop_returns` dbt sources.
 BigQuery, Snowflake and Google Sheets connections have no toolkit dbt sources. A new dbt source fails the check until it is mapped
 to a snapshot or listed as not covered in the script.
