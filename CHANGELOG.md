@@ -43,7 +43,8 @@ lists breaking changes and the steps a client upgrade needs.
   orders already did. Staging used to filter every discount model against
   the snapshot, so a discount loaded after the last snapshot was missing from
   staging until the snapshot loaded again. A deleted discount's codes stay in
-  raw `discount_codes`, and staging leaves them out. Upgrade step: none; the
+  raw `discount_codes`, and staging leaves them out; staging keeps the codes
+  of a discount in raw `discounts` or the snapshot. Upgrade step: none; the
   next load of `discount_ids` removes deleted discounts from raw.
 
 - VeraCore, Roster and TikTok Ads staging read a raw text time with an

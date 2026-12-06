@@ -1,6 +1,7 @@
 """Discounts and their codes come through staging as the latest load read
 them. Each load of discount_ids prunes the discounts Shopify no longer has
-from raw; their codes stay there, and staging leaves them out."""
+from raw; their codes stay there, and staging leaves them out. A code of a
+live discount that no discounts window has read yet comes through."""
 
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,7 +16,7 @@ from tests.shopify_discount_fixtures import DISCOUNT_TABLES
 pytestmark = pytest.mark.dbt("+path:models/staging/shopify_discounts")
 ROOT = Path(__file__).parents[1]
 SHOP = "gid://shopify/Shop/1"
-KEPT, DELETED, NEW = (f"gid://shopify/DiscountCodeNode/{n}" for n in (1, 2, 3))
+KEPT, DELETED, NEW, OLD = (f"gid://shopify/DiscountCodeNode/{n}" for n in (1, 2, 3, 4))
 WHEN = datetime(2026, 11, 1, 5, tzinfo=UTC)
 
 
@@ -49,6 +50,8 @@ def child(discount_id: str, tag: str) -> dict[str, object]:
 RAW: Rows = {
     # A load of discount_ids pruned the deleted discount; a later load of
     # discounts alone read the new one, which that snapshot does not list.
+    # The old discount changed before any discounts window, but a code was
+    # created for it in one.
     "discounts": [discount(KEPT, "WELCOME"), discount(NEW, "FRESH")],
     "discounts__tags": [child(KEPT, "vip")],
     "discounts__classes": [
@@ -82,8 +85,11 @@ RAW: Rows = {
             "updated_at": WHEN,
         }
     ],
-    "discount_codes": [code(1, KEPT), code(2, DELETED), code(3, NEW)],
-    "discount_ids": [{"shop_id": SHOP, "discount_id": KEPT}],
+    "discount_codes": [code(1, KEPT), code(2, DELETED), code(3, NEW), code(4, OLD)],
+    "discount_ids": [
+        {"shop_id": SHOP, "discount_id": KEPT},
+        {"shop_id": SHOP, "discount_id": OLD},
+    ],
 }
 
 
@@ -117,7 +123,7 @@ def test_staging_keeps_what_raw_holds_and_leaves_out_codes_of_pruned_discounts(
         raw,
         "select code, discount_id "
         "from discounts_staging.stg_shopify_discounts__discount_codes order by 1",
-    ) == [("CODE1", KEPT), ("CODE3", NEW)]
+    ) == [("CODE1", KEPT), ("CODE3", NEW), ("CODE4", OLD)]
     # Every other child table's row reaches its model too.
     models = sorted(
         path.stem

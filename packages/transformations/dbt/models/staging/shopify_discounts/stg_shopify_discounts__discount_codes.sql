@@ -2,13 +2,19 @@ with records as (
     select * from {{ source('shopify_discounts', 'discount_codes') }}
 ),
 
--- Discounts raw still has: each load of discount_ids deletes the others
--- from it, but a code is no child of its discount and stays.
+-- Discounts Shopify has: raw discounts, which each load of discount_ids
+-- prunes, and that snapshot, which lists live discounts no discounts window
+-- has read. A code is no child of its discount, so pruning leaves it in raw.
 current_discounts as (
     select
         shop_id,
         discount_id
     from {{ source('shopify_discounts', 'discounts') }}
+    union
+    select
+        shop_id,
+        discount_id
+    from {{ source('shopify_discounts', 'discount_ids') }}
 )
 
 select
