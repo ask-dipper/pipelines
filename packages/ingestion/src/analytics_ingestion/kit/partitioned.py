@@ -75,9 +75,7 @@ a source knows this module exists.
 """
 
 import os
-from bisect import bisect_right
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo
 
@@ -100,9 +98,10 @@ from analytics_ingestion.kit.partitioned_schedules import (
     table_definitions,
 )
 from analytics_ingestion.kit.plan import (
-    DAYS_PER_RUN,
+    Days,
+    NeedsHistory,
     Plan,
-    first_gap,
+    catch_up,
     snapshot_keys,
     windowed_keys,
 )
@@ -180,17 +179,6 @@ def _source_tags(source: WindowedSource, plan: Plan) -> dict[str, str]:
     base = job_tags(resource_tag(source.name), plan.max_runtime)
     budget = {API_BUDGET: plan.api_budget} if plan.api_budget is not None else {}
     return {**base, **dataset_tag(plan.job.dataset), **budget}
-
-
-@dataclass(frozen=True)
-class Days:
-    """A source's daily partitions, the days each plain run reads again,
-    its windowed tables, and the most days one backfill or catch-up run takes."""
-
-    daily: dg.DailyPartitionsDefinition
-    rerun_days: int
-    windowed: Mapping[str, dg.AssetKey]
-    days_per_run: int = DAYS_PER_RUN
 
 
 def windowed_assets(
@@ -378,10 +366,6 @@ def gap_free(
     return True
 
 
-class NeedsHistory(Exception):
-    """A plain run of days the load should read as a history load."""
-
-
 def has_days(tags: Mapping[str, str]) -> bool:
     """Whether a run names its days: one partition, or a range of them."""
     return PARTITION in tags or (RANGE_START in tags and RANGE_END in tags)
@@ -394,37 +378,6 @@ def selected_windowed(
     which Dagster records as None or as an empty selection."""
     chosen = run.asset_selection
     return [key for key in windowed if not chosen or key in chosen]
-
-
-def catch_up(
-    instance: dg.DagsterInstance,
-    days: Days,
-    keys: Iterable[dg.AssetKey],
-    now: datetime,
-) -> tuple[str, str]:
-    """The first and last day a plain run reads: from ``rerun_days`` before
-    the last day every table in ``keys`` has loaded, or from an earlier day a
-    table skipped (``first_gap``), through today. Raises NeedsHistory when a
-    table has never loaded a day, or when that span is more than
-    ``days_per_run`` days besides the ones read again."""
-    found = [instance.get_materialized_partitions(key) for key in keys]
-    if not found or not all(found):
-        raise NeedsHistory("has never loaded its days")
-    last = min(max(partitions) for partitions in found)
-    every = days.daily.get_partition_keys(current_time=now)
-    missing = sum(1 for day in every if day > last)
-    if missing > days.days_per_run:
-        raise NeedsHistory(f"is {missing} days behind")
-    first = every[max(0, bisect_right(every, last) - 1 - days.rerun_days)]
-    hole = min(
-        (hole for loaded in found if (hole := first_gap(loaded, every))), default=None
-    )
-    if hole is not None and hole < first:
-        span = sum(1 for day in every if day >= hole)
-        if span > days.days_per_run + days.rerun_days + 1:
-            raise NeedsHistory(f"has not loaded {hole}, {span} days ago")
-        first = hole
-    return first, every[-1]
 
 
 def catch_up_or_refuse(

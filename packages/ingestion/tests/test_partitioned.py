@@ -19,8 +19,9 @@ from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.dagster import Load
-from analytics_ingestion.kit.partitioned import DAYS_PER_RUN, Plan, partitioned_capture
+from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
+from analytics_ingestion.kit.plan import DAYS_PER_RUN
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from tests.client_files import client

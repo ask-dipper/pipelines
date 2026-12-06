@@ -1,10 +1,11 @@
 """How the reference Dagster consumer runs one source (``kit.partitioned``):
 its ``Plan``, and the asset key of each of the source's tables."""
 
+from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import dagster as dg
 from analytics_client_config import Refresh
@@ -95,3 +96,49 @@ def first_gap(loaded: AbstractSet[str], days: Sequence[str]) -> str | None:
         elif started:
             return day
     return None
+
+
+@dataclass(frozen=True)
+class Days:
+    """A source's daily partitions, the days each plain run reads again,
+    its windowed tables, and the most days one backfill or catch-up run takes."""
+
+    daily: dg.DailyPartitionsDefinition
+    rerun_days: int
+    windowed: Mapping[str, dg.AssetKey]
+    days_per_run: int = DAYS_PER_RUN
+
+
+class NeedsHistory(Exception):
+    """A plain run of days the load should read as a history load."""
+
+
+def catch_up(
+    instance: dg.DagsterInstance,
+    days: Days,
+    keys: Iterable[dg.AssetKey],
+    now: datetime,
+) -> tuple[str, str]:
+    """The first and last day a plain run reads: from ``rerun_days`` before
+    the last day every table in ``keys`` has loaded, or from an earlier day a
+    table skipped (``first_gap``), through today. Raises NeedsHistory when a
+    table has never loaded a day, or when that span is more than
+    ``days_per_run`` days besides the ones read again."""
+    found = [instance.get_materialized_partitions(key) for key in keys]
+    if not found or not all(found):
+        raise NeedsHistory("has never loaded its days")
+    last = min(max(partitions) for partitions in found)
+    every = days.daily.get_partition_keys(current_time=now)
+    missing = sum(1 for day in every if day > last)
+    if missing > days.days_per_run:
+        raise NeedsHistory(f"is {missing} days behind")
+    first = every[max(0, bisect_right(every, last) - 1 - days.rerun_days)]
+    hole = min(
+        (hole for loaded in found if (hole := first_gap(loaded, every))), default=None
+    )
+    if hole is not None and hole < first:
+        span = sum(1 for day in every if day >= hole)
+        if span > days.days_per_run + days.rerun_days + 1:
+            raise NeedsHistory(f"has not loaded {hole}, {span} days ago")
+        first = hole
+    return first, every[-1]

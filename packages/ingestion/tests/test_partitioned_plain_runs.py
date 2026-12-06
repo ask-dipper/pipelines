@@ -10,7 +10,7 @@ import dagster as dg
 import pytest
 
 from analytics_ingestion.kit.incremental import read_on_from
-from analytics_ingestion.kit.partitioned import Days, NeedsHistory, catch_up
+from analytics_ingestion.kit.plan import Days, NeedsHistory, catch_up
 from tests.duckdb_reads import coverage
 from tests.source_environment import write_settings
 from tests.test_partitioned import (
