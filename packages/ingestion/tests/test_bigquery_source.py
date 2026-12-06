@@ -132,6 +132,32 @@ def test_the_keys_of_a_windowed_table_prune_rows_deleted_at_the_source(
     assert rows(tmp_path, "select order_id from raw_bigquery_goodday.orders") == [(2,)]
 
 
+def test_camel_case_key_and_window_columns_prune_by_their_loaded_names(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """dlt loads ``orderId`` as ``order_id``, so prune must ask for that."""
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    fake.run(
+        'create table "camelOrders" ("orderId" integer not null, '
+        '"updatedAt" timestamp)',
+        "insert into \"camelOrders\" values (1, '2026-01-05 01:00:00.000000'),"
+        " (2, '2026-01-05 02:00:00.000000')",
+    )
+    connection = replace(
+        CONNECTION,
+        tables={"camelOrders": SqlTable("updatedAt", ("orderId",))},
+    )
+    env = environment(tmp_path)
+    _ = load(goodday(connection), env, (START, END), ["camelOrders"])
+    fake.run('delete from "camelOrders" where "orderId" = 1')
+
+    _ = load(goodday(connection), env, (START, END), ["camelOrders_keys"])
+
+    assert rows(tmp_path, "select order_id from raw_bigquery_goodday.camel_orders") == [
+        (2,)
+    ]
+
+
 def test_first_keys_only_load_prunes_migrated_orders(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
