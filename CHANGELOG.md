@@ -204,6 +204,16 @@ lists breaking changes and the steps a client upgrade needs.
   queue for 30 minutes after it ends when no terminal is attached, and what
   it leaves behind is stopped. Upgrade step: none.
 
+- dbt runs parse the project once instead of two or three times. With
+  `ANALYTICS_DBT_STATE_PATH` set, which Compose now sets, `dbt_build` keeps its
+  last successful build; a later build after loads on DuckDB or DuckLake leaves
+  unchanged views in place instead of re-creating them, and reports how many in
+  `kept_views`. `dbt_check` builds only what its draft changes and what depends
+  on it, reads the rest from the environment's namespace, and names it in the
+  new `deferred_to` metadata; a check's scratch namespace no longer holds every
+  model ([ADR 0079](docs/adrs/0079-build-only-what-changed-since-the-last-build.md)).
+  Upgrade step: none; the first build after the upgrade builds everything.
+
 - Raw upgrades now leave a former pipe’s data in place when a connection reuses
   its name. If two enabled sources claim the same legacy schema or local file,
   neither moves it. Existing unambiguous connection renames keep their fingerprints.

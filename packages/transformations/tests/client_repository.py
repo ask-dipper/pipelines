@@ -7,6 +7,7 @@ from pathlib import Path
 
 from dulwich import porcelain
 
+from analytics_transformations.dbt_state import STATE_VARIABLE
 from tests.client_files import CHECK_CLIENT
 
 DBT = Path(__file__).parents[1] / "dbt"
@@ -48,3 +49,22 @@ def mounted_env(tmp_path: Path, repo: Path) -> dict[str, str]:
         "ANALYTICS_CLIENT_REPO": str(repo),
         "ANALYTICS_CLIENT_DBT_FOLDER": "transform",
     }
+
+
+def kept_env(tmp_path: Path, repo: Path) -> dict[str, str]:
+    """``mounted_env`` with a folder that keeps each namespace's last build."""
+    return {**mounted_env(tmp_path, repo), STATE_VARIABLE: str(tmp_path / "state")}
+
+
+def commit_file(repo: Path, rel: str, body: str, branch: str | None = None) -> str:
+    """Commit ``body`` to ``rel`` in ``repo``, on a new ``branch`` if given."""
+    path = repo / rel
+    if branch is not None:
+        porcelain.branch_create(str(repo), branch)
+        porcelain.checkout(str(repo), branch)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _ = path.write_text(body)
+    porcelain.add(str(repo), paths=[str(path)])
+    return porcelain.commit(
+        str(repo), message=b"change", author=AUTHOR, sign=False
+    ).decode()
