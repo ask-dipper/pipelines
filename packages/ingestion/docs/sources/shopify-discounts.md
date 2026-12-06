@@ -31,7 +31,8 @@ discount the list no longer names (`kit.prune`). A discount whose
 may have been created after the listing passed it. Codes are no child of a
 discount, so they stay in `discount_codes`; staging
 (`stg_shopify_discounts__discount_codes`) keeps only the codes whose discount
-is in `discounts`.
+is in `discounts` or `discount_ids`. The snapshot keeps the codes of a live
+discount that no `discounts` window has read.
 
 To find what an order's code meant, match `discount_codes.code`. After a
 discount is deleted, Shopify lets a new discount reuse its codes, so one code
