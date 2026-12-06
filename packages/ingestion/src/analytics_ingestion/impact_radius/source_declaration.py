@@ -8,7 +8,6 @@ from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     DIGITS_PATTERN,
-    ScheduleDescriptions,
     SourceDeclaration,
 )
 
@@ -50,9 +49,5 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=None,
     incremental=True,
-    schedule_descriptions=ScheduleDescriptions(
-        narrow_refresh="Incrementally load today's action updates since the last read.",
-        refresh="Reread today and yesterday of Impact actions.",
-        daily_audit="Reread today and yesterday of Impact actions once a day.",
-    ),
+    rows="Impact actions",
 )

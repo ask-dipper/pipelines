@@ -9,7 +9,6 @@ from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     Declared,
-    ScheduleDescriptions,
     SourceDeclaration,
 )
 
@@ -52,11 +51,5 @@ SOURCE = SourceDeclaration(
     # fewer days than the default.
     days_per_run=4,
     incremental=True,
-    schedule_descriptions=ScheduleDescriptions(
-        narrow_refresh="Incrementally load today's return updates since the last read.",
-        refresh="Reload return snapshots and reread today and yesterday.",
-        daily_audit=(
-            "Reload return snapshots and reread today and yesterday once a day."
-        ),
-    ),
+    rows="Loop returns",
 )

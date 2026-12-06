@@ -34,11 +34,7 @@ def _plan(
     *,
     settings: str | None,
 ) -> Plan:
-    first_day = (
-        declaration.first_day_override
-        if declaration.first_day_override is not None
-        else cast(date | None, getattr(options, "history_start", None))
-    )
+    first_day = cast(date | None, getattr(options, "history_start", None))
     schedule = cast(Refresh | None, getattr(options, "schedule", None))
     table_schedules: Mapping[str, Refresh | None] | None = None
     if declaration.job_per_table:
@@ -64,7 +60,7 @@ def _plan(
         weekly_rereads=declaration.weekly_rereads,
         api_budget=declaration.api_budget,
         table_schedules=table_schedules,
-        schedule_descriptions=declaration.schedule_descriptions,
+        rows=declaration.rows,
     )
 
 

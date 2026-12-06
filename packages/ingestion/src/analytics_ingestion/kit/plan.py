@@ -10,7 +10,6 @@ from analytics_client_config import Refresh
 
 from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
 from analytics_ingestion.kit.windowed import Table, WindowedSource
-from analytics_ingestion.registry import ScheduleDescriptions
 
 # Default days a backfill or plain catch-up run reads as one window: fewer
 # runs to start than one a day, few enough days to fit a load's max runtime.
@@ -47,7 +46,9 @@ class Plan:
     # When set, one job and optional refresh schedule is built per table
     # (keyed by table name) instead of one combined job for the whole source.
     table_schedules: Mapping[str, Refresh | None] | None = None
-    schedule_descriptions: ScheduleDescriptions = ScheduleDescriptions()
+    # What the windowed rows are, for schedule descriptions, such as
+    # "Gorgias ticket updates".
+    rows: str | None = None
 
     def __post_init__(self) -> None:
         if self.days_per_run < 1:

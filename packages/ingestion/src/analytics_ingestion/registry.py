@@ -11,7 +11,7 @@ import importlib.util
 import pkgutil
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import timedelta
 from functools import cache
 from typing import cast
 
@@ -51,16 +51,6 @@ Loader = Callable[[ClientConfig, Mapping[str, str], str | None], WindowedSource]
 
 
 @dataclass(frozen=True)
-class ScheduleDescriptions:
-    """Plain-English descriptions shown alongside a source's schedules."""
-
-    refresh: str | None = None
-    narrow_refresh: str | None = None
-    daily_audit: str | None = None
-    weekly_audit: str | None = None
-
-
-@dataclass(frozen=True)
 class SourceDeclaration:
     """Orchestrator-agnostic metadata and loader factory for one ingestion source."""
 
@@ -77,11 +67,11 @@ class SourceDeclaration:
     incremental: bool = False
     weekly: frozenset[str] = frozenset()
     weekly_rereads: Mapping[str, int] = field(default_factory=dict[str, int])
-    first_day_override: date | None = None
     api_budget: str | None = None
     lists_tables: bool = False
     job_per_table: bool = False
-    schedule_descriptions: ScheduleDescriptions = ScheduleDescriptions()
+    # What the windowed rows are, named in schedule descriptions.
+    rows: str | None = None
 
 
 @dataclass(frozen=True)
