@@ -233,6 +233,18 @@ def _moved(manifest: object, kept: KeptBuild) -> set[str]:
     return {id_ for id_, parents in now.items() if before.get(id_, parents) != parents}
 
 
+def _descendants(manifest: object, ids: Iterable[str]) -> set[str]:
+    """``ids`` and every node that depends on one of them."""
+    children = mapping(mapping(manifest).get("child_map") or {})
+    queue, seen = list(ids), set[str]()
+    while queue:
+        id_ = queue.pop()
+        if id_ not in seen:
+            seen.add(id_)
+            queue += map(text, sequence(children.get(id_) or []))
+    return seen
+
+
 def _depends_on(node: object, kind: str) -> list[str]:
     depends_on = mapping(mapping(node).get("depends_on") or {})
     return list(map(text, sequence(depends_on.get(kind) or [])))
@@ -418,10 +430,11 @@ def draft_changes(
     a check writes where the next one reads it; read the rest from the kept
     build's namespace."""
     nodes = _nodes(manifest)
-    loaded = set(kept.skipped) - set(skipped.models)
-    loaded |= _tested(manifest, modified) | _between(manifest, modified)
-    restored = sorted(id_ for id_ in loaded if id_ in nodes)
     moved = sorted(_moved(manifest, kept))
+    built = {*modified, *_descendants(manifest, moved)}
+    loaded = set(kept.skipped) - set(skipped.models)
+    loaded |= _tested(manifest, modified) | _between(manifest, built)
+    restored = sorted(id_ for id_ in loaded if id_ in nodes)
     selectors = (
         CHANGED,
         "resource_type:function",

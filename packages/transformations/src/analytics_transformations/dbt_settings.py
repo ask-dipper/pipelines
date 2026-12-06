@@ -45,14 +45,22 @@ PER_RUN = frozenset(
     }
 )
 UNCOMPARABLE = "uncomparable"
-# The flags that make dbt fail on a warning, such as a selector that matches
-# nothing, which only a narrowed run has; dbt lets no option undo them.
-WARN_ERROR = tuple(
-    f"{prefix}{name}"
-    for prefix in ("DBT_", "DBT_ENGINE_")
-    for name in ("WARN_ERROR", "WARN_ERROR_OPTIONS")
+# The flags no narrowed run may run under: one that makes dbt fail on a
+# warning, such as a selector that matches nothing, which only a narrowed run
+# has, and one that filters what a build runs by type, which a narrowed run's
+# change listing does not. dbt lets no option undo them.
+UNNARROWED = (
+    "WARN_ERROR",
+    "WARN_ERROR_OPTIONS",
+    "RESOURCE_TYPES",
+    "EXCLUDE_RESOURCE_TYPES",
 )
-PROJECT_WARN_ERROR = re.compile(r"\bwarn_error(_options)?\b")
+UNNARROWED_VARIABLES = tuple(
+    f"{prefix}{name}" for prefix in ("DBT_", "DBT_ENGINE_") for name in UNNARROWED
+)
+UNNARROWED_FLAGS = re.compile(
+    r"\b(" + "|".join(name.lower() for name in UNNARROWED) + r")\b"
+)
 UNSET = ("", "0", "false", "f", "n", "no")
 SKIPPED_FOLDERS = frozenset({"target", "logs"})
 # The variables, beside the project's files, that change what dbt renders or
@@ -166,21 +174,23 @@ def _within(path: Path, folder: Path) -> bool:
     return Path(os.path.realpath(path)).is_relative_to(os.path.realpath(folder))
 
 
-def _warns_as_errors(env: Mapping[str, str], project: Path) -> bool:
-    """Whether the environment or the project's ``flags`` make a warning
-    fail, read loosely: a mention of the flag in the project counts."""
-    if any(env.get(name, "").strip().lower() not in UNSET for name in WARN_ERROR):
+def _unnarrowed(env: Mapping[str, str], project: Path) -> bool:
+    """Whether the environment or the project's ``flags`` set one of
+    ``UNNARROWED``, read loosely: a mention of the flag in the project
+    counts."""
+    variables = UNNARROWED_VARIABLES
+    if any(env.get(name, "").strip().lower() not in UNSET for name in variables):
         return True
     path = project / "dbt_project.yml"
-    found = path.is_file() and PROJECT_WARN_ERROR.search(path.read_text())
+    found = path.is_file() and UNNARROWED_FLAGS.search(path.read_text())
     return bool(found)
 
 
 def comparable(found: Mapping[str, str]) -> bool:
     """Whether a kept build may be read with ``found``, as ``settings``
-    returns them: not when they read a variable they cannot name, nor when
-    a warning fails the run."""
-    return found["env_var"] != UNCOMPARABLE and found["warn_error"] == "no"
+    returns them: not when they read a variable they cannot name, nor under
+    a flag in ``UNNARROWED``."""
+    return found["env_var"] != UNCOMPARABLE and found["unnarrowed"] == "no"
 
 
 def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
@@ -210,5 +220,5 @@ def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
         "dbt_variables": _dbt_variables(generated),
         "project_files": _project_files(files),
         "env_var": _variables_read(generated, files, toolkit),
-        "warn_error": "yes" if _warns_as_errors(generated, project) else "no",
+        "unnarrowed": "yes" if _unnarrowed(generated, project) else "no",
     }
