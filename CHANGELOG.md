@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Docker removes each Dagster run container when it exits, so stopped run
+  containers no longer pile up on the host (#193). A run's status and logs
+  stay in Postgres and the `artifacts` volume. Upgrade step: remove the run
+  containers earlier releases left with
+  `docker container prune --filter label=analytics/project=<project>`.
+
 - Meta Ads objects records each id listing's start in a new raw table,
   `raw_meta_ads_objects.listings`, even when the listing finds nothing.
   Staging compares objects against it, so an account whose every campaign,

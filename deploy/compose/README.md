@@ -483,6 +483,14 @@ Shopify orders are partitioned by the day of each order's last update;
 launch a backfill of `raw/shopify_orders/orders` over the days to load. It
 reads up to seven days per run.
 
+Docker removes each run container when it exits (`auto_remove` in
+[`deploy/dagster/instance.yaml`](../dagster/instance.yaml)). The run's status
+and event log stay in Postgres and its stdout and stderr in the `artifacts`
+volume, so the Dagster UI still shows every finished, failed or canceled run.
+Releases before this kept stopped run containers; remove them with
+`docker container prune --filter label=analytics/project=<project>`, which
+leaves running containers, services and volumes alone.
+
 Each run container has 2 GB of memory. Local ingestion sets `LOAD__WORKERS=1`,
 so dlt loads one DuckDB insert job at a time; its parallel default runs out of
 memory on a 12-hour window. DuckDB and DuckLake loads run one DuckDB thread per
