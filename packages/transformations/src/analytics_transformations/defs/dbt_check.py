@@ -9,7 +9,7 @@ runs of underscores each brought to one: schemas such as
 ``development_check_orders_staging`` and ``development_check_orders_marts``,
 apart from the ones people read. When the environment's namespace keeps a
 successful build, it builds only what the draft changes and what depends on
-it, reading the rest from that build (``dbt_state``, ADR 0078).
+it, reading the rest from that build (``dbt_state``, ADR 0079).
 
 Like ``dbt_build``, it fails fast when an enabled source still has an
 unmigrated legacy raw schema, and skips toolkit staging whose raw tables have
@@ -178,7 +178,7 @@ def _plan(
 ) -> _Plan:
     """Build only what the draft changes when the environment's namespace
     keeps a build to read the rest from; build everything when it keeps
-    none or the draft changes nothing dbt builds (ADR 0078)."""
+    none or the draft changes nothing dbt builds (ADR 0079)."""
     namespace = docs_namespace(env)
     narrow = narrowable(manifest) and seeds_compared(manifest)
     kept = last_build(env, where, namespace) if narrow else None

@@ -489,7 +489,7 @@ build, so a successful build still means every client model was built.
 
 A run parses the project once: its dbt commands share one artifacts folder,
 and dbt's partial parsing reuses the first command's parse
-([ADR 0078](../../docs/adrs/0078-build-only-what-changed-since-the-last-build.md)).
+([ADR 0079](../../docs/adrs/0079-build-only-what-changed-since-the-last-build.md)).
 That first parse uses `dbt build`'s flags, since dbt does not reparse for
 another command and a model's configuration can read `flags.WHICH`.
 When `ANALYTICS_DBT_STATE_PATH` names a folder, which Compose sets, a

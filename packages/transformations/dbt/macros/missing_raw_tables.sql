@@ -13,7 +13,7 @@
     connection has it: union_connections() leaves the others out. With
     ``views``, first prints "analytics-present-view <unique_id>" for each of
     the project's views already in the warehouse, which a build after loads
-    may leave in place (ADR 0078). -#}
+    may leave in place (ADR 0079). -#}
 
 {% macro analytics_missing_raw_tables(renames=[], views=false) %}
     {%- if not execute -%}{{ return('') }}{%- endif -%}

@@ -1,5 +1,5 @@
 """Checks that read the environment namespace's last successful build (ADR
-0078): a check builds only what its draft changes and reads the rest from that
+0079): a check builds only what its draft changes and reads the rest from that
 build."""
 
 import shutil

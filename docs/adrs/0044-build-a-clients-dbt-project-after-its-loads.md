@@ -6,7 +6,7 @@ Date: 2026-11-21
 
 Amended by [0064](0064-retry-ducklake-commits-and-build-once-per-history-load.md),
 which holds the build for a history load's runs until it ends, then builds
-once, and by [0078](0078-build-only-what-changed-since-the-last-build.md),
+once, and by [0079](0079-build-only-what-changed-since-the-last-build.md),
 which leaves unchanged views in place after loads.
 Accepted by the owner on 2026-11-21.
 Amends the scheduling guidance in

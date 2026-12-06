@@ -1,4 +1,4 @@
-"""Builds that read the namespace's last successful build (ADR 0078): a build
+"""Builds that read the namespace's last successful build (ADR 0079): a build
 after loads leaves unchanged views in place. Also what a build keeps, and what
 a build and a check select from it."""
 
