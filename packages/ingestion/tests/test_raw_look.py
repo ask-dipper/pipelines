@@ -17,9 +17,9 @@ TICKETS: list[dict[str, object]] = [
 ]
 
 
-def _warehouse(root: Path) -> duckdb:
+def _warehouse(root: Path, file: str = "warehouse.duckdb") -> duckdb:
     """A DuckDB file that holds seven tickets in ``raw_helpdesk``."""
-    destination = dlt.destinations.duckdb(str(root / "warehouse.duckdb"))
+    destination = dlt.destinations.duckdb(str(root / file))
     pipeline = dlt.pipeline(
         "helpdesk",
         pipelines_dir=str(root / "state"),
@@ -28,7 +28,7 @@ def _warehouse(root: Path) -> duckdb:
     )
     more = [{"id": n, "subject": "More", "email": None} for n in range(3, 8)]
     _ = pipeline.run([*TICKETS, *more], table_name="tickets")
-    return dlt.destinations.duckdb(str(root / "warehouse.duckdb"))
+    return dlt.destinations.duckdb(str(root / file))
 
 
 def test_a_look_lists_each_table_with_its_columns_and_no_rows(tmp_path: Path) -> None:
@@ -69,13 +69,35 @@ def test_a_look_refuses_a_name_that_is_not_an_identifier(tmp_path: Path) -> None
         _ = look(_warehouse(tmp_path), "raw'; drop table x; --")
 
 
-def test_a_look_is_not_for_the_local_target(tmp_path: Path) -> None:
-    env = {
+def _local(root: Path) -> dict[str, str]:
+    return {
         "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_INGESTION_STATE_ROOT": str(tmp_path),
+        "ANALYTICS_INGESTION_STATE_ROOT": str(root),
     }
-    with pytest.raises(LookFailed, match="DuckDB file per source"):
-        _ = look_at(env, DATASET)
+
+
+def test_a_local_look_reads_the_file_of_the_source_that_loads_the_dataset(
+    tmp_path: Path,
+) -> None:
+    # The local target loads raw_helpdesk into helpdesk/local/helpdesk.duckdb.
+    folder = tmp_path / "helpdesk" / "local"
+    folder.mkdir(parents=True)
+    _ = _warehouse(folder, "helpdesk.duckdb")
+
+    report = look_at(_local(tmp_path), "RAW_HELPDESK", "tickets")
+
+    (table,) = report.tables
+    assert table.name == "tickets"
+    assert len(table.sample) == 5
+
+
+def test_a_local_look_before_any_load_says_so_and_makes_no_file(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(LookFailed, match="No load has written raw_helpdesk here"):
+        _ = look_at(_local(tmp_path), DATASET)
+
+    assert not (tmp_path / "helpdesk").exists()
 
 
 @dg.op

@@ -16,6 +16,7 @@ from typing import cast
 import dlt
 from dlt.common.destination import TDestinationReferenceArg
 from dlt.destinations.exceptions import DatabaseException
+from dlt.destinations.impl.duckdb.configuration import DuckDbCredentials
 
 from analytics_ingestion.kit.runtime import target
 
@@ -116,12 +117,17 @@ def look(
 
 
 def look_at(env: Mapping[str, str], dataset: str, table: str | None = None) -> Report:
-    """``look`` at the client's warehouse. The local target keeps each source
-    in a file of its own, which a person opens directly."""
+    """``look`` at the client's warehouse. On the local target, where each
+    source loads a DuckDB file of its own, look in the file of the source
+    that loads ``dataset``, opened read-only (ADR 0055)."""
+    if not NAME.fullmatch(dataset):
+        raise LookFailed("A dataset's name is letters, digits and underscores.")
     where = target(env, "raw_look")
-    if where.warehouse is None:
-        raise LookFailed(
-            "The local target keeps raw data in a DuckDB file per source, not a "
-            "warehouse. Open the file, or look on development or production."
-        )
-    return look(where.destination(), dataset, table)
+    if where.warehouse is not None:
+        return look(where.destination(), dataset, table)
+    # A source, connection or pipe loads raw_<target> into <target>.duckdb.
+    local = target(env, dataset.lower().removeprefix("raw_"))
+    if not local.duckdb_path.is_file():
+        raise LookFailed(f"No load has written {dataset} here yet.")
+    credentials = DuckDbCredentials(str(local.duckdb_path), read_only=True)
+    return look(dlt.destinations.duckdb(credentials), dataset, table)
