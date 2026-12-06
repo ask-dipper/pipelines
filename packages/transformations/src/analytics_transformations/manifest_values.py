@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 
 @dataclass(frozen=True, order=True)
@@ -20,7 +21,7 @@ def mapping(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
         raise ValueError("Expected a JSON object")
     result: dict[str, object] = {}
-    for key, item in value.items():  # pyright: ignore[reportUnknownVariableType] # JSON boundary; copied into typed values below.
+    for key, item in cast(dict[object, object], value).items():
         if not isinstance(key, str):
             raise ValueError("Expected string object keys")
         result[key] = item
@@ -30,7 +31,7 @@ def mapping(value: object) -> dict[str, object]:
 def sequence(value: object) -> tuple[object, ...]:
     if not isinstance(value, list):
         raise ValueError("Expected a JSON array")
-    return tuple(value)  # pyright: ignore[reportUnknownArgumentType, reportUnknownVariableType] # Elements enter as object and are parsed by callers.
+    return tuple(cast(list[object], value))
 
 
 def text(value: object) -> str:
@@ -107,4 +108,4 @@ def has_unique_check(found: KeyTests, key: tuple[str, ...]) -> bool:
 
 
 def read_json(path: Path) -> object:
-    return json.loads(path.read_text())  # pyright: ignore[reportAny] # Parsed immediately at the boundary by callers.
+    return cast(object, json.loads(path.read_text()))
