@@ -13,8 +13,8 @@ service account.
   until a page is empty, and replaces each day it read: rows merge on the
   property and day (``delete-insert``), so a day read again, as its fresh
   numbers become final, keeps only its latest rows. Search Console revises
-  its last two or three days, so a caller rereads the ``LATE_DAYS`` before
-  today.
+  its last two or three days, so a caller rereads the 4 days before today
+  (the declaration's ``rerun_days``).
 
   - ``site_daily``: by country and device. Google's accurate totals.
   - ``page_daily``: by page, country and device, aggregated by page.
@@ -62,8 +62,6 @@ SCOPE = "https://www.googleapis.com/auth/webmasters.readonly"
 BASE_URL = "https://www.googleapis.com/webmasters/v3/"
 # Search Console's days are Pacific days.
 PACIFIC = "America/Los_Angeles"
-# Days before today whose fresh numbers Search Console may still revise.
-LATE_DAYS = 4
 PAGE_SIZE = 25_000
 DAYS = "days"
 

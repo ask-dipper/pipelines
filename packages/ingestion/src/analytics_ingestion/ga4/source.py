@@ -13,8 +13,8 @@ read-only service account. Only ``runReport`` and ``getMetadata`` are called.
   read again replaces every row of that report and date (merge,
   delete-insert on ``date``); a day GA4 now returns empty keeps its older
   rows. GA4 processes a day for 24 to 48 hours and changes key-event
-  attribution for up to 12 days, so a caller rereads the ``LATE_DAYS``
-  before today.
+  attribution for up to 12 days, so a caller rereads the 13 days before
+  today (the declaration's ``rerun_days``).
 * ``report_evidence`` is windowed on ``date`` too: one row per report and
   day, from a one-row ``runReport`` of the same query, saying how many rows
   GA4 has for the day and whether it withheld, grouped, sampled or truncated
@@ -71,8 +71,6 @@ from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
 SOURCE = "ga4"
 BASE_URL = "https://analyticsdata.googleapis.com/v1beta/"
 READONLY_SCOPE = "https://www.googleapis.com/auth/analytics.readonly"
-# Days before today whose key-event attribution GA4 still changes.
-LATE_DAYS = 13
 PAGE_SIZE = 100_000
 MERGE: TWriteDispositionConfig = {"disposition": "merge", "strategy": "delete-insert"}
 _INTEGER = re.compile(r"-?[0-9]+")

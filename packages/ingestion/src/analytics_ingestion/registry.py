@@ -93,7 +93,6 @@ class IngestionRegistry:
     declared: Mapping[str, Declared]
     inferred: frozenset[str]
     shared_staging: frozenset[str]
-    history_trim: frozenset[str]
 
     @classmethod
     def from_declarations(
@@ -105,7 +104,6 @@ class IngestionRegistry:
         declared: dict[str, Declared] = {}
         inferred: set[str] = set()
         shared_staging: set[str] = set()
-        history_trim: set[str] = set()
         for item in ordered:
             if item.name in declarations:
                 raise ValueError(f"Duplicate ingestion source declaration: {item.name}")
@@ -122,15 +120,12 @@ class IngestionRegistry:
                 declared[item.name] = item.declared_columns()
             if item.shared_staging:
                 shared_staging.add(item.name)
-            if item.history_trim:
-                history_trim.add(item.name)
         return cls(
             declarations=declarations,
             forms=dict(sorted(forms.items())),
             declared=declared,
             inferred=frozenset(inferred),
             shared_staging=frozenset(shared_staging),
-            history_trim=frozenset(history_trim),
         )
 
 
