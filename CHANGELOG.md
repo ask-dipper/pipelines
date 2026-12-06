@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A Roster `delete_events` window that holds more than 50 deletes stamped at
+  one millisecond now fails with an error naming the time. It used to end the
+  read there, leaving the rest of the window's deletes unloaded. Upgrade
+  step: none.
+
 - A DuckLake client now keeps 7 days of lake history. The new job
   `lake_maintenance` runs nightly from the start on
   `lake_maintenance_schedule`: it expires older snapshots, then deletes the

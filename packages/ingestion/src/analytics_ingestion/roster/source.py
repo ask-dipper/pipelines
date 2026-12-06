@@ -105,7 +105,7 @@ def resource(
 
 def paginator(table: Table) -> BasePaginator:
     if table.walks_back and table.filter is not None:
-        return WalkBack(table.filter, table.page_size)
+        return WalkBack(table.name, table.filter, table.page_size)
     return PageNumberPaginator(
         base_page=1, page_param="pageIndex", total_path=table.total_path
     )
@@ -114,11 +114,13 @@ def paginator(table: Table) -> BasePaginator:
 class WalkBack(BasePaginator):
     """Pages a list Roster answers newest first, a page at most, whatever the
     page index: each request ends where the last one's oldest row is. Both
-    bounds are inclusive, so that row is read again and merge keeps one; a
-    page of rows all at one millisecond ends the read."""
+    bounds are inclusive, so that row is read again and merge keeps one. A
+    full page all at one millisecond cannot be paged past, so it fails the
+    read in place of leaving the rest of the window unread."""
 
-    def __init__(self, field: str, page_size: int) -> None:
+    def __init__(self, table: str, field: str, page_size: int) -> None:
         super().__init__()
+        self.table = table
         self.field = field
         self.page_size = page_size
         self.before: str | None = None
@@ -133,8 +135,13 @@ class WalkBack(BasePaginator):
             if found is not None and self.field in found
         ]
         oldest = min(times, default=None)
-        if len(times) < self.page_size or oldest is None or oldest == self.before:
+        if len(times) < self.page_size or oldest is None:
             self._has_next_page = False
+        elif oldest == self.before:
+            raise ValueError(
+                f"Roster {self.table} holds more rows at {oldest} than a page "
+                f"of {self.page_size}, and the feed cannot page inside one time"
+            )
         self.before = oldest
 
     def update_request(self, request: Request) -> None:
