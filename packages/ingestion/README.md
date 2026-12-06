@@ -53,8 +53,11 @@ read. It says nothing about history before the source's configured start.
 claim describes have completed, and it refuses while a load package is
 pending, so a row never claims data that is not there. A run that fails
 leaves the earlier row. A row only moves forward, so rereading an older
-window changes nothing. The record is written after the load, not inside it,
-because a dlt load is not one transaction on DuckLake or Snowflake.
+window changes nothing. That includes a release that adds a windowed table
+to a source: the source's row keeps its claim, though the new table holds no
+history until a history load fills it, and the row moves on only once it
+does. The record is written after the load, not inside it, because a dlt
+load is not one transaction on DuckLake or Snowflake.
 
 `pipelines.coverage` is a view. Each publish appends one row to
 `pipelines.coverage_records`, and the view shows the furthest claim per
@@ -108,8 +111,11 @@ registers no job. `tests/fixtures/contract.json` records each source's jobs, and
 
 ## Trimming a source's older history
 
-`source_history_trim` reviews and applies a single supported Shopify source's
-cutoff on DuckLake or DuckDB. Its dbt check refuses projects that do not
+`source_history_trim` reviews and applies one source's cutoff on DuckLake or
+DuckDB. A source supports it by its declaration's `history_trim`, which names
+the rows before a cutoff (`kit.history_trim.HistoryTrim`); today those are
+Shopify orders and the sessions, landing pages and inventory history reports.
+The job, the load guard and the receipts read nothing else about the source. Its dbt check refuses projects that do not
 declare the source or that keep its history in an incremental model or snapshot.
 If a cutoff is saved but the deletion is not verified, loads pause for that
 source. Once its apply run ends, review the saved cutoff again before retrying.
@@ -313,6 +319,6 @@ add or remove a raw column on both sides in one change. It covers the
 `shopify_inventory`, `shopify_sessions`, `shopify_landing_pages`,
 `shopify_costs`, `shopify_inventory_history`, `shopify_gift_cards`,
 `shopify_store_credit_summaries`, `shopify_store_credit_transactions`,
-`shopify_subscriptions` and `loop_return_headers` dbt sources.
+`shopify_subscriptions` and `loop_returns` dbt sources.
 BigQuery, Snowflake and Google Sheets connections have no toolkit dbt sources. A new dbt source fails the check until it is mapped
 to a snapshot or listed as not covered in the script.

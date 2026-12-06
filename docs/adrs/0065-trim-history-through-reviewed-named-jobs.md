@@ -16,7 +16,10 @@ A preview records the client commit and rows affected by table without changing 
 companion `dbt_history_trim_check` parses that same committed project. It refuses downstream
 snapshots and models that can leave earlier rows behind after an ordinary rebuild. Pipelines only
 applies an unexpired preview and a matching successful project check under the source's exclusive
-resource. It refuses outstanding runs, backfills and unfinished dlt packages.
+resource. It refuses outstanding runs, backfills and unfinished dlt packages. The apply run and
+its preview share the source, the cutoff and the reviewed client commit, and the project check
+names that same source and commit. No tag says who started a run: a caller asserts that tag
+about itself, so it proves nothing, and a person running Pipelines alone would have to invent it.
 
 The caller sets `retain_from` in the committed source block, and advances `history_start` only
 when necessary. The apply job verifies that transition against the reviewed commit. A load whose

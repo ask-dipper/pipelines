@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.inventory_queries import QUANTITY_NAMES
-from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object
+from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object, objects
 from tests.extras_fakes import nodes_page
 from tests.shopify_fakes import graphql_post, scopes_reply
 
@@ -261,12 +261,11 @@ class FakeInventoryShop:
         for store in (self.items, self.transfers, self.shipments):
             for node in store:
                 if node["id"] == identity:
-                    nodes = node[match[1]]
-                    assert isinstance(nodes, list)
+                    nodes = objects(node[match[1]], match[1])
                     return {
                         "node": {
                             "id": node["id"],
-                            match[1]: nodes_page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
+                            match[1]: nodes_page(nodes, start, self.child_size),
                         }
                     }
         return {"node": None}
@@ -275,7 +274,5 @@ class FakeInventoryShop:
         """``data`` with each list of nested nodes served as a connection."""
         shaped = dict(data)
         for name in CONNECTIONS.get(str(data["id"]).split("/")[3], []):
-            nodes = data[name]
-            assert isinstance(nodes, list)
-            shaped[name] = nodes_page(nodes, 0, self.child_size)  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
+            shaped[name] = nodes_page(objects(data[name], name), 0, self.child_size)
         return shaped

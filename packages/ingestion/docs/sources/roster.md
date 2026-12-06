@@ -45,7 +45,9 @@ Roster's quirks, each seen against one account on 2026-11-16 and 17:
   newest 50 events in the window, whatever page size is asked for. Each
   request after the first ends at the oldest `createdAt` the last one
   returned (`source.WalkBack`); the boundary event is read twice and merge
-  keeps one. Seen 2026-11-25.
+  keeps one. Seen 2026-11-25. A full page of events at one millisecond
+  cannot be paged past, so more than 50 events stamped at one time fail the
+  window with an error naming the time, rather than leaving the rest unread.
 - **No other deletion signal.** `isActive` on attributions is accepted and
   ignored, a deleted row's lookup by id answers 404, and a reward is never
   `rejected` in place of being deleted. Seen 2026-11-25.

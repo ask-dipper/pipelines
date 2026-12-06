@@ -10,7 +10,6 @@ from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     Declared,
-    ScheduleDescriptions,
     SourceDeclaration,
 )
 
@@ -146,16 +145,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         max_runtime=timedelta(hours=2),
         incremental=True,
         api_budget=API_BUDGET,
-        schedule_descriptions=ScheduleDescriptions(
-            narrow_refresh="Incrementally load today's updated Meta ad objects.",
-            refresh=(
-                "Reload Meta account settings and reread the last 2 days of ad objects."
-            ),
-            daily_audit=(
-                "Reload Meta account settings and reread the last 2 days of ad "
-                "objects once a day."
-            ),
-        ),
+        rows="Meta ad objects",
     ),
     SourceDeclaration(
         name="meta_ads_insights",
@@ -167,11 +157,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         days_per_run=7,
         max_runtime=timedelta(hours=2),
         api_budget=API_BUDGET,
-        schedule_descriptions=ScheduleDescriptions(
-            narrow_refresh="Read today's Meta ad insights.",
-            refresh="Reread the last 7 days of Meta ad insights.",
-            daily_audit="Reread the last 7 days of Meta ad insights once a day.",
-        ),
+        rows="Meta ad insights",
     ),
     SourceDeclaration(
         name="meta_ads_breakdowns",
@@ -183,9 +169,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         days_per_run=2,
         max_runtime=timedelta(hours=2),
         api_budget=API_BUDGET,
-        schedule_descriptions=ScheduleDescriptions(
-            refresh="Reread the last 7 days of Meta ad breakdowns.",
-        ),
+        rows="Meta ad breakdowns",
     ),
     SourceDeclaration(
         name="meta_ads_hourly",
@@ -197,10 +181,6 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         days_per_run=2,
         max_runtime=timedelta(hours=2),
         api_budget=API_BUDGET,
-        schedule_descriptions=ScheduleDescriptions(
-            narrow_refresh="Read today's Meta hourly ad insights.",
-            refresh="Reread the last 2 days of Meta hourly ad insights.",
-            daily_audit="Reread the last 2 days of Meta hourly ad insights once a day.",
-        ),
+        rows="Meta hourly ad insights",
     ),
 )

@@ -1,4 +1,5 @@
-"""Preview or apply a confirmed cut to the history of a supported Shopify source."""
+"""Preview or apply a confirmed cut to the history of a source whose
+declaration supports a history trim (ADR 0065)."""
 
 import os
 from collections.abc import Mapping
@@ -7,7 +8,6 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 import dagster as dg
-from analytics_client_config import HISTORY_TRIM_SOURCES
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 from dagster._core.execution.backfill import BulkActionsFilter, BulkActionStatus
 from dlt.destinations.exceptions import DatabaseException
@@ -15,27 +15,26 @@ from dulwich.errors import NotGitRepository
 from pydantic import Field
 
 from analytics_ingestion.defs.history_trim_revision import checked_config
-from analytics_ingestion.defs.shopify_retention import options_for
+from analytics_ingestion.defs.retention import options_for
 from analytics_ingestion.kit.dagster import active_runs, run_setting
-from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.windowed import WindowedSource
-from analytics_ingestion.shopify import order_source, report_source
-from analytics_ingestion.shopify.errors import ShopifyIngestionError
-from analytics_ingestion.shopify.history_trim import (
+from analytics_ingestion.kit.history_trim import (
     ConfirmedTrim,
+    HistoryTrim,
     Receipt,
     Trim,
     apply_trim,
     committed_trim,
     preview_trim,
-    report_kind,
 )
+from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.runtime import resource_tag, target_name
+from analytics_ingestion.kit.windowed import pipeline as windowed_pipeline
+from analytics_ingestion.registry import default_registry
 
 JOB_NAME = "source_history_trim"
 OP_NAME = "trim_history"
 DBT_JOB = "dbt_history_trim_check"
 DBT_OP = "check_history_trim_project"
-ACTOR = "dipper/started-by"
 PREVIEW_SECONDS = 15 * 60
 METADATA = (
     "source",
@@ -56,7 +55,8 @@ ACTIVE_BACKFILLS = [
 
 class TrimConfig(dg.Config):
     source: str = Field(
-        description="The supported Shopify source, by its configured name."
+        description="The source, by its configured name, of those that support "
+        "a history trim."
     )
     cutoff: str = Field(description="The first day to keep, YYYY-MM-DD.")
     mode: Literal["preview", "apply"] = Field(
@@ -70,22 +70,15 @@ class TrimConfig(dg.Config):
     )
 
 
-def resource(source: str) -> str:
-    return source.replace("_", "-")
-
-
-def _source(trim: Trim) -> WindowedSource:
-    if trim.source == order_source.SOURCE:
-        return order_source.windowed()
-    kind = report_kind(trim.source)
-    if kind is None:
+def trimmable(source: str) -> HistoryTrim:
+    """``source``'s history trim support."""
+    declaration = default_registry().declarations.get(source)
+    if declaration is None or declaration.history_trim is None:
         raise ValueError("This source does not support a history trim")
-    return report_source.windowed(kind)
+    return declaration.history_trim()
 
 
 def _checked_trim(env: Mapping[str, str], ask: TrimConfig) -> tuple[Trim, str]:
-    if ask.source not in HISTORY_TRIM_SOURCES:
-        raise ValueError("This source does not support a history trim")
     revision, config = checked_config(env)
     options = options_for(config, ask.source)
     cutoff = date.fromisoformat(ask.cutoff)
@@ -100,16 +93,19 @@ def _checked_trim(env: Mapping[str, str], ask: TrimConfig) -> tuple[Trim, str]:
 
 
 def _busy(context: dg.OpExecutionContext, source: str) -> bool:
-    active = active_runs(context.instance, tags={EXCLUSIVE_RESOURCE: resource(source)})
-    if any(run.run_id != context.run_id for run in active):
+    tags = {EXCLUSIVE_RESOURCE: resource_tag(source)}
+    if any(
+        run.run_id != context.run_id for run in active_runs(context.instance, tags=tags)
+    ):
         return True
+    assets = ["raw", *source.split(".")]
     filters = BulkActionsFilter(statuses=ACTIVE_BACKFILLS)
     for fill in context.instance.get_backfills(filters=filters):
-        if fill.job_name == f"{source}_load":
+        if fill.job_name == f"{target_name(source)}_load":
             return True
         if fill.is_asset_backfill and (
             fill.asset_selection is None
-            or any(key.path[:2] == ["raw", source] for key in fill.asset_selection)
+            or any(key.path[: len(assets)] == assets for key in fill.asset_selection)
         ):
             return True
     return False
@@ -123,9 +119,8 @@ def _approved_run(
         found is None
         or found.job_name != job
         or found.status != dg.DagsterRunStatus.SUCCESS
-        or found.tags.get(ACTOR) != context.run.tags.get(ACTOR)
     ):
-        raise ValueError("Use a successful review run from the same person")
+        raise ValueError(f"Use a successful {job} run to review the trim")
     return found
 
 
@@ -186,12 +181,6 @@ def _proof(
     return reviewed, counts
 
 
-def _verify_zone(env: Mapping[str, str], trim: Trim) -> None:
-    """A report's calendar must match, even when the warehouse has no report rows."""
-    if trim.source != order_source.SOURCE:
-        report_source.verify_shop_zone(env, trim.source, trim.zone)
-
-
 def _receipt_metadata(receipt: Receipt | None) -> dict[str, dg.TextMetadataValue]:
     if receipt is None:
         return {}
@@ -210,18 +199,15 @@ def _row_metadata(counts: dict[str, int]) -> dict[str, dg.IntMetadataValue]:
 def _operate(
     context: dg.OpExecutionContext, env: Mapping[str, str], ask: TrimConfig
 ) -> Mapping[str, dg.TextMetadataValue | dg.JsonMetadataValue | dg.IntMetadataValue]:
+    support = trimmable(ask.source)
     trim, revision = _checked_trim(env, ask)
-    if not context.run.tags.get(ACTOR) or context.run.tags.get(
-        EXCLUSIVE_RESOURCE
-    ) != resource(trim.source):
-        raise ValueError(
-            "History trim needs the actor and the source's exclusive-resource tag"
-        )
+    if context.run.tags.get(EXCLUSIVE_RESOURCE) != resource_tag(trim.source):
+        raise ValueError("History trim needs the source's exclusive-resource tag")
     if _busy(context, trim.source):
         raise ValueError(
             "Wait for this source's queued loads or active backfills to finish"
         )
-    pipeline = _source(trim).pipeline(env)
+    pipeline = windowed_pipeline(trim.source, env)
     if pipeline.has_pending_data:
         raise ValueError("A pending dlt package must finish before trimming history")
     metadata = {
@@ -234,8 +220,8 @@ def _operate(
     if ask.mode == "preview":
         receipt = committed_trim(pipeline, trim)
         if receipt is None:
-            _verify_zone(env, trim)
-        counts = receipt.counts if receipt else preview_trim(pipeline, trim)
+            support.verify_zone(env, trim)
+        counts = receipt.counts if receipt else preview_trim(pipeline, trim, support)
         return {
             **metadata,
             "rows": dg.MetadataValue.json(counts),
@@ -244,9 +230,9 @@ def _operate(
         }
     reviewed, counts = _proof(context, ask)
     _ = checked_config(env, reviewed, trim)
-    _verify_zone(env, trim)
+    support.verify_zone(env, trim)
     receipt = apply_trim(
-        pipeline, trim, ConfirmedTrim(counts, context.run_id, revision)
+        pipeline, trim, support, ConfirmedTrim(counts, context.run_id, revision)
     )
     return {
         **metadata,
@@ -260,10 +246,12 @@ def _operate(
 def trim_history(context: dg.OpExecutionContext, config: TrimConfig) -> dg.Output[None]:
     try:
         return dg.Output(None, metadata=_operate(context, os.environ, config))
+    # A source's own failures, such as a missing settings file, are
+    # RuntimeErrors whose messages name no secret.
     except (
         ValueError,
         OSError,
-        ShopifyIngestionError,
+        RuntimeError,
         DatabaseException,
         NotGitRepository,
     ) as error:
@@ -272,7 +260,7 @@ def trim_history(context: dg.OpExecutionContext, config: TrimConfig) -> dg.Outpu
 
 job = dg.JobDefinition(
     graph_def=dg.GraphDefinition(name=JOB_NAME, node_defs=[trim_history]),
-    description="Preview or apply a reviewed cutoff to one Shopify source's history.",
+    description="Preview or apply a reviewed cutoff to one source's history.",
     executor_def=dg.in_process_executor,
     tags={
         **STARTABLE,

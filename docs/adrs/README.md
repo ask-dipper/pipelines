@@ -90,6 +90,7 @@ rules for implementing those choices.
 | 0077 | [Pair source refreshes with described audit schedules](0077-pair-source-refreshes-with-described-audit-schedules.md) | Accepted |
 | 0078 | [Keep a week of DuckLake history](0078-keep-a-week-of-ducklake-history.md) | Accepted by the owner on 2026-12-06 |
 | 0079 | [Build only what changed since the last build](0079-build-only-what-changed-since-the-last-build.md) | Accepted by the owner on 2026-12-06 |
+| 0080 | [Count a run as a load by its tag](0080-count-a-run-as-a-load-by-its-tag.md) | Proposed |
 
 ## Convention
 

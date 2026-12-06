@@ -27,8 +27,10 @@ Inventory items, levels and locations belong to the inventory source.
 `windowed()` is the source: the manifest above and one dlt source with a
 resource per table. A load ignores its window. Each resource pages its Admin
 GraphQL connection sorted by ID, so a record changed during the read keeps
-its place and is read once, reads every nested connection to its last page,
-and replaces the table with what it read. Any caller loads it with
+its place and is read once. After 20,000 products or collections, before
+Shopify's 25,000-node paging limit, a new search starts after the last ID read
+(`id:>N`, `extract.listing`). A resource reads every nested connection to its
+last page and replaces the table with what it read. Any caller loads it with
 `kit.windowed.load(windowed(), env, (start, end), tables)`; it imports no
 orchestrator and keeps no cursor, version or evidence.
 

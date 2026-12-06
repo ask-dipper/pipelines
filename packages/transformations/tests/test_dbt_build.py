@@ -28,6 +28,8 @@ from tests.shopify_order_fixtures import GOOD_LINES, GOOD_ORDERS, write_raw
 pytestmark = pytest.mark.dbt("fqn:*", "source:*")
 
 START = datetime(2026, 11, 20, 12, tzinfo=UTC)
+# No history load runs; Dagster was asked about them after every run here.
+NO_HISTORY = module.Backfills(frozenset(), (), START + timedelta(hours=1))
 
 
 def _run(
@@ -51,7 +53,7 @@ def test_a_successful_load_asks_for_one_build() -> None:
         _run("klaviyo_load", 2, loads_raw=True),
         _run("shopify_orders_load", 5, loads_raw=True),
     ]
-    decision = module.decide(runs, START.isoformat(), build_waiting=False)
+    decision = module.decide(runs, START.isoformat(), False, NO_HISTORY)
 
     assert isinstance(decision.request, dg.RunRequest)
     assert decision.request.run_key == "dbt_build:shopify_orders_load-5"
@@ -75,7 +77,7 @@ def test_only_ingestion_raw_loads_ask_for_a_build() -> None:
         _run("scaffold_check", 6),
         _run("raw_upgrade", 8),
     ]
-    decision = module.decide(runs, START.isoformat(), build_waiting=False)
+    decision = module.decide(runs, START.isoformat(), False, NO_HISTORY)
 
     assert isinstance(decision.request, dg.SkipReason)
     # Each run is looked at once, even when it asks for nothing.
@@ -86,7 +88,8 @@ def test_history_trim_leaves_the_linked_build_to_the_caller() -> None:
     decision = module.decide(
         [_run("source_history_trim", 3), _run("source_history_trim", 4)],
         START.isoformat(),
-        build_waiting=False,
+        False,
+        NO_HISTORY,
     )
 
     assert isinstance(decision.request, dg.SkipReason)
@@ -95,7 +98,7 @@ def test_history_trim_leaves_the_linked_build_to_the_caller() -> None:
 
 def test_a_waiting_build_covers_newer_loads() -> None:
     decision = module.decide(
-        [_run("klaviyo_load", 2, loads_raw=True)], START.isoformat(), build_waiting=True
+        [_run("klaviyo_load", 2, loads_raw=True)], START.isoformat(), True, NO_HISTORY
     )
 
     assert isinstance(decision.request, dg.SkipReason)
@@ -103,7 +106,7 @@ def test_a_waiting_build_covers_newer_loads() -> None:
 
 
 def test_nothing_new_keeps_the_cursor() -> None:
-    decision = module.decide([], START.isoformat(), build_waiting=False)
+    decision = module.decide([], START.isoformat(), False, NO_HISTORY)
 
     assert isinstance(decision.request, dg.SkipReason)
     assert decision.cursor == START.isoformat()
@@ -111,12 +114,14 @@ def test_nothing_new_keeps_the_cursor() -> None:
 
 def test_the_first_tick_watches_from_now() -> None:
     before = datetime.now(UTC)
-    decision = module.decide(
-        [_run("klaviyo_load", 2, loads_raw=True)], None, build_waiting=False
-    )
+    with dg.instance_for_test() as instance:
+        context = dg.build_sensor_context(instance=instance)
+        sensor = module.build_definitions(True).resolve_sensor_def(module.SENSOR_NAME)
+        result = sensor.evaluate_tick(context)
 
-    assert isinstance(decision.request, dg.SkipReason)
-    assert datetime.fromisoformat(decision.cursor) >= before
+    assert result.run_requests == []
+    assert result.cursor is not None
+    assert datetime.fromisoformat(result.cursor) >= before
 
 
 def test_a_tick_reads_the_instance() -> None:

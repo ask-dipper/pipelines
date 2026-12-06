@@ -164,11 +164,15 @@ For changed dbt tests, the check extracts the base commit's
 `packages/transformations` into a temporary folder and compares with it.
 Without `--base`, `ci check` and `ci verify` run every package and every dbt
 test and check every Markdown link. This full check runs only in CI, where `CI`
-is set: pushes to `main` and manual GitHub runs use it. On a developer machine
-`ci check` and `ci verify` refuse to run without `--base`, and
-`local check` compares with the commit the checkout shares with `main`. There,
-a change that selects every dbt test runs the changed dbt tests instead, and
-an unchanged checkout runs no package.
+is set: manual GitHub runs use it, and so does a push to `main` with no
+earlier passing push in its history. On a developer machine `ci check` and
+`ci verify` refuse to run without `--base`; `local check` compares with the
+commit the checkout shares with `main`, and an unchanged checkout runs no
+package. With a base, there or in CI (a push to
+`main` compares with the last push that passed), a change that selects every
+dbt test runs the changed dbt tests instead, so a range that also touches
+tooling still tests the models and macros it changes. Every dbt test runs in a
+full check: a manual GitHub run with scope `all`, or `dbt_tests: all`.
 
 Mixed changes take the union of required lanes; renames consider both paths.
 

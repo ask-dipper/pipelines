@@ -24,7 +24,7 @@ from analytics_ingestion.client_pipes.check import (
     Report,
     check_pipe,
 )
-from analytics_ingestion.client_pipes.pipe import PipeError
+from analytics_ingestion.client_pipes.code_rules import PipeError
 from analytics_ingestion.kit.dagster import active_runs, run_setting
 
 JOB_NAME = "source_check"

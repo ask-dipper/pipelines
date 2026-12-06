@@ -29,7 +29,6 @@ never conflict, and the view cannot move backwards.
 
 import re
 from datetime import UTC, datetime
-from typing import Any
 
 from dlt.common.destination.exceptions import DestinationUndefinedEntity
 from dlt.destinations.sql_client import SqlClientBase
@@ -86,7 +85,7 @@ def publish(
             _ = client.execute_sql(insert, *row)
 
 
-def _create(client: SqlClientBase[Any], records: str) -> None:  # pyright: ignore[reportExplicitAny]  # dlt types the native connection as Any.
+def _create(client: SqlClientBase[object], records: str) -> None:
     """The schema, the records table and the view, on a warehouse's first
     publish. Every statement tolerates another source creating it first."""
     declared = ", ".join(

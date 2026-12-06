@@ -6,8 +6,6 @@ sources:
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
   schema: raw_shopify_sessions
-  config:
-    meta: {raw_file: shopify_sessions/local/shopify_sessions.duckdb}
   tables:
   - name: sessions
     description: 'Session and funnel counts by shop, UTC hour, device, country, traffic, channel and bot classification.'

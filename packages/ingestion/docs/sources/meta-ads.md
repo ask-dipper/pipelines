@@ -152,7 +152,7 @@ rate limit:
   their `rerun_days` on `<source>_daily_audit_schedule`. At `daily` or `weekly`,
   `<source>_refresh_schedule` reads snapshots and `rerun_days` directly with no
   daily audit schedule. Every scheduled run also extends back to the earliest
-  incomplete or missed day (up to its recovery cap) so missed ticks do not
+  incomplete or missed day, a bounded span at a time, so missed ticks do not
   leave silent gaps.
 - For coverage ([ADR 0041](../../../../docs/adrs/0041-publish-source-coverage-from-ingestion.md)),
   `meta_ads_insights`, `meta_ads_breakdowns`, and `meta_ads_hourly` publish the

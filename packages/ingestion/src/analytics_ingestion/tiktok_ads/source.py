@@ -19,7 +19,8 @@ and reports unless asked, so every request asks for all statuses.
   reporting time zone, which should be the account's. Rows merge on ad ID and
   day, deleted ads' delivery included, so reading a day again replaces it.
   TikTok keeps updating attributed conversions for days afterwards, so a
-  caller rereads the ``LATE_DAYS`` before today. Requests span at most
+  caller rereads the 7 days before today (the declaration's
+  ``rerun_days``). Requests span at most
   ``CHUNK_DAYS`` days, TikTok's limit for daily reports. A row TikTok stops
   returning is not removed.
 
@@ -31,6 +32,7 @@ limits and server errors. Only the fields below are kept, all as source text.
 import json
 from collections.abc import Callable, Iterator, Mapping
 from datetime import date, datetime, timedelta
+from functools import partial
 from typing import cast
 from urllib.parse import urlsplit
 
@@ -38,22 +40,23 @@ import dlt
 import requests
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
 from dlt.sources.helpers.rest_client.typing import Hooks
 
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
+from analytics_ingestion.kit.windowed import (
+    Table,
+    WindowedSource,
+    WindowRead,
+    read_days,
+)
 from analytics_ingestion.tiktok_ads.source_declaration import SETTINGS as TIKTOK_ADS
 
 SOURCE = "tiktok_ads"
 BASE_URL = "https://business-api.tiktok.com/open_api/v1.3/"
 PAGE_SIZE = 1000
-# How far back TikTok still updates attributed conversions.
-LATE_DAYS = 7
 CHUNK_DAYS = 30
 REPORT = "ad_daily_report"
 # Entity lists and the ad report include deleted objects only when asked.
@@ -191,17 +194,10 @@ def windowed(time_zone: str) -> WindowedSource:
     """TikTok Ads behind the ``kit.windowed`` interface; a window's days are
     the days it touches in ``time_zone``."""
 
-    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        return read(env, local_days(start, end, time_zone))
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
+        return read_days(partial(read, env), start, end, time_zone)
 
-    return WindowedSource(SOURCE, TABLES, pipeline, window)
-
-
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    """The advertiser's pipeline; its state belongs to the account and
-    destination."""
-    advertiser = text_value(TIKTOK_ADS.read(env), "advertiser_id")
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=advertiser)
+    return WindowedSource(SOURCE, TABLES, window)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:

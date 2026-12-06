@@ -22,7 +22,8 @@ results and the attribution models are read.
   Northbeam restates, or a row it no longer reports, such as a deleted
   ad's, is replaced too; a day Northbeam now returns empty keeps its older
   rows. Accrual revenue keeps arriving for as long as the window, so a
-  caller rereads the ``LATE_DAYS`` before today. The export names each
+  caller rereads recent days often and the longest window's days weekly
+  (the declaration's ``rerun_days`` and ``weekly_rereads``). The export names each
   model; the source adds the model's id, ``attribution_model_id``, from
   Northbeam's list of the models it asked for. Cash rows carry revenue in
   ``rev`` and accrual rows in ``revAttributed``, so both are read. An
@@ -41,6 +42,7 @@ import csv
 import time
 from collections.abc import Iterator, Mapping
 from datetime import date, datetime
+from functools import partial
 from typing import cast
 from urllib.parse import urlsplit
 
@@ -50,16 +52,19 @@ from dlt.common.data_types import TDataType
 from dlt.common.schema.typing import TWriteDispositionConfig
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.requests import Client
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth
 from dlt.sources.helpers.rest_client.client import RESTClient
 
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
+from analytics_ingestion.kit.windowed import (
+    Table,
+    WindowedSource,
+    WindowRead,
+    read_days,
+)
 from analytics_ingestion.northbeam.source_declaration import SETTINGS
 
 SOURCE = "northbeam"
@@ -68,8 +73,6 @@ SALES = "sales"
 ACCOUNTING_MODES = ("cash", "accrual")
 # Accrual windows, in days; cash rows have one window, ``lifetime``.
 ATTRIBUTION_WINDOWS = ("1", "7", "30")
-# Days before today whose accrual numbers still change: the longest window.
-LATE_DAYS = max(int(window) for window in ATTRIBUTION_WINDOWS)
 POLL_SECONDS = 5.0
 EXPORT_TIMEOUT_SECONDS = 1800.0
 
@@ -158,17 +161,10 @@ def windowed(time_zone: str) -> WindowedSource:
     """Northbeam behind the ``kit.windowed`` interface; a window's days are
     the days it touches in ``time_zone``."""
 
-    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        return read(env, local_days(start, end, time_zone))
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
+        return read_days(partial(read, env), start, end, time_zone)
 
-    return WindowedSource(SOURCE, TABLES, pipeline, window)
-
-
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    """The account's pipeline; its state belongs to the account and
-    destination."""
-    client_id = text_value(SETTINGS.read(env), "client_id")
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=client_id)
+    return WindowedSource(SOURCE, TABLES, window)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:

@@ -19,9 +19,9 @@ Google retires v26 in about October 2027; upgrade the version before then.
   reporting time zone, which should be the account's. Rows merge on their
   resource IDs, every selected segment and ``date``, so reading a day again
   replaces it. Google keeps attributing conversions to past days for the
-  conversion window, 30 days by default, so a caller rereads the
-  ``LATE_DAYS`` before today to see them. A row Google stops returning is
-  not removed. ``ad_daily`` does not add up to ``campaign_daily``:
+  conversion window, 30 days by default, so a caller rereads the 30 days
+  before today (the declaration's ``rerun_days``) to see them. A row Google
+  stops returning is not removed. ``ad_daily`` does not add up to ``campaign_daily``:
   Performance Max campaigns have no ad rows.
 
 Google answers failures with an HTTP error and a JSON ``error``; those fail the
@@ -35,292 +35,42 @@ are kept as their JSON text.
 
 import json
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
+from functools import partial
 from typing import cast
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
 
 import dlt
 import requests
-from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONResponseCursorPaginator
 from dlt.sources.helpers.rest_client.typing import Hooks
 
 from analytics_ingestion.google_ads.source_declaration import SETTINGS as GOOGLE_ADS
+from analytics_ingestion.google_ads.tables import (
+    CUSTOMER_COLUMN,
+    ENTITIES,
+    REPORTS,
+    TABLES,
+    Query,
+    columns,
+    query,
+)
 from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
-from analytics_ingestion.kit.runtime import dataset_name, target
-from analytics_ingestion.kit.schema import text_columns, with_table
+from analytics_ingestion.kit.schema import with_table
 from analytics_ingestion.kit.settings_file import json_value, text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource
+from analytics_ingestion.kit.windowed import (
+    WindowedSource,
+    WindowRead,
+    read_days,
+)
 
 SOURCE = "google_ads"
 VERSION = "v26"
 BASE_URL = f"https://googleads.googleapis.com/{VERSION}/"
 SCOPE = "https://www.googleapis.com/auth/adwords"
-WINDOW_FIELD = "date"
-# Google's default conversion window: how far back a report day still changes.
-LATE_DAYS = 30
-
-# Column -> (GAQL field, description); a column is the field's loaded name.
-Fields = dict[str, tuple[str, str]]
-
-
-@dataclass(frozen=True)
-class Query:
-    """One table's GAQL resource and fields, and its key columns."""
-
-    resource: str
-    fields: Fields
-    key: tuple[str, ...]
-    description: str
-
-
-ENTITIES: dict[str, Query] = {
-    "customer": Query(
-        "customer",
-        {
-            "customer_id": ("customer.id", "Google Ads account identity; merge key."),
-            "descriptive_name": ("customer.descriptive_name", "Account name."),
-            "currency_code": (
-                "customer.currency_code",
-                "Account currency of every cost and micros amount.",
-            ),
-            "time_zone": (
-                "customer.time_zone",
-                "Account time zone, which defines every report date.",
-            ),
-            "status": ("customer.status", "Account status, such as ENABLED."),
-            "manager": (
-                "customer.manager",
-                "Whether the account is a manager account.",
-            ),
-            "test_account": ("customer.test_account", "Whether it is a test account."),
-        },
-        ("customer_id",),
-        "The Google Ads account, read in full by each load.",
-    ),
-    "campaigns": Query(
-        "campaign",
-        {
-            "campaign_id": ("campaign.id", "Google Ads campaign identity; merge key."),
-            "campaign_name": ("campaign.name", "Campaign name at extraction."),
-            "status": (
-                "campaign.status",
-                "Status the advertiser set: ENABLED, PAUSED or REMOVED.",
-            ),
-            "serving_status": (
-                "campaign.serving_status",
-                "Whether the campaign serves.",
-            ),
-            "primary_status": (
-                "campaign.primary_status",
-                "Google's overall delivery status for the campaign.",
-            ),
-            "advertising_channel_type": (
-                "campaign.advertising_channel_type",
-                "Campaign type, such as SEARCH, SHOPPING or PERFORMANCE_MAX.",
-            ),
-            "advertising_channel_sub_type": (
-                "campaign.advertising_channel_sub_type",
-                "Campaign subtype, refining the channel type.",
-            ),
-            "bidding_strategy_type": (
-                "campaign.bidding_strategy_type",
-                "Bidding strategy, such as MAXIMIZE_CONVERSION_VALUE.",
-            ),
-            "start_date_time": (
-                "campaign.start_date_time",
-                "Campaign start, in the account time zone, as source text.",
-            ),
-            "end_date_time": (
-                "campaign.end_date_time",
-                "Campaign end, in the account time zone, as source text.",
-            ),
-            "budget_amount_micros": (
-                "campaign_budget.amount_micros",
-                "Budget per budget period in millionths of the account currency.",
-            ),
-        },
-        ("campaign_id",),
-        "Google Ads campaigns, including removed ones, read in full by each load.",
-    ),
-    "ad_groups": Query(
-        "ad_group",
-        {
-            "ad_group_id": ("ad_group.id", "Google Ads ad group identity; merge key."),
-            "campaign_id": ("campaign.id", "Campaign that contains the ad group."),
-            "ad_group_name": ("ad_group.name", "Ad group name at extraction."),
-            "status": (
-                "ad_group.status",
-                "Status the advertiser set: ENABLED, PAUSED or REMOVED.",
-            ),
-            "type": ("ad_group.type", "Ad group type, such as SEARCH_STANDARD."),
-            "cpc_bid_micros": (
-                "ad_group.cpc_bid_micros",
-                "Maximum cost per click in millionths of the account currency.",
-            ),
-        },
-        ("ad_group_id",),
-        "Google Ads ad groups, including removed ones, read in full by each load.",
-    ),
-    "ads": Query(
-        "ad_group_ad",
-        {
-            "ad_group_id": ("ad_group.id", "Ad group that contains the ad; merge key."),
-            "ad_id": (
-                "ad_group_ad.ad.id",
-                "Google Ads ad identity, unique within its ad group; merge key.",
-            ),
-            "campaign_id": ("campaign.id", "Campaign that contains the ad."),
-            "ad_name": (
-                "ad_group_ad.ad.name",
-                "Ad name, which only some ad types have.",
-            ),
-            "ad_type": (
-                "ad_group_ad.ad.type",
-                "Ad type, such as RESPONSIVE_SEARCH_AD.",
-            ),
-            "status": (
-                "ad_group_ad.status",
-                "Status the advertiser set: ENABLED, PAUSED or REMOVED.",
-            ),
-            "approval_status": (
-                "ad_group_ad.policy_summary.approval_status",
-                "Policy approval status, such as APPROVED or DISAPPROVED.",
-            ),
-            "final_urls": (
-                "ad_group_ad.ad.final_urls",
-                "Landing page URLs, as a JSON list.",
-            ),
-        },
-        ("ad_group_id", "ad_id"),
-        "Google Ads ads, including removed ones, read in full by each load.",
-    ),
-}
-
-DATE: Fields = {
-    "date": ("segments.date", "Report day in the account time zone; merge key."),
-}
-METRICS: Fields = {
-    "impressions": ("metrics.impressions", "Times an ad was shown."),
-    "clicks": ("metrics.clicks", "Clicks on an ad."),
-    "cost_micros": (
-        "metrics.cost_micros",
-        "Cost in millionths of the account currency, as source text.",
-    ),
-    "conversions": (
-        "metrics.conversions",
-        (
-            "Conversions counted for bidding, attributed to the click or view day; "
-            "fractional under data-driven attribution."
-        ),
-    ),
-    "conversions_value": (
-        "metrics.conversions_value",
-        "Value of the conversions column, in the account currency.",
-    ),
-    "all_conversions": (
-        "metrics.all_conversions",
-        "All conversions, including those not counted for bidding.",
-    ),
-    "all_conversions_value": (
-        "metrics.all_conversions_value",
-        "Value of all conversions, in the account currency.",
-    ),
-    "view_through_conversions": (
-        "metrics.view_through_conversions",
-        "Conversions after an ad was shown but not clicked.",
-    ),
-}
-
-
-def _report(
-    resource: str, keys: Fields, description: str, without: tuple[str, ...] = ()
-) -> Query:
-    """A daily report of ``resource``: every metric except ``without``."""
-    kept = {name: field for name, field in METRICS.items() if name not in without}
-    return Query(resource, {**keys, **DATE, **kept}, (*keys, "date"), description)
-
-
-CAMPAIGN_KEY: Fields = {
-    "campaign_id": ("campaign.id", "Campaign of the row; merge key."),
-}
-REPORTS: dict[str, Query] = {
-    "campaign_daily": _report(
-        "campaign",
-        CAMPAIGN_KEY,
-        "Daily performance by campaign, the only report with all Performance Max "
-        "spend.",
-    ),
-    "ad_daily": _report(
-        "ad_group_ad",
-        {
-            "ad_group_id": ("ad_group.id", "Ad group of the ad; merge key."),
-            "ad_id": ("ad_group_ad.ad.id", "Ad of the row; merge key."),
-        },
-        "Daily performance by ad; Performance Max has no ad rows, so it does not "
-        "add up to campaign_daily.",
-    ),
-    "shopping_product_daily": _report(
-        "shopping_performance_view",
-        {
-            **CAMPAIGN_KEY,
-            "product_item_id": (
-                "segments.product_item_id",
-                "Merchant Center product item ID; merge key.",
-            ),
-        },
-        "Daily Shopping and Performance Max performance by campaign and product.",
-        # Google refuses view-through conversions on this view
-        # (PROHIBITED_METRIC_IN_SELECT_OR_WHERE_CLAUSE).
-        without=("view_through_conversions",),
-    ),
-    "keyword_daily": _report(
-        "keyword_view",
-        {
-            "ad_group_id": ("ad_group.id", "Ad group of the keyword; merge key."),
-            "criterion_id": (
-                "ad_group_criterion.criterion_id",
-                "Keyword criterion ID, unique within its ad group; merge key.",
-            ),
-            "keyword_text": (
-                "ad_group_criterion.keyword.text",
-                "Keyword text at extraction.",
-            ),
-            "match_type": (
-                "ad_group_criterion.keyword.match_type",
-                "Keyword match type: EXACT, PHRASE or BROAD.",
-            ),
-        },
-        "Daily performance by keyword.",
-    ),
-    "geo_daily": _report(
-        "geographic_view",
-        {
-            **CAMPAIGN_KEY,
-            "country_criterion_id": (
-                "geographic_view.country_criterion_id",
-                (
-                    "Country geo target constant ID, such as 2840 for the United "
-                    "States; merge key."
-                ),
-            ),
-            "location_type": (
-                "geographic_view.location_type",
-                (
-                    "Whether the country is where the user was or what they showed "
-                    "interest in; merge key."
-                ),
-            ),
-        },
-        "Daily performance by campaign and country.",
-    ),
-}
 
 
 class GoogleAdsError(requests.HTTPError):
@@ -390,15 +140,6 @@ def check(response: requests.Response, *_: object, **__: object) -> None:
     )
 
 
-def columns(table: Query) -> TTableSchemaColumns:
-    return text_columns({name: d for name, (_, d) in table.fields.items()}, table.key)
-
-
-def query(table: Query, where: str = "") -> str:
-    selected = ", ".join(field for field, _ in table.fields.values())
-    return f"SELECT {selected} FROM {table.resource} {where}".strip()
-
-
 def _camel(part: str) -> str:
     head, *rest = part.split("_")
     return head + "".join(word.title() for word in rest)
@@ -429,45 +170,14 @@ def _row(name: str, table: Query, row: Mapping[str, object]) -> dict[str, str | 
     return kept
 
 
-# The manifest: what this source can load, for any orchestrator.
-TABLES = (
-    *(Table(name, spec.key, None, spec.description) for name, spec in ENTITIES.items()),
-    *(
-        Table(name, spec.key, WINDOW_FIELD, spec.description)
-        for name, spec in REPORTS.items()
-    ),
-)
-
-CUSTOMER_COLUMN: TTableSchemaColumns = {
-    "customer_id": {
-        "data_type": "text",
-        "nullable": False,
-        "description": "Google Ads account the row belongs to.",
-    }
-}
-
-
 def windowed(time_zone: str) -> WindowedSource:
     """Google Ads behind the ``kit.windowed`` interface; a window's days are
     the days it touches in ``time_zone``."""
 
-    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        return read(env, days(start, end, time_zone))
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
+        return read_days(partial(read, env), start, end, time_zone)
 
-    return WindowedSource(SOURCE, TABLES, pipeline, window)
-
-
-def days(start: datetime, end: datetime, time_zone: str) -> tuple[date, date]:
-    """The first and last day ``[start, end)`` touches in ``time_zone``."""
-    zone = ZoneInfo(time_zone)
-    last = end - timedelta(microseconds=1)
-    return start.astimezone(zone).date(), last.astimezone(zone).date()
-
-
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    """The account's pipeline; its state belongs to the account and destination."""
-    customer = text_value(GOOGLE_ADS.read(env), "customer_id")
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=customer)
+    return WindowedSource(SOURCE, TABLES, window)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:

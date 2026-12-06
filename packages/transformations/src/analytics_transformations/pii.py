@@ -22,7 +22,6 @@ from analytics_transformations.layer_dependencies import (
 )
 from analytics_transformations.manifest_values import (
     Problem,
-    first,
     mapping,
     read_json,
     sequence,
@@ -57,11 +56,6 @@ def pii_problems(data: object) -> list[Problem]:
         if node.get("resource_type") in _GOVERNED_KINDS:
             found.extend(Problem(RULE, key, message) for message in _columns(key, node))
     return found
-
-
-def check_pii(data: object) -> None:
-    """Reject missing or non-boolean PII classifications."""
-    first(pii_problems(data))
 
 
 def _inventory_problems(entries: list[tuple[str, object]]) -> list[Problem]:

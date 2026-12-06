@@ -5,8 +5,6 @@ sources:
   database: '{{ ''raw_klaviyo'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
   schema: raw_klaviyo
-  config:
-    meta: {raw_file: klaviyo/local/klaviyo.duckdb}
   tables:
   - name: account
     description: 'The Klaviyo account the API key belongs to.'

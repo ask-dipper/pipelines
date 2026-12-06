@@ -18,3 +18,5 @@
 **/transform/logs
 **/transform/.user.yml
 **/*.duckdb*
+# macOS Finder files; the root .gitignore ignores them, so the check base never has them.
+**/.DS_Store

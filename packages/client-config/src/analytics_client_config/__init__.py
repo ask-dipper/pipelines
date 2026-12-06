@@ -179,11 +179,12 @@ def _sources(reader: Reader, registry: SourceRegistry) -> Sources:
     parsed: dict[str, object] = {}
     for name, declaration in registry.declarations.items():
         if declaration.takes_connections:
-            parsed[name] = connections(
-                reader.child(name),
-                declaration.parse,
-                declaration.flat_settings,
+            found = connections(
+                reader.child(name), declaration.parse, declaration.flat_settings
             )
+            if declaration.check_connections is not None:
+                declaration.check_connections(reader.child(name), found)
+            parsed[name] = found
         else:
             parsed[name] = (
                 declaration.parse(reader.child(name)) if reader.has(name) else None
@@ -245,14 +246,6 @@ def _parse(
     if warehouse not in WAREHOUSES:
         raise root.error(f"must be one of {', '.join(WAREHOUSES)}", "warehouse")
     sources = _sources(root.child("sources"), registry)
-    taken = {
-        *registry.source_names,
-        *registry.connectors.values(),
-    }
-    reserved_prefixes = {
-        *(f"{source}_" for source in registry.connection_sources),
-        *(f"{connector}_" for connector in registry.connection_connectors),
-    }
     return ClientConfig(
         client=root.text("client", _SLUG),
         reporting_time_zone=zone,
@@ -261,7 +254,7 @@ def _parse(
         alerts=alerts(root.child("alerts")),
         dbt=dbt(root.child("dbt")),
         ducklake=ducklake(root, warehouse),
-        pipes=parse_pipes(root.child("pipes"), taken, reserved_prefixes),
+        pipes=parse_pipes(root.child("pipes"), registry.claims),
     )
 
 
@@ -272,8 +265,11 @@ def config_path(env: Mapping[str, str]) -> Path:
     return path
 
 
-def load(env: Mapping[str, str]) -> ClientConfig:
-    """Read the file ``ANALYTICS_CLIENT_CONFIG`` names, or the default path."""
+def load(
+    env: Mapping[str, str], *, registry: SourceRegistry = DEFAULT_REGISTRY
+) -> ClientConfig:
+    """Read the file ``ANALYTICS_CLIENT_CONFIG`` names, or the default path,
+    with the sources ``registry`` declares."""
     path = config_path(env)
     try:
         text = path.read_text()
@@ -282,7 +278,10 @@ def load(env: Mapping[str, str]) -> ClientConfig:
             f"{path}: client configuration is unreadable; mount client.yaml "
             f"there or set {CONFIG_VARIABLE}"
         ) from None
-    return replace(parse(text, str(path)), pipe_repository=PipeRepository.from_env(env))
+    return replace(
+        parse(text, str(path), registry=registry),
+        pipe_repository=PipeRepository.from_env(env),
+    )
 
 
 __all__ = [

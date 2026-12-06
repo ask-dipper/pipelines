@@ -1,11 +1,11 @@
 {#-
   ADR 0029: on the local DuckDB target, attach each source's raw file read-only.
-  A source names its file in meta.raw_file, relative to DBT_RAW_ROOT, and its
-  database alias in `database`. A missing file is never created; the run fails
-  only when a selected node reads that source.
+  One rule names it (ADR 0070): a source that reads database raw_<name> reads
+  the loader's file <name>/local/<name>.duckdb under DBT_RAW_ROOT. A missing
+  file is never created; the run fails only when a selected node reads that
+  source.
   ADR 0067: a source marked meta.connections reads each enabled connection's
-  file, <source>_<name>/local/<source>_<name>.duckdb, as database
-  raw_<source>_<name>. A connection whose
+  file the same way, as database raw_<source>_<name>. A connection whose
   file is missing is left out of union_connections() instead.
 -#}
 {% macro attach_raw_files() %}
@@ -15,16 +15,16 @@
   {%- set optional = {} -%}
   {%- for source in graph.sources.values() if source.meta.get('connections') -%}
     {%- for name in enabled_connections(source.source_name) -%}
-      {%- set stem = source.source_name ~ '_' ~ name -%}
-      {%- do optional.update({'raw_' ~ stem: root ~ '/' ~ stem ~ '/local/' ~ stem ~ '.duckdb'}) -%}
+      {%- set dataset = 'raw_' ~ source.source_name ~ '_' ~ name -%}
+      {%- do optional.update({dataset: _raw_file(root, dataset)}) -%}
     {%- endfor -%}
   {%- endfor -%}
   {%- do files.update(optional) -%}
   {%- for source in graph.sources.values() if source.database != target.database and not source.meta.get('connections') -%}
-    {%- if not source.meta.get('raw_file') -%}
-      {{ exceptions.raise_compiler_error("Source " ~ source.source_name ~ " reads database " ~ source.database ~ " but names no meta.raw_file") }}
+    {%- if not source.database.startswith('raw_') -%}
+      {{ exceptions.raise_compiler_error("Source " ~ source.source_name ~ " reads database " ~ source.database ~ ", which names no raw dataset: name it raw_<name>, the dataset its loader writes") }}
     {%- endif -%}
-    {%- do files.update({source.database: root ~ '/' ~ source.meta.raw_file}) -%}
+    {%- do files.update({source.database: _raw_file(root, source.database)}) -%}
   {%- endfor -%}
   {%- set missing = {} -%}
   {%- for alias, path in files.items() -%}
@@ -49,4 +49,10 @@
       {%- if node -%}{%- do queue.extend(node.depends_on.nodes) -%}{%- endif -%}
     {%- endfor -%}
   {%- endif -%}
+{% endmacro %}
+
+{#- The file under root that the loader of dataset raw_<name> writes. -#}
+{% macro _raw_file(root, dataset) %}
+  {%- set name = dataset[4:] -%}
+  {{- return(root ~ '/' ~ name ~ '/local/' ~ name ~ '.duckdb') -}}
 {% endmacro %}

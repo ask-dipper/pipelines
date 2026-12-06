@@ -2,7 +2,6 @@
 local DuckDB is the destination, with no credentials or paid queries."""
 
 import json
-from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -12,7 +11,7 @@ from typing import cast
 import pytest
 import sqlalchemy as sa
 from analytics_client_config import SqlTable
-from dlt.pipeline.pipeline import Pipeline
+from dlt.extract.source import DltSource
 
 from analytics_ingestion.bigquery.source import connect, engine_from_info
 from analytics_ingestion.kit.runtime import target
@@ -132,6 +131,32 @@ def test_the_keys_of_a_windowed_table_prune_rows_deleted_at_the_source(
     assert rows(tmp_path, "select order_id from raw_bigquery_goodday.orders") == [(2,)]
 
 
+def test_camel_case_key_and_window_columns_prune_by_their_loaded_names(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """dlt loads ``orderId`` as ``order_id``, so prune must ask for that."""
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    fake.run(
+        'create table "camelOrders" ("orderId" integer not null, '
+        '"updatedAt" timestamp)',
+        "insert into \"camelOrders\" values (1, '2026-01-05 01:00:00.000000'),"
+        " (2, '2026-01-05 02:00:00.000000')",
+    )
+    connection = replace(
+        CONNECTION,
+        tables={"camelOrders": SqlTable("updatedAt", ("orderId",))},
+    )
+    env = environment(tmp_path)
+    _ = load(goodday(connection), env, (START, END), ["camelOrders"])
+    fake.run('delete from "camelOrders" where "orderId" = 1')
+
+    _ = load(goodday(connection), env, (START, END), ["camelOrders_keys"])
+
+    assert rows(tmp_path, "select order_id from raw_bigquery_goodday.camel_orders") == [
+        (2,)
+    ]
+
+
 def test_first_keys_only_load_prunes_migrated_orders(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -160,14 +185,12 @@ def test_first_keys_only_load_prunes_migrated_orders(
         )
     )
 
-    def old_pipeline(env: Mapping[str, str]) -> Pipeline:
-        return target(env, "goodday").source_pipeline(
-            "raw_goodday", scope="source-project.merchant_fixture"
-        )
-
     source = goodday()
-    legacy = replace(source, pipeline=old_pipeline)
-    _ = load(legacy, env, (START, END), ["orders"])
+    read = source.read(env, START, END)
+    assert isinstance(read, DltSource)
+    # As release 1.x wrote it, before the connection's schema was renamed.
+    legacy = target(env, "goodday").pipeline("goodday", "raw_goodday")
+    _ = legacy.run(read.with_resources("orders"))
     [migration] = migrate_source(env, source.name)
     assert "orders" in migration.tables_copied
     fake.run("delete from orders where order_id = 1")
@@ -320,20 +343,48 @@ def test_window_bounds_take_the_window_columns_type() -> None:
     now = datetime(2026, 1, 6, 9, 30, tzinfo=UTC)
 
     # BigQuery's TIMESTAMP is an instant; the source reads it with a time zone.
-    assert bounds(sa.TIMESTAMP(timezone=True), start, now) == (start, now)
+    assert bounds(sa.TIMESTAMP(timezone=True), start, now, "UTC") == (start, now)
     # DATETIME has no time zone: the bounds are UTC wall-clock times.
-    assert bounds(sa.DATETIME(), start, now) == (
+    assert bounds(sa.DATETIME(), start, now, "UTC") == (
         start.replace(tzinfo=None),
         now.replace(tzinfo=None),
     )
-    # A day is in the window when its midnight is.
-    assert bounds(sa.DATE(), start, now) == (date(2026, 1, 5), date(2026, 1, 7))
-    assert bounds(sa.DATE(), start, start.replace(day=6)) == (
+    # A date reads every reporting day the window touches.
+    assert bounds(sa.DATE(), start, now, "UTC") == (date(2026, 1, 5), date(2026, 1, 7))
+    assert bounds(sa.DATE(), start, start.replace(day=6), "UTC") == (
         date(2026, 1, 5),
         date(2026, 1, 6),
     )
     with pytest.raises(ValueError, match="date or timestamp"):
-        _ = bounds(sa.String(), start, now)
+        _ = bounds(sa.String(), start, now, "UTC")
+
+
+@pytest.mark.parametrize(
+    ("time_zone", "midnight"),
+    [("America/New_York", 5), ("Asia/Tokyo", -9)],
+)
+def test_a_date_window_rereads_yesterday_in_full_either_side_of_utc(
+    time_zone: str, midnight: int
+) -> None:
+    """A daily refresh at 06:00 on Jan 6 with one day reread starts at local
+    midnight on Jan 5, which is not UTC midnight; it reads Jan 5 and 6."""
+    start = datetime(2026, 1, 5, tzinfo=UTC) + timedelta(hours=midnight)
+    run = datetime(2026, 1, 6, 6, tzinfo=UTC) + timedelta(hours=midnight)
+
+    assert bounds(sa.DATE(), start, run, time_zone) == (
+        date(2026, 1, 5),
+        date(2026, 1, 7),
+    )
+
+
+def test_a_reread_inside_one_day_reads_that_days_date() -> None:
+    start = datetime(2026, 1, 6, 14, tzinfo=UTC)
+    run = datetime(2026, 1, 6, 15, tzinfo=UTC)
+
+    assert bounds(sa.DATE(), start, run, "America/New_York") == (
+        date(2026, 1, 6),
+        date(2026, 1, 7),
+    )
 
 
 def test_settings_are_checked_before_any_query(tmp_path: Path) -> None:
@@ -345,12 +396,3 @@ def test_settings_are_checked_before_any_query(tmp_path: Path) -> None:
     key.unlink()
     with pytest.raises(ValueError, match="bigquery_goodday.json"):
         _ = connect(env, "goodday", CONNECTION)
-
-
-def test_pipeline_state_is_kept_apart_per_project_and_dataset(tmp_path: Path) -> None:
-    env = environment(tmp_path)
-    other = replace(CONNECTION, dataset="another")
-
-    names = {goodday(c).pipeline(env).pipeline_name for c in (CONNECTION, other)}
-
-    assert len(names) == 2

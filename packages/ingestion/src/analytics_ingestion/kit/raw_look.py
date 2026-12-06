@@ -124,5 +124,4 @@ def look_at(env: Mapping[str, str], dataset: str, table: str | None = None) -> R
             "The local target keeps raw data in a DuckDB file per source, not a "
             "warehouse. Open the file, or look on development or production."
         )
-    pipeline = where.pipeline("raw_look", dataset)
-    return look(pipeline.destination, dataset, table)
+    return look(where.destination(), dataset, table)

@@ -7,9 +7,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
 
-from analytics_ingestion.kit.runtime import Target
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.extract import REQUIRED_SCOPES
 from analytics_ingestion.shopify.jsonvalue import (
@@ -31,7 +29,6 @@ from analytics_ingestion.shopify.queries import (
     REFUND_CHILD_FIELDS,
     REFUND_CHILD_PAGE,
 )
-from analytics_ingestion.shopify.settings import Settings, ShopifyCredentials
 from tests.extras_fakes import EMPTY, route_extras
 from tests.shopify_search import matches
 
@@ -394,23 +391,7 @@ def _info(page: list[tuple[str, JsonObject]], more: bool) -> JsonObject:
 
 
 def _ids(variables: JsonObject) -> list[object]:
-    value = variables.get("ids")
-    assert isinstance(value, list)
-    return list(value)  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
-
-
-def local_settings(name: str, root: Path) -> Settings:
-    """Local settings that load ``root / f"{name}.duckdb"`` into ``{name}_raw``."""
-    return Settings(
-        credentials=ShopifyCredentials(DOMAIN, "fixture-token-not-a-secret"),
-        dataset=f"{name}_raw",
-        target=Target(name, "local", root, None),
-    )
-
-
-def settings(root: Path) -> Settings:
-    """Local settings that load ``root / "shopify_orders.duckdb"``."""
-    return local_settings("shopify_orders", root)
+    return as_list(variables.get("ids"), "ids")
 
 
 def graphql_post(

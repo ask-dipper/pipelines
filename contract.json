@@ -4410,10 +4410,6 @@
           {
             "name": "title",
             "type": "varchar"
-          },
-          {
-            "name": "company_contact_position",
-            "type": "bigint"
           }
         ],
         "stg_shopify_customers__customers": [

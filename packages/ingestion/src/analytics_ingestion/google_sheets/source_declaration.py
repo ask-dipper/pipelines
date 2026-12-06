@@ -1,7 +1,6 @@
 """Google Sheets connector declaration for ingestion."""
 
 from collections.abc import Mapping
-from datetime import date
 
 from analytics_client_config import ClientConfig
 from analytics_client_config.sources import google_sheets as google_sheets_config
@@ -40,7 +39,6 @@ SOURCE = SourceDeclaration(
     settings=SETTINGS,
     loader=_loader,
     declared_columns=None,
-    first_day_override=date(1970, 1, 1),
     lists_tables=True,
     job_per_table=True,
 )

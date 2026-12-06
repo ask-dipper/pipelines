@@ -49,7 +49,7 @@ def test_a_plan_can_set_days_per_run_and_api_budget(
     assert job.tags[API_BUDGET] == "shopifyql"
 
     with pytest.raises(ValueError, match="days_per_run"):
-        Plan(date(2026, 7, 1), Load(JOB, "raw_fake"), None, days_per_run=0)
+        Plan(date(2026, 7, 1), Load(JOB, "raw_roster"), None, days_per_run=0)
 
 
 @pytest.mark.usefixtures("env")
@@ -108,10 +108,10 @@ def test_weekly_refresh_keeps_larger_rerun_days(
         zone="America/New_York",
     )
     recorder = Recorder()
-    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
+    source = WindowedSource(NAME, TABLES, recorder.read)
     plan = Plan(
         FIRST,
-        Load(JOB, "raw_fake"),
+        Load(JOB, "raw_roster"),
         Refresh("weekly"),
         rerun_days=10,
     )
@@ -137,8 +137,22 @@ def _tick_at(
     return request
 
 
+def _spans_at(
+    schedule: dg.ScheduleDefinition, instance: dg.DagsterInstance, at: datetime
+) -> list[tuple[str, str]]:
+    """The day ranges of every run one tick asks for, in order."""
+    with dg.build_schedule_context(
+        instance=instance, scheduled_execution_time=at
+    ) as context:
+        data = schedule.evaluate_tick(context)
+    return [
+        (request.tags[RANGE_START], request.tags[RANGE_END])
+        for request in data.run_requests or []
+    ]
+
+
 @pytest.mark.usefixtures("env")
-def test_refresh_bounds_recovery_and_withholds_coverage_across_large_gap(
+def test_refresh_fills_a_large_gap_oldest_first_a_bounded_span_at_a_time(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     clock = [datetime(2026, 7, 2, 16, tzinfo=UTC)]
@@ -158,21 +172,21 @@ def test_refresh_bounds_recovery_and_withholds_coverage_across_large_gap(
 
     with dg.instance_for_test() as instance:
         assert run(defs, instance, ("2026-07-01", "2026-07-01")).success
-        request = _tick_at(schedule, instance, datetime(2026, 7, 15, 15, tzinfo=UTC))
-        assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
-            "2026-07-14",
-            "2026-07-15",
+        # Days 2 to 14 never loaded: a run starts at the first of them and
+        # reads at most days_per_run days besides it, beside the usual run.
+        gap, recent = _spans_at(
+            schedule, instance, datetime(2026, 7, 15, 15, tzinfo=UTC)
         )
+        assert gap == ("2026-07-02", "2026-07-05")
+        assert recent == ("2026-07-14", "2026-07-15")
         clock[0] = datetime(2026, 7, 15, 15, tzinfo=UTC)
-        assert run(
-            defs,
-            instance,
-            (request.tags[RANGE_START], request.tags[RANGE_END]),
-        ).success
+        assert run(defs, instance, gap).success
 
-    # Run 1 published coverage through 2026-07-01; Run 2 must not advance
-    # coverage past the unmaterialized gap (2026-07-02..2026-07-13).
-    assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 2, 4, tzinfo=UTC)}
+        following = _spans_at(schedule, instance, datetime(2026, 7, 16, 15, tzinfo=UTC))
+        assert following == [("2026-07-06", "2026-07-09"), ("2026-07-15", "2026-07-16")]
+
+    # Coverage moves on with each filled span, never past a day not yet read.
+    assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 6, 4, tzinfo=UTC)}
 
     clock[0] = datetime(2026, 7, 1, 16, tzinfo=UTC)
     bounded_path = tmp_path / "bounded"
@@ -184,16 +198,14 @@ def test_refresh_bounds_recovery_and_withholds_coverage_across_large_gap(
         zone="America/New_York",
     )
     bounded_rec = Recorder()
-    bounded_source = WindowedSource(
-        NAME, TABLES, bounded_rec.pipeline, bounded_rec.read
-    )
+    bounded_source = WindowedSource(NAME, TABLES, bounded_rec.read)
     bounded_defs = partitioned_capture(
         config,
         dict(os.environ),
         bounded_source,
         Plan(
             FIRST,
-            Load(JOB, "raw_fake"),
+            Load(JOB, "raw_roster"),
             Refresh("daily"),
             rerun_days=7,
             days_per_run=7,
@@ -203,31 +215,18 @@ def test_refresh_bounds_recovery_and_withholds_coverage_across_large_gap(
     assert isinstance(bounded_sched, dg.ScheduleDefinition)
     with dg.instance_for_test() as instance:
         assert run(bounded_defs, instance, ("2026-07-01", "2026-07-01")).success
-        within_cap = _tick_at(
-            bounded_sched, instance, datetime(2026, 7, 9, 15, tzinfo=UTC)
-        )
-        after_partial_predecessor = _tick_at(
-            bounded_sched, instance, datetime(2026, 7, 10, 15, tzinfo=UTC)
-        )
-        beyond_cap = _tick_at(
-            bounded_sched, instance, datetime(2026, 7, 11, 15, tzinfo=UTC)
-        )
+        ticks = [
+            _spans_at(bounded_sched, instance, datetime(2026, 7, day, 15, tzinfo=UTC))
+            for day in (9, 10, 11)
+        ]
 
-    assert (within_cap.tags[RANGE_START], within_cap.tags[RANGE_END]) == (
-        "2026-07-01",
-        "2026-07-09",
-    )
-    assert (
-        after_partial_predecessor.tags[RANGE_START],
-        after_partial_predecessor.tags[RANGE_END],
-    ) == (
-        "2026-07-02",
-        "2026-07-10",
-    )
-    assert (beyond_cap.tags[RANGE_START], beyond_cap.tags[RANGE_END]) == (
-        "2026-07-04",
-        "2026-07-11",
-    )
+    # July 1 was read in part and July 2 never: a run reads again from July 1,
+    # up to the usual week, which ends today. Neither ages out of recovery.
+    assert ticks == [
+        [("2026-07-01", "2026-07-01"), ("2026-07-02", "2026-07-09")],
+        [("2026-07-01", "2026-07-02"), ("2026-07-03", "2026-07-10")],
+        [("2026-07-01", "2026-07-03"), ("2026-07-04", "2026-07-11")],
+    ]
 
 
 def _utc_plan(
@@ -250,14 +249,14 @@ def _utc_plan(
         zone="UTC",
     )
     recorder = Recorder()
-    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
+    source = WindowedSource(NAME, TABLES, recorder.read)
     defs = partitioned_capture(
         config,
         dict(os.environ),
         source,
         Plan(
             FIRST,
-            Load(JOB, "raw_fake"),
+            Load(JOB, "raw_roster"),
             Refresh("daily"),
             rerun_days=2,
             days_per_run=7,
@@ -319,18 +318,16 @@ def test_refresh_recovers_when_last_completed_day_immediately_precedes_recovery_
         }
 
         # July 1 immediately precedes the 7-day recovery window (July 2-8) on July 9,
-        # so the tick must pull the start back to July 2 rather than July 7.
+        # so the tick must pull the start back to July 2 rather than July 7, and
+        # a day later July 2 is still the first day never read.
         clock[0] = datetime(2026, 7, 9, 10, tzinfo=UTC)
         refresh = _tick_at(schedule, instance, clock[0])
         assert (refresh.tags[RANGE_START], refresh.tags[RANGE_END]) == (
             "2026-07-02",
             "2026-07-09",
         )
-        beyond = _tick_at(schedule, instance, datetime(2026, 7, 10, 10, tzinfo=UTC))
-        assert (beyond.tags[RANGE_START], beyond.tags[RANGE_END]) == (
-            "2026-07-08",
-            "2026-07-10",
-        )
+        beyond = _spans_at(schedule, instance, datetime(2026, 7, 10, 10, tzinfo=UTC))
+        assert beyond == [("2026-07-02", "2026-07-07"), ("2026-07-08", "2026-07-10")]
         assert run(
             defs, instance, (refresh.tags[RANGE_START], refresh.tags[RANGE_END])
         ).success
@@ -402,37 +399,30 @@ def test_refresh_recovers_missing_day_when_preceding_partition_is_partial(
             NAME: datetime(2026, 7, 1, 10, tzinfo=UTC)
         }
 
-        # While July 1 preceding the 7-day window is partial, missed days in
-        # the window still recover inside the cap before aging out on July 10.
+        # July 1, read in part before the missed days, is read again with
+        # them, and on July 10 too: neither ages out.
         clock[0] = datetime(2026, 7, 9, 10, tzinfo=UTC)
-        before_gap = _tick_at(schedule, instance, clock[0])
-        assert (before_gap.tags[RANGE_START], before_gap.tags[RANGE_END]) == (
-            "2026-07-02",
-            "2026-07-09",
-        )
-        aged_out = _tick_at(schedule, instance, datetime(2026, 7, 10, 10, tzinfo=UTC))
-        assert (aged_out.tags[RANGE_START], aged_out.tags[RANGE_END]) == (
-            "2026-07-08",
-            "2026-07-10",
-        )
+        before_gap = _spans_at(schedule, instance, clock[0])
+        assert before_gap == [
+            ("2026-07-01", "2026-07-06"),
+            ("2026-07-07", "2026-07-09"),
+        ]
+        later = _spans_at(schedule, instance, datetime(2026, 7, 10, 10, tzinfo=UTC))
+        assert later == [("2026-07-01", "2026-07-07"), ("2026-07-08", "2026-07-10")]
 
-        # Skip July 2 while July 1 preceding the 7-day window is partial.
+        # Skip July 2 while July 1 is partial.
         assert run(defs, instance, ("2026-07-03", "2026-07-08")).success
         assert coverage(database(tmp_path)) == {
             NAME: datetime(2026, 7, 1, 10, tzinfo=UTC)
         }
 
-        refresh = _tick_at(schedule, instance, clock[0])
-        assert (refresh.tags[RANGE_START], refresh.tags[RANGE_END]) == (
-            "2026-07-02",
-            "2026-07-09",
-        )
-        assert run(
-            defs, instance, (refresh.tags[RANGE_START], refresh.tags[RANGE_END])
-        ).success
+        spans = _spans_at(schedule, instance, clock[0])
+        assert spans == before_gap
+        for span in spans:
+            assert run(defs, instance, span).success
 
-    # Coverage remains withheld until July 1 is backfilled completely.
-    assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 1, 10, tzinfo=UTC)}
+    # Coverage moves on once July 1 is read again in full.
+    assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 9, 10, tzinfo=UTC)}
 
 
 @pytest.mark.usefixtures("env")

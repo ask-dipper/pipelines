@@ -11,11 +11,12 @@ two versions of an order.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from functools import partial
 from itertools import batched
 
 from analytics_ingestion.shopify.client import ShopifyClient
 from analytics_ingestion.shopify.errors import SourceError
-from analytics_ingestion.shopify.extract import next_cursor
+from analytics_ingestion.shopify.extract import nodes
 from analytics_ingestion.shopify.graphql import rest
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -139,27 +140,25 @@ class _Extras:
     ) -> list[JsonObject]:
         seen: dict[str, JsonObject] = {}
         for fo in fulfillment_orders:
-            fo_id = required_str(fo, "id")
-            cursor: str | None = None
-            cursors: set[str] = set()
-            while True:
-                data = self.client.query(
-                    fulfillment_order_fulfillments_query(),
-                    {"id": fo_id, "after": cursor},
-                    path="order_fulfillments:fulfillment_order",
-                )
-                node = data.get("node")
-                if node is None:
-                    raise _Moved
-                fo_node = as_object(node, "FulfillmentOrder")
-                self._check(fo_node.get("order"))
-                page = as_object(fo_node.get("fulfillments"), "fulfillments")
-                for item in objects(page.get("nodes"), "fulfillments"):
-                    seen.setdefault(required_str(item, "id"), item)
-                cursor = next_cursor(page, cursors, "fulfillments")
-                if cursor is None:
-                    break
+            page = partial(self._fulfillment_page, required_str(fo, "id"))
+            for item in nodes(page, "fulfillments"):
+                seen.setdefault(required_str(item, "id"), item)
         return list(seen.values())
+
+    def _fulfillment_page(self, fo_id: str, after: str | None) -> JsonObject:
+        """A page of a fulfillment order's fulfillments, after checking the
+        fulfillment order still belongs to this order."""
+        data = self.client.query(
+            fulfillment_order_fulfillments_query(),
+            {"id": fo_id, "after": after},
+            path="order_fulfillments:fulfillment_order",
+        )
+        node = data.get("node")
+        if node is None:
+            raise _Moved
+        fo_node = as_object(node, "FulfillmentOrder")
+        self._check(fo_node.get("order"))
+        return as_object(fo_node.get("fulfillments"), "fulfillments")
 
     def _connection(self, name: str) -> list[JsonObject]:
         def fetch(cursor: str) -> JsonObject:

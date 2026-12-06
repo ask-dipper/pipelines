@@ -12,14 +12,11 @@ model schema (a logical collection such as ``staging``) has one
 ``meta.schema_description``, set beside ``+schema`` in ``dbt_project.yml``.
 """
 
-from dataclasses import dataclass
-
 from analytics_transformations.layer_dependencies import governed_projects
 from analytics_transformations.manifest_values import (
     Problem,
     blocking_tests,
     check_blocking,
-    first,
     has_unique_check,
     identifier,
     mapping,
@@ -31,24 +28,14 @@ DECLARATIONS = "model_declarations"
 DOCUMENTATION = "documentation"
 
 
-@dataclass(frozen=True)
-class ModelDeclaration:
-    model_id: str
-    owner: str
-    grain: str
-    key: tuple[str, ...]
-    no_unique_key_reason: str | None
-
-
-def _declaration(
+def _check_declaration(
     model_id: str, node: dict[str, object], tests: dict[str, dict[str, object]]
-) -> ModelDeclaration:
+) -> None:
     meta = mapping(mapping(node.get("config")).get("meta", {}))
     missing = [name for name in ("owner", "grain") if not _described(meta.get(name))]
     if missing:
         raise ValueError(f"{model_id}: declare meta {' and '.join(missing)}")
-    owner = text(meta.get("owner"))
-    grain = text(meta.get("grain"))
+    _ = text(meta.get("owner")), text(meta.get("grain"))
     has_key = "key" in meta
     reason = meta.get("no_unique_key_reason")
     if has_key == (reason is not None):
@@ -56,22 +43,22 @@ def _declaration(
             f"{model_id}: declare exactly one of meta key or no_unique_key_reason"
         )
     if reason is not None:
-        _ = blocking_tests(model_id, tests)
-        return ModelDeclaration(model_id, owner, grain, (), text(reason))
+        _ = text(reason), blocking_tests(model_id, tests)
+        return
     key = tuple(identifier(item) for item in sequence(meta.get("key")))
     columns = set(mapping(node.get("columns", {})))
     if not key or len(set(key)) != len(key) or not set(key) <= columns:
         raise ValueError(f"{model_id}: key must name distinct documented columns")
     found = blocking_tests(model_id, tests)
     if not set(key) <= found.not_null:
-        raise ValueError(f"{model_id}: key columns need blocking not-null tests")
+        raise ValueError(
+            f"{model_id}: key columns need blocking not-null tests{found.note()}"
+        )
     if not has_unique_check(found, key):
         raise ValueError(
             f"{model_id}: key needs a blocking unique test, or for a composite "
-            "key a blocking unique_combination test "
-            "over the key"
+            f"key a blocking unique_combination test over the key{found.note()}"
         )
-    return ModelDeclaration(model_id, owner, grain, key, None)
 
 
 def _governed(
@@ -96,16 +83,6 @@ def _governed(
     return models, tests
 
 
-def declarations(data: object) -> tuple[ModelDeclaration, ...]:
-    """Return governed model declarations or raise ValueError."""
-    models, tests = _governed(data)
-    for test_id, test in tests.items():
-        _ = check_blocking(test_id, test)
-    return tuple(
-        _declaration(model_id, node, tests) for model_id, node in models.items()
-    )
-
-
 def declaration_problems(data: object) -> list[Problem]:
     """Every governed model's and data test's broken declaration, one each."""
     models, tests = _governed(data)
@@ -117,7 +94,7 @@ def declaration_problems(data: object) -> list[Problem]:
             found.append(Problem(DECLARATIONS, test_id, str(error)))
     for model_id, node in models.items():
         try:
-            _ = _declaration(model_id, node, tests)
+            _check_declaration(model_id, node, tests)
         except ValueError as error:
             found.append(Problem(DECLARATIONS, model_id, str(error)))
     return found
@@ -180,9 +157,3 @@ def _source_problems(data: object, projects: frozenset[str]) -> list[Problem]:
                 )
             )
     return found
-
-
-def check_documentation(data: object) -> None:
-    """Raise ValueError unless governed models, schemas and sources are
-    described. Column descriptions are checked with column declarations."""
-    first(documentation_problems(data))

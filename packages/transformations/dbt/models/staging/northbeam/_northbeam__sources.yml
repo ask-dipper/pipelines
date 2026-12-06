@@ -5,8 +5,6 @@ sources:
   database: '{{ ''raw_northbeam'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
   schema: raw_northbeam
-  config:
-    meta: {raw_file: northbeam/local/northbeam.duckdb}
   tables:
   - name: sales
     description: 'Northbeam attributed ad performance per day, model, mode and window: cash and the 1, 7 and 30 day accrual windows. Each load of a day replaces all of that day''s rows, so restated numbers and rows Northbeam no longer reports are replaced too.'

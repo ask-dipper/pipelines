@@ -23,7 +23,7 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
 )
 from analytics_ingestion.shopify.queries import SHOP_IDENTITY, format_instant
-from analytics_ingestion.shopify.settings import Settings
+from analytics_ingestion.shopify.settings import ShopifyCredentials
 
 # Fulfillment orders are filtered by these scopes rather than refused, so a
 # missing grant would silently drop them.
@@ -75,7 +75,7 @@ class Shop:
     """The configured shop: one client, and the shop's ID once the credential
     is checked to reach it with the ``scopes`` a source needs."""
 
-    settings: Settings
+    credentials: ShopifyCredentials
     scopes: frozenset[str]
     limits: ExecutionLimits
     transport: Transport | None
@@ -83,10 +83,9 @@ class Shop:
 
     @cached_property
     def client(self) -> ShopifyClient:
-        credentials = self.settings.credentials
         return ShopifyClient(
-            credentials.shop_domain,
-            credentials.access_token,
+            self.credentials.shop_domain,
+            self.credentials.access_token,
             Budget(self.limits, sleeper=self.sleeper),
             self.transport,
         )
@@ -113,6 +112,25 @@ def next_cursor(page: JsonObject, seen: set[str], label: str) -> str | None:
         raise SourceError(f"Nonadvancing {label} cursor")
     seen.add(cursor)
     return cursor
+
+
+def nodes(
+    fetch: Callable[[str | None], JsonObject | None],
+    label: str,
+    after: str | None = None,
+) -> Iterator[JsonObject]:
+    """Every node of the ``label`` connection, page by page from the one after
+    ``after``. ``fetch`` reads the connection's page after a cursor, or returns
+    None when the node that holds the connection has gone, which ends it."""
+    cursors: set[str] = set() if after is None else {after}
+    while True:
+        page = fetch(after)
+        if page is None:
+            return
+        yield from objects(page.get("nodes"), label)
+        after = next_cursor(page, cursors, label)
+        if after is None:
+            return
 
 
 def listing(

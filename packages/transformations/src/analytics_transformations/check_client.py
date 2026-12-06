@@ -32,7 +32,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import duckdb
-from analytics_client_config import ConfigError
+from analytics_client_config import ConfigError, raw_dataset_name
 
 from analytics_transformations.client_dbt import ENABLED_SOURCES, dbt_env, executable
 from analytics_transformations.manifest_checks import check_manifest
@@ -59,12 +59,12 @@ def create_raw(
     """Create every source in ``manifest`` as an empty table of its declared columns.
 
     A source in the warehouse's own database is created there. A source in
-    another database is created in its ``meta.raw_file`` under ``raw_root``,
-    which ``attach_raw_files()`` attaches under that database name. A source
-    marked ``meta.connections`` (ADR 0067) is created once for each of its
-    connections in ``enabled``, the ``ANALYTICS_ENABLED_SOURCES`` entries:
-    ``<source>.<name>`` in ``raw_<source>_<name>`` of
-    ``<source>_<name>/local/<source>_<name>.duckdb``.
+    database ``raw_<name>`` is created in ``<name>/local/<name>.duckdb`` under
+    ``raw_root``, the file its loader writes, which ``attach_raw_files()``
+    attaches under that database name. A source marked ``meta.connections``
+    (ADR 0067) is created once for each of its connections in ``enabled``, the
+    ``ANALYTICS_ENABLED_SOURCES`` entries: ``<source>.<name>`` in
+    ``raw_<source>_<name>``, in that dataset's file.
     """
     tables: defaultdict[Path, list[str]] = defaultdict(list)
     for unique_id, value in mapping(mapping(manifest).get("sources")).items():
@@ -108,24 +108,25 @@ def _declared_columns(name: str, source: Mapping[str, object]) -> list[str]:
     return columns
 
 
+def _raw_file(raw_root: Path, dataset: str) -> Path:
+    """The file under ``raw_root`` that the loader of ``dataset``,
+    raw_<name>, writes: <name>/local/<name>.duckdb."""
+    name = dataset.removeprefix("raw_")
+    return raw_root / name / "local" / f"{name}.duckdb"
+
+
 def _connection_locations(
     source: Mapping[str, object], raw_root: Path, enabled: Sequence[str]
 ) -> list[tuple[Path, str]]:
     """Where each enabled connection of a source marked meta.connections
-    loads: raw_<source>_<name> in <source>_<name>/local/<source>_<name>.duckdb."""
-    source_name = text(source.get("source_name"))
-    prefix = f"{source_name}."
-    return [
-        (
-            raw_root
-            / f"{source_name}_{name}"
-            / "local"
-            / f"{source_name}_{name}.duckdb",
-            f"raw_{source_name}_{name}",
-        )
+    loads: its dataset, raw_<source>_<name>, in that dataset's raw file."""
+    prefix = f"{text(source.get('source_name'))}."
+    datasets = [
+        raw_dataset_name(entry)
         for entry in enabled
-        if entry.startswith(prefix) and (name := entry.removeprefix(prefix))
+        if entry.startswith(prefix) and entry != prefix
     ]
+    return [(_raw_file(raw_root, dataset), dataset) for dataset in datasets]
 
 
 def _location(
@@ -136,12 +137,12 @@ def _location(
     database = text(source.get("database"))
     if database == warehouse.stem:
         return (warehouse, schema)
-    raw_file = mapping(source.get("meta", {})).get("raw_file")
-    if not isinstance(raw_file, str) or not raw_file.strip():
+    if not database.startswith("raw_"):
         raise CheckFailed(
-            f"Source {name} reads database {database} but names no meta.raw_file"
+            f"Source {name} reads database {database}, which names no raw "
+            "dataset: name it raw_<name>, the dataset its loader writes"
         )
-    return (raw_root / raw_file, schema)
+    return (_raw_file(raw_root, database), schema)
 
 
 def _variable(env: Mapping[str, str], name: str) -> str:

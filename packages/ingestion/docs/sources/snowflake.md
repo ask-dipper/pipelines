@@ -96,7 +96,7 @@ instants. The window column's type decides how they compare:
 | --- | --- |
 | `TIMESTAMP_TZ`, `TIMESTAMP_LTZ` | The instants themselves |
 | `TIMESTAMP_NTZ` (Snowflake's default `TIMESTAMP`) | UTC wall-clock times, since the column has no time zone |
-| `DATE` | Days: a day is in the window when its UTC midnight is |
+| `DATE` | Days of the reporting time zone: every day the window touches there, so a reread of a day reads all of it |
 
 Any other type fails the load, as does a window column the table lacks.
 

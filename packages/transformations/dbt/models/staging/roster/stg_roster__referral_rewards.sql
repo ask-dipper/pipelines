@@ -22,7 +22,8 @@ select
     cast(source.order_details__order_id as bigint) as roster_order_id,
     source.order_details__external_order_id as external_order_id,
     source.order_details__external_order_number as external_order_number,
-    cast(source.order_details__order_date as timestamp) as ordered_at,
+    {{ utc_timestamp_from_text('source.order_details__order_date') }}
+        as ordered_at,
     cast(source.order_details__order_subtotal as decimal(38, 9))
         as order_subtotal_amount,
     cast(source.reward_settings__reward_setting_id as bigint)
@@ -32,12 +33,12 @@ select
     cast(source.reward_settings__amount as decimal(38, 9)) as reward_rate,
     source.reward_settings__approval_method as approval_method,
     source.reward_settings__recurrence as reward_recurrence,
-    cast(source.reward_settings__start_date as timestamp)
+    {{ utc_timestamp_from_text('source.reward_settings__start_date') }}
         as reward_setting_started_at,
-    cast(source.reward_settings__end_date as timestamp)
+    {{ utc_timestamp_from_text('source.reward_settings__end_date') }}
         as reward_setting_ended_at,
-    cast(source.created_at as timestamp) as created_at,
-    cast(source.updated_at as timestamp) as updated_at,
+    {{ utc_timestamp_from_text('source.created_at') }} as created_at,
+    {{ utc_timestamp_from_text('source.updated_at') }} as updated_at,
     {{ utc_timestamp('source._synced_at') }} as source_last_seen_at
 from source
 -- Roster keeps no deleted row; its delete events name them.

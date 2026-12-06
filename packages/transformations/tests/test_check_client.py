@@ -31,7 +31,7 @@ def _sources(**columns: dict[str, object]) -> dict[str, object]:
                 "database": "raw_shop",
                 "schema": "shop_raw",
                 "identifier": "orders",
-                "meta": {"raw_file": "shop/local/shop.duckdb"},
+                "meta": {},
                 "columns": {
                     "order_id": {"data_type": "text"},
                     "total_amount": {"data_type": "decimal(38, 9)"},
@@ -78,10 +78,11 @@ def test_untyped_source_columns_fail(tmp_path: Path) -> None:
         create_raw(manifest, warehouse=tmp_path / "warehouse.duckdb", raw_root=tmp_path)
 
 
-def test_source_in_another_database_needs_a_raw_file(tmp_path: Path) -> None:
+def test_source_in_another_database_reads_a_raw_dataset(tmp_path: Path) -> None:
     manifest = _sources()
-    del manifest["sources"]["source.analytics_toolkit.shop.orders"]["meta"]  # pyright: ignore[reportIndexIssue]  # The fixture's nested values are typed object.
-    with pytest.raises(CheckFailed, match="shop.orders.*raw_file"):
+    sources = cast(dict[str, dict[str, object]], manifest["sources"])
+    sources["source.analytics_toolkit.shop.orders"]["database"] = "shop"
+    with pytest.raises(CheckFailed, match="shop.orders.*names no raw dataset"):
         create_raw(manifest, warehouse=tmp_path / "warehouse.duckdb", raw_root=tmp_path)
 
 

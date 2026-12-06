@@ -60,13 +60,14 @@ and keeps no dlt state of its own. dlt retries rate limits and server errors.
 `client.yaml` names a tab by its ID, the number after `gid=` in the tab's
 URL, which renaming or moving the tab leaves as it was
 ([ADR 0068](../../../../docs/adrs/0068-name-a-google-sheets-tab-by-its-id.md)).
-The `values` endpoint takes only a title, so each load first asks every
-spreadsheet of the connection for its tabs,
+The `values` endpoint takes only a title, so a load first asks the
+spreadsheet of each tab it reads for its tabs, once per spreadsheet,
 `GET /v4/spreadsheets/<spreadsheet ID>?fields=sheets.properties(sheetId,title)`,
-and reads each tab by the title it has now. When a spreadsheet no longer has
-a listed tab, or is not shared with the service account, the connection's
-run fails before any of its tabs load and names the spreadsheet and the
-tab's ID.
+and reads each tab by the title it has now. A run of one tab asks only that
+tab's spreadsheet. When a spreadsheet no longer has a listed tab, or is not
+shared with the service account, the load of that tab fails, naming the
+spreadsheet and the tab's ID, and nothing in that load is written. Every
+other tab's job still loads.
 
 ## How it runs
 
@@ -136,7 +137,9 @@ sources:
   its spreadsheet's ID and its `tab_id`, the number after `gid=` in the
   tab's URL. Tabs may come from one spreadsheet or several, all shared with
   the connection's service account. Two connections may each have a table
-  of the same name.
+  of the same name. Two tabs whose `<connection>_<table>` is one name, such
+  as `d_products` of `c` and `products` of `c_d`, fail parsing, since that
+  name names each tab's job and schedule.
 - `daily_snapshots`: optional, on a tab; `true` keeps one copy per day (see
   [Daily snapshots](#daily-snapshots)).
 - `schedule.refresh`: optional; `every_5_minutes` or slower. A tab may set

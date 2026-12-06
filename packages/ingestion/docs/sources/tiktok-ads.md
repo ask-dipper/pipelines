@@ -67,8 +67,10 @@ with the client's `reporting_time_zone`:
   the 7 days before it, and snapshots with no daily audit schedule.
 - A first load is a Dagster backfill of the days you want, run from the
   assets' page.
-- Coverage (`tiktok_ads` in `pipelines.coverage`) moves to a window's end once
-  the report has every earlier day and each snapshot table has loaded.
+- Coverage (`tiktok_ads` in `pipelines.coverage`) moves to the end of the
+  window's last finished day, in the reporting time zone, once the report has
+  every earlier day and each snapshot table has loaded; a day still in
+  progress is read but not claimed.
 
 ## Settings
 

@@ -5,8 +5,6 @@ sources:
   database: '{{ ''raw_meta_ads_hourly'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
   schema: raw_meta_ads_hourly
-  config:
-    meta: {raw_file: meta_ads_hourly/local/meta_ads_hourly.duckdb}
   tables:
   - name: ad_insights_hourly
     description: 'Hourly ad delivery, merged on ad_id, date_start and the hour.'
