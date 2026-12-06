@@ -60,13 +60,14 @@ and keeps no dlt state of its own. dlt retries rate limits and server errors.
 `client.yaml` names a tab by its ID, the number after `gid=` in the tab's
 URL, which renaming or moving the tab leaves as it was
 ([ADR 0068](../../../../docs/adrs/0068-name-a-google-sheets-tab-by-its-id.md)).
-The `values` endpoint takes only a title, so each load first asks every
-spreadsheet of the connection for its tabs,
+The `values` endpoint takes only a title, so a load first asks the
+spreadsheet of each tab it reads for its tabs, once per spreadsheet,
 `GET /v4/spreadsheets/<spreadsheet ID>?fields=sheets.properties(sheetId,title)`,
-and reads each tab by the title it has now. When a spreadsheet no longer has
-a listed tab, or is not shared with the service account, the connection's
-run fails before any of its tabs load and names the spreadsheet and the
-tab's ID.
+and reads each tab by the title it has now. A run of one tab asks only that
+tab's spreadsheet. When a spreadsheet no longer has a listed tab, or is not
+shared with the service account, the load of that tab fails, naming the
+spreadsheet and the tab's ID, and nothing in that load is written. Every
+other tab's job still loads.
 
 ## How it runs
 

@@ -243,21 +243,26 @@ def test_a_renamed_tab_still_loads_into_its_table(
     ]
 
 
-def test_a_tab_that_is_gone_fails_the_run_before_any_tab_loads(
+def test_a_tab_that_is_gone_fails_only_the_loads_that_read_it(
     tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     tabs = both()
-    tabs[("sheet-1", 7)] = FakeTab("Other", [["A"], ["1"]])
-    del tabs[("sheet-1", 0)]
+    tabs[("sheet-2", 7)] = tabs.pop(("sheet-2", 1789))
     fake = FakeSheets(tabs).install(throttled_adapter, monkeypatch)
+    env = environment(tmp_path)
+    sheets = snapshot((PRODUCTS, PRICES))
 
-    with pytest.raises(ValueError, match="Spreadsheet sheet-1 has no tab with ID 0"):
-        _ = load(snapshot((PRODUCTS, PRICES)), environment(tmp_path), WINDOW)
+    report = load(sheets, env, WINDOW, ["products"])
+    assert fake.listed == ["sheet-1"]
+    gone = "Spreadsheet sheet-2 has no tab with ID 1789, which loads prices"
+    with pytest.raises(PipelineStepFailed, match=gone):
+        _ = load(sheets, env, WINDOW, ["prices"])
 
-    assert fake.asked == []
-    assert not (
-        tmp_path / "state/google_sheets_catalog/local/google_sheets_catalog.duckdb"
-    ).exists()
+    assert report["products_rows"] == 3
+    assert [title for _, title, _ in fake.asked] == ["'Product catalog'"]
+    assert rows(
+        tmp_path, "select count(*) from raw_google_sheets_catalog.products"
+    ) == [(3,)]
 
 
 def test_a_spreadsheet_google_will_not_show_fails_naming_it(
@@ -265,7 +270,9 @@ def test_a_spreadsheet_google_will_not_show_fails_naming_it(
 ) -> None:
     _ = FakeSheets({}).install(throttled_adapter, monkeypatch)
 
-    with pytest.raises(ValueError, match="can't read spreadsheet sheet-1: share it"):
+    with pytest.raises(
+        PipelineStepFailed, match="can't read spreadsheet sheet-1: share"
+    ):
         _ = load(snapshot((PRODUCTS,)), environment(tmp_path), WINDOW)
 
 
@@ -415,27 +422,34 @@ def test_each_connection_runs_one_unpartitioned_asset_per_tab(
     ]
 
 
-def test_a_tab_that_is_gone_fails_only_its_own_connection(
+def test_a_tab_that_is_gone_fails_only_its_own_job(
     tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     tabs = both() | {("sheet-3", 5): FakeTab("Stock", [["SKU"], ["Z-9"]])}
     # A gone tab fails every time; do not wait out the retries.
     monkeypatch.setattr(partitioned, "RETRY", dg.RetryPolicy(max_retries=0))
-    tabs[("sheet-1", 7)] = tabs.pop(("sheet-1", 0))
-    _ = FakeSheets(tabs).install(throttled_adapter, monkeypatch)
+    tabs[("sheet-2", 7)] = tabs.pop(("sheet-2", 1789))
+    fake = FakeSheets(tabs).install(throttled_adapter, monkeypatch)
     defs = definitions(monkeypatch, tmp_path)
 
     with dg.instance_for_test() as instance:
-        gone = defs.resolve_job_def(JOB).execute_in_process(
+        products = defs.resolve_job_def(JOB).execute_in_process(instance=instance)
+        listed = list(fake.listed)
+        gone = defs.resolve_job_def(PRICES_JOB).execute_in_process(
             instance=instance, raise_on_error=False
         )
-        other = defs.resolve_job_def(OTHER_JOB).execute_in_process(instance=instance)
 
-    assert not gone.success
-    assert other.success
-    assert rows(tmp_path, "select sku from raw_google_sheets_d.products", "d") == [
-        ("Z-9",)
+    assert products.success
+    assert listed == ["sheet-1"]
+    assert rows(tmp_path, "select count(*) from raw_google_sheets_c.products", "c") == [
+        (3,)
     ]
+    assert not gone.success
+    [failure] = [event for event in gone.all_events if event.is_step_failure]
+    assert failure.step_failure_data.error is not None
+    assert "Spreadsheet sheet-2 has no tab with ID 1789, which loads prices" in (
+        failure.step_failure_data.error.to_string()
+    )
 
 
 def test_a_schedule_block_adds_a_stopped_refresh_for_each_tab(

@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A Google Sheets tab that was deleted, or a spreadsheet no longer shared,
+  now fails only the jobs of the tabs it holds. It used to fail every tab's
+  job in the connection, and each tab's run listed every spreadsheet of its
+  connection; a run now lists only its own tab's spreadsheet. Upgrade step:
+  none.
+
 - GA4, Google Ads, TikTok Ads, Northbeam and Search Console now claim
   coverage only to the end of the last day their API has finished. They
   claimed a window's end, so Search Console with a reporting zone east of
