@@ -1,11 +1,14 @@
 """Column declarations reject semantic gaps before a build."""
 
+import re
+
 import pytest
 
 from analytics_transformations.column_declarations import (
-    check_column_declarations,
+    column_problems,
     normalize_data_type,
 )
+from tests.problems import messages
 
 
 def column(data_type: str, **meta: object) -> dict[str, object]:
@@ -32,7 +35,7 @@ def manifest(columns: dict[str, object], layer: str = "marts") -> dict[str, obje
 
 
 def test_complete_meanings() -> None:
-    check_column_declarations(
+    assert not column_problems(
         manifest(
             {
                 "shopify_order_id": column(
@@ -111,8 +114,7 @@ def test_complete_meanings() -> None:
     ],
 )
 def test_rejects_invalid_declarations(name: str, declaration: object) -> None:
-    with pytest.raises(ValueError):
-        check_column_declarations(manifest({name: declaration}))
+    assert column_problems(manifest({name: declaration}))
 
 
 @pytest.mark.parametrize(
@@ -120,7 +122,7 @@ def test_rejects_invalid_declarations(name: str, declaration: object) -> None:
 )
 def test_boundary_errors_are_value_errors(data: object) -> None:
     with pytest.raises(ValueError):
-        check_column_declarations(data)
+        _ = column_problems(data)
 
 
 @pytest.mark.parametrize("description", [None, "", "  "])
@@ -130,17 +132,18 @@ def test_requires_column_description(description: str | None) -> None:
         del declaration["description"]
     else:
         declaration["description"] = description
-    with pytest.raises(ValueError, match="description"):
-        check_column_declarations(manifest({"order_name": declaration}, "staging"))
+    assert re.search(
+        "description",
+        messages(column_problems(manifest({"order_name": declaration}, "staging"))),
+    )
 
 
 def test_requires_nonempty_columns() -> None:
-    with pytest.raises(ValueError):
-        check_column_declarations(manifest({}))
+    assert column_problems(manifest({}))
 
 
 def test_internal_ids_do_not_claim_analytical_identity() -> None:
-    check_column_declarations(manifest({"order_id": column("bigint")}, "staging"))
+    assert not column_problems(manifest({"order_id": column("bigint")}, "staging"))
 
 
 @pytest.mark.parametrize(
@@ -197,7 +200,7 @@ def parent_currency_manifest() -> dict[str, object]:
 
 
 def test_parent_currency_correctness_link() -> None:
-    check_column_declarations(
+    assert not column_problems(
         {"metadata": {"project_name": "p"}, "nodes": parent_currency_manifest()}
     )
 
@@ -237,17 +240,16 @@ def test_parent_currency_requires_real_correctness_link(change: str) -> None:
     if change != "missing":
         nodes["test.p.currencies_match"] = test
     nodes["model.p.lines"] = child
-    with pytest.raises(ValueError):
-        check_column_declarations({"metadata": {"project_name": "p"}, "nodes": nodes})
+    assert column_problems({"metadata": {"project_name": "p"}, "nodes": nodes})
 
 
 def test_root_project_must_be_named() -> None:
     with pytest.raises(ValueError, match="project_name"):
-        check_column_declarations({"nodes": parent_currency_manifest()})
+        _ = column_problems({"nodes": parent_currency_manifest()})
 
 
 def test_unrelated_resources_and_package_models_are_ignored() -> None:
-    check_column_declarations(
+    assert not column_problems(
         {
             "metadata": {"project_name": "p"},
             "nodes": {
@@ -261,28 +263,27 @@ def test_unrelated_resources_and_package_models_are_ignored() -> None:
 
 @pytest.mark.parametrize("timezone", ["Mars/Olympus", "", 9])
 def test_invalid_date_timezone(timezone: object) -> None:
-    with pytest.raises(ValueError):
-        check_column_declarations(
-            manifest(
-                {
-                    "processed_at": column(
-                        "timestamp", temporal={"kind": "instant", "timezone": "UTC"}
-                    ),
-                    "order_date": column(
-                        "date",
-                        temporal={
-                            "kind": "derived_date",
-                            "instant": "processed_at",
-                            "timezone": timezone,
-                        },
-                    ),
-                }
-            )
+    assert column_problems(
+        manifest(
+            {
+                "processed_at": column(
+                    "timestamp", temporal={"kind": "instant", "timezone": "UTC"}
+                ),
+                "order_date": column(
+                    "date",
+                    temporal={
+                        "kind": "derived_date",
+                        "instant": "processed_at",
+                        "timezone": timezone,
+                    },
+                ),
+            }
         )
+    )
 
 
 def test_internal_columns_need_no_repeated_type_or_temporal_declaration() -> None:
-    check_column_declarations(
+    assert not column_problems(
         manifest(
             {
                 "label": {
@@ -298,7 +299,7 @@ def test_internal_columns_need_no_repeated_type_or_temporal_declaration() -> Non
 
 
 def test_column_style_does_not_block_correct_meanings() -> None:
-    check_column_declarations(
+    assert not column_problems(
         manifest(
             {
                 "paid": column("boolean"),
@@ -315,9 +316,11 @@ def test_column_style_does_not_block_correct_meanings() -> None:
 
 
 def test_bare_published_id_still_requires_identity_meaning() -> None:
-    with pytest.raises(ValueError, match="identities require explicit"):
-        check_column_declarations(manifest({"id": column("bigint")}))
-    check_column_declarations(
+    assert re.search(
+        "identities require explicit",
+        messages(column_problems(manifest({"id": column("bigint")}))),
+    )
+    assert not column_problems(
         manifest(
             {
                 "id": column(

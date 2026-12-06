@@ -16,12 +16,6 @@ class Problem:
     message: str
 
 
-def first(problems: list[Problem]) -> None:
-    """Raise ValueError with the first problem, for a caller that stops there."""
-    if problems:
-        raise ValueError(problems[0].message)
-
-
 def mapping(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
         raise ValueError("Expected a JSON object")
