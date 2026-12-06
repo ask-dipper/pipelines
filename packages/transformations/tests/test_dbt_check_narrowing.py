@@ -16,7 +16,13 @@ from analytics_transformations.dbt_runs import EVERYTHING, Narrowing, Unloaded, 
 from analytics_transformations.defs import dbt_build, dbt_check
 from analytics_transformations.manifest_values import mapping, sequence, text
 from tests.client_files import write_client
-from tests.client_repository import AUTHOR, DBT, commit_file, kept_env
+from tests.client_repository import (
+    AUTHOR,
+    DBT,
+    commit_file,
+    kept_env,
+    toolkit_repository,
+)
 from tests.model_build import rows
 from tests.shopify_order_fixtures import GOOD_LINES, GOOD_ORDERS, write_raw
 
@@ -43,6 +49,7 @@ WEEKLY_YAML = """
 TOTAL = "select sum(order_count) as order_count from {{ ref('fct_orders__daily') }}\n"
 DAILY = "transform/models/marts/fct_orders__daily.sql"
 TOTAL_PATH = "transform/models/marts/fct_orders__total.sql"
+EVENTS = "model.analytics_toolkit.stg_klaviyo__events"
 
 
 def _sample(tmp_path: Path) -> tuple[Path, dict[str, str]]:
@@ -185,3 +192,26 @@ def test_a_check_leaves_nothing_of_an_earlier_check_of_its_name(
         "where table_schema = 'local_check_again_marts'",
     )
     assert {str(name) for (name,) in found} == {"fct_orders__total"}
+
+
+def test_a_draft_that_changes_only_unloaded_staging_checks_everything(
+    tmp_path: Path,
+) -> None:
+    repo = toolkit_repository(tmp_path)
+    write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
+    # Klaviyo is turned on but has never loaded.
+    env = {
+        **kept_env(tmp_path, repo),
+        **write_client(tmp_path / "config", "shopify_orders", "klaviyo"),
+    }
+    built = dbt_build.build(env)
+    assert EVENTS in built.skipped.models
+    rel = "transform/models/staging/klaviyo/stg_klaviyo__events.sql"
+    body = (repo / rel).read_text() + "\n-- Reviewed.\n"
+    commit = commit_file(repo, rel, body, branch="draft")
+
+    report = dbt_check.check(env, commit, "unloaded")
+
+    meta = report.metadata()
+    assert meta["deferred_to"] == dg.MetadataValue.text("")
+    assert "model.analytics_toolkit.stg_shopify_orders__orders" in _nodes(meta)
