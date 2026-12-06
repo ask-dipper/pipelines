@@ -11,6 +11,7 @@ import json
 import os
 import time
 from collections.abc import Mapping
+from typing import cast
 
 TIMEOUT = 15
 LOAD_TIMEOUT = 60
@@ -38,13 +39,13 @@ class SmokeError(Exception):
 def as_object(value: object, context: str) -> dict[str, object]:
     if not isinstance(value, dict):
         raise SmokeError(f"{context}: expected an object, got {value!r}")
-    return {str(key): item for key, item in value.items()}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType] # JSON keys are strings.
+    return {str(key): item for key, item in cast(dict[object, object], value).items()}
 
 
 def as_list(value: object, context: str) -> list[object]:
     if not isinstance(value, list):
         raise SmokeError(f"{context}: expected a list, got {value!r}")
-    return list(value)  # pyright: ignore[reportUnknownArgumentType] # Callers parse each item.
+    return list(cast(list[object], value))
 
 
 def as_string(value: object, context: str) -> str:
@@ -65,7 +66,7 @@ def graphql(
         response = connection.getresponse()
         if response.status != 200:
             raise SmokeError(f"Dagster GraphQL returned {response.status}")
-        parsed: object = json.loads(response.read())  # pyright: ignore[reportAny] # Parsed below.
+        parsed = cast(object, json.loads(response.read()))
         result = as_object(parsed, "Dagster GraphQL response")
     finally:
         connection.close()
