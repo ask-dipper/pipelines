@@ -146,7 +146,7 @@ for check_image in $check_images; do
     docker image inspect "$check_image" >/dev/null || exit $?
 done
 
-# Package logs, each lane's exit status and the extracted base project.
+# Package logs and the extracted base project.
 check_work=$(mktemp -d)
 check_running=
 check_failed=0
@@ -169,16 +169,15 @@ check_interrupt() {
 trap 'check_interrupt 130' INT
 trap 'check_interrupt 143' TERM
 
-# Waits for the next lane to finish, then prints its output. A lane that ended
-# without recording its status, such as one killed, failed.
+# Waits for the next lane to finish, then prints its output. The shell keeps
+# each finished lane's exit status for wait. While lanes run one at a time,
+# this returns early when the machine's runs end, so another lane can start.
 check_next() {
+    check_polls=0
     while :; do
         for check_job in $check_running; do
+            kill -0 "${check_job%%:*}" 2>/dev/null && continue
             check_name=${check_job#*:}
-            if [ ! -f "$check_work/$check_name.rc" ] &&
-                kill -0 "${check_job%%:*}" 2>/dev/null; then
-                continue
-            fi
             check_rc=0
             wait "${check_job%%:*}" || check_rc=$?
             check_left=
@@ -186,27 +185,18 @@ check_next() {
                 [ "$check_other" = "$check_job" ] || check_left="$check_left $check_other"
             done
             check_running=$check_left
-            if [ -s "$check_work/$check_name.rc" ]; then
-                check_rc=$(cat "$check_work/$check_name.rc")
-            elif [ "$check_rc" -eq 0 ]; then
-                check_rc=1
-            fi
             printf '\n--- %s (exit %s) ---\n' "$check_name" "$check_rc"
             cat "$check_work/$check_name.log"
             [ "$check_rc" -eq 0 ] || check_failed=1
             return
         done
         sleep 1
+        check_polls=$((check_polls + 1))
+        if [ "$check_free" -lt 2 ] && [ $((check_polls % 15)) -eq 0 ] &&
+            [ "$(check_slots)" -gt "$check_free" ]; then
+            return
+        fi
     done
-}
-
-# Runs a lane in the background, recording its exit status beside its log.
-check_lane() {
-    check_lane_name=$1
-    shift
-    check_lane_rc=0
-    "$@" > "$check_work/$check_lane_name.log" 2>&1 || check_lane_rc=$?
-    echo "$check_lane_rc" > "$check_work/$check_lane_name.rc"
 }
 
 # Lanes still running.
@@ -279,7 +269,8 @@ for check_service in $check_lanes; do
     done
     printf 'Starting %s\n' "$check_service"
     if [ "$check_service" = sample-client-check ]; then
-        check_lane "$check_service" env TOOLKIT_VERSION=local sh examples/sample-client/check &
+        TOOLKIT_VERSION=local sh examples/sample-client/check \
+            > "$check_work/$check_service.log" 2>&1 &
     else
         set --
         if [ -n "$check_pytest_workers" ] && {
@@ -295,7 +286,8 @@ for check_service in $check_lanes; do
         fi
         # The toolkit profile is named because Compose 5 validates every service,
         # and the transformations service builds from the toolkit service.
-        check_lane "$check_service" compose --profile checks --profile toolkit run --rm --no-deps --pull never -T "$@" "$check_service" &
+        compose --profile checks --profile toolkit run --rm --no-deps --pull never -T "$@" "$check_service" \
+            > "$check_work/$check_service.log" 2>&1 &
     fi
     check_running="$check_running $!:$check_service"
 done
