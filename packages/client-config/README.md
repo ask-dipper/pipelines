@@ -13,9 +13,10 @@ The [sample client](../../examples/sample-client/README.md) has a complete `clie
 | `lanes.py` | Each source's lane: the fastest cadence its load may run at ([ADR 0040](../../docs/adrs/0040-schedule-sources-by-lane.md)) |
 | `blocks.py` | Each source block's shape as JSON Schema, published in `contract.json` ([ADR 0048](../../docs/adrs/0048-publish-the-shape-of-each-source-block.md)) |
 | `pipes.py` | The client's own pipes that load on a schedule ([ADR 0050](../../docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)) |
+| `pipe_repository.py` | Checks the client repository’s commit history for pipe names, including pipes since removed. `load` retains the repository path and pipes folder for this lookup; `parse` has no repository. |
 | `platform.py` | Settings around the sources: failed-run alerts and dbt builds |
 | `tables.py` | The tables a connection lists: BigQuery and Snowflake tables and Google Sheets tabs |
-| `migrations.py` | Canonical raw dataset/target names and declared breaking raw schema renames (`SchemaRename`, `renames_for_source`, `renames_for_config`, `migration_fingerprint`) |
+| `migrations.py` | Canonical raw dataset/target names and resolution of the ordered renames in each source's `legacy_raw_schemas`, including `<connection>` templates (`SchemaRename`, `renames_for_source`, `renames_for_config`, `migration_fingerprint`) |
 | `legacy_state.py` | Payload-free detection of pending legacy dlt load packages and atomic status-file helpers (`pending_legacy_roots`, `pending_migration_sources`, `write_pending_status`, `read_pending_status`) |
 | `run_tags.py` | The run and job tags every code location spells the same way |
 

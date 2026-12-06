@@ -214,7 +214,9 @@ release newly declares, and still fails on one it doesn't declare.
 When a release renames raw schemas or local DuckDB targets (such as unifying
 `<source>_raw`, `loop_return_headers_raw`, and `raw_<connection>` under
 [ADR 0069](../../docs/adrs/0069-give-named-connections-to-connectors.md)),
-`analytics_client_config.migrations` declares the renames.
+each affected source declares the renames in its `legacy_raw_schemas` in
+`analytics_client_config.sources`. A connection source with no entry has no
+schema to migrate.
 
 Before running any schema migration, `raw_upgrade` refuses legacy state
 folders that still hold pending dlt load packages. On Snowflake, it executes
@@ -253,9 +255,10 @@ unmigrated legacy schema, local file, or pending legacy load package.
 `migrate_source` also publish payload-free pending-package source names to
 `ANALYTICS_MIGRATION_STATUS_FILE` when set so `transformations` can fail fast
 without reading `ingestion-state`. Named connections whose name collides with a
-toolkit source name, an enabled client pipe, another enabled connection, or
+toolkit source name, a listed or previously published pipe, another enabled connection, or
 another enabled connection's canonical target name are skipped by automatic
-migration rather than guessed.
+migration rather than guessed. If two enabled sources claim the same legacy
+schema or local file, neither moves it.
 
 ## Contract record
 

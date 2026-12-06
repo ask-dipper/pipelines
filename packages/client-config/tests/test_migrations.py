@@ -1,5 +1,6 @@
 """Declared breaking raw schema renames and collision guards."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from analytics_client_config import (
     MIGRATION_UNIFY_RAW_SCHEMAS,
     SOURCE_NAMES,
     SchemaRename,
+    SourceRegistry,
     migration_fingerprint,
     parse,
     pending_legacy_roots,
@@ -19,6 +21,7 @@ from analytics_client_config import (
     renames_for_source,
     write_pending_status,
 )
+from analytics_client_config.sources import windowed_source
 from tests.test_config import MINIMAL
 
 SHOPIFY_SOURCES = tuple(
@@ -79,6 +82,49 @@ def test_unambiguous_named_connections_rename_from_raw_connection(
             old_target=conn,
         ),
     )
+
+
+def test_connection_resolves_its_declared_renames_in_order() -> None:
+    example = replace(
+        windowed_source("example", "daily", "First day."),
+        takes_connections=True,
+        legacy_raw_schemas=(
+            ("0001", "example_raw"),
+            ("0002", "raw_<connection>"),
+        ),
+    )
+    config = parse(
+        MINIMAL + "sources:\n  example:\n    store: {history_start: 2025-01-01}\n",
+        registry=SourceRegistry.from_declarations([example]),
+    )
+
+    assert renames_for_config(config) == (
+        SchemaRename("0001", "example.store", "example_raw", "raw_example_store"),
+        SchemaRename(
+            "0002", "example.store", "raw_store", "raw_example_store", "store"
+        ),
+    )
+
+
+def test_different_templates_claiming_the_same_legacy_schema_are_skipped() -> None:
+    declarations = [
+        replace(
+            windowed_source(name, "daily", "First day."),
+            takes_connections=True,
+            legacy_raw_schemas=(("0001", template),),
+        )
+        for name, template in (
+            ("first", "raw_archive_<connection>"),
+            ("second", "raw_<connection>"),
+        )
+    ]
+    config = parse(
+        MINIMAL + "sources:\n"
+        "  first:\n    store: {history_start: 2025-01-01}\n"
+        "  second:\n    archive_store: {history_start: 2025-01-01}\n",
+        registry=SourceRegistry.from_declarations(declarations),
+    )
+    assert renames_for_config(config) == ()
 
 
 def test_connection_named_like_a_toolkit_source_never_migrates() -> None:

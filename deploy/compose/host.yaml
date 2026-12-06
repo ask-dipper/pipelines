@@ -36,6 +36,7 @@ services:
       # dbt project from that repository's commits, not the image's copy.
       ANALYTICS_CLIENT_REPO: ${CLIENT_REPO_HOST_DIR:+/opt/client/repo}
       ANALYTICS_CLIENT_DBT_FOLDER: ${CLIENT_REPO_DBT_FOLDER:-transform}
+      ANALYTICS_CLIENT_PIPES_FOLDER: ${CLIENT_REPO_PIPES_FOLDER:-pipes}
     volumes:
       # The client repository, read-only. Unset mounts an empty folder.
       - ${CLIENT_REPO_HOST_DIR:-./no-client-repo}:/opt/client/repo:ro

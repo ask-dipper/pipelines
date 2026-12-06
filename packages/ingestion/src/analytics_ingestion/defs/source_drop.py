@@ -20,6 +20,7 @@ from collections.abc import Mapping
 
 import dagster as dg
 from analytics_client_config import ClientConfig, load
+from analytics_client_config.pipe_repository import PipeFileError
 from analytics_client_config.run_tags import (
     DBT_PROJECT,
     EXCLUSIVE_RESOURCE,
@@ -29,7 +30,6 @@ from analytics_client_config.run_tags import (
 from pydantic import Field
 
 from analytics_ingestion import source_data
-from analytics_ingestion.client_pipes.repository import PipeFileError
 from analytics_ingestion.defs import source_check
 from analytics_ingestion.defs.staging_ownership import check_project, project_state
 from analytics_ingestion.kit.dagster import active_runs
