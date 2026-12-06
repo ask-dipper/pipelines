@@ -7,6 +7,8 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 4.0.0
+
 - `dbt_docs` documents the project `dbt_build` builds, the latest commit of
   a mounted client repository when `ANALYTICS_CLIENT_REPO` is set, instead
   of the image's copy. It runs dbt through the shared runner, so a failed
