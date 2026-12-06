@@ -41,7 +41,7 @@ lists breaking changes and the steps a client upgrade needs.
   `kept_views`. `dbt_check` builds only what its draft changes and what depends
   on it, reads the rest from the environment's namespace, and names it in the
   new `deferred_to` metadata; a check's scratch namespace no longer holds every
-  model ([ADR 0078](docs/adrs/0078-build-only-what-changed-since-the-last-build.md)).
+  model ([ADR 0079](docs/adrs/0079-build-only-what-changed-since-the-last-build.md)).
   Upgrade step: none; the first build after the upgrade builds everything.
 
 - Raw upgrades now leave a former pipe’s data in place when a connection reuses

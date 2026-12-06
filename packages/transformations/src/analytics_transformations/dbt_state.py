@@ -2,7 +2,7 @@
 
 After ``dbt_build`` succeeds, the manifest it built from and the client
 settings it rendered with are kept in ``ANALYTICS_DBT_STATE_PATH``, one folder
-per namespace (ADR 0078). Two runs read them:
+per namespace (ADR 0079). Two runs read them:
 
 - A build after loads leaves in place each view that is already in the
   warehouse and that neither changed nor reads a node that changed since then.

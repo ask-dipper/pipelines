@@ -15,7 +15,7 @@ client's project, through ``analytics-dbt``, so
 it builds the toolkit's staging the client enables, the client's own marts and
 every test in one run (ADR 0037, ADR 0044). A build without a ``ref`` leaves
 in place each DuckDB view that needs no re-creating since the namespace's last
-successful build (``dbt_state``, ADR 0078). Toolkit staging whose raw tables
+successful build (``dbt_state``, ADR 0079). Toolkit staging whose raw tables
 have not loaded yet, such as a source turned on before its first load, is left
 out with a warning, and the step's ``skipped_raw_tables`` and
 ``skipped_models`` metadata list it; a client's own model built on it still
@@ -237,7 +237,7 @@ def _after_loads(
     env: Mapping[str, str], where: Where, skipped: Unloaded, manifest: object
 ) -> AfterLoads:
     """Leave in place the views that need no re-creating since the namespace's
-    last successful build; with none kept, build everything (ADR 0078)."""
+    last successful build; with none kept, build everything (ADR 0079)."""
     kept = last_build(env, where, where.namespace)
     if kept is None or not narrowable(manifest):
         return AfterLoads(EVERYTHING)

@@ -1,4 +1,4 @@
-"""What a kept build is compared by beside what dbt compares (ADR 0078): a
+"""What a kept build is compared by beside what dbt compares (ADR 0079): a
 change of any of it means a run reads no kept build."""
 
 from pathlib import Path

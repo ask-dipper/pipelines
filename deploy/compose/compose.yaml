@@ -150,7 +150,7 @@ services:
       <<: *python-environment
       DAGSTER_CURRENT_IMAGE: ${TRANSFORMATIONS_IMAGE:-analytics-client-transformations:local}
       # Each namespace's last successful dbt build, which later builds and
-      # checks compare with to build less (ADR 0078).
+      # checks compare with to build less (ADR 0079).
       ANALYTICS_DBT_STATE_PATH: /var/lib/analytics/artifacts/dbt-state
     volumes:
       - *client-config

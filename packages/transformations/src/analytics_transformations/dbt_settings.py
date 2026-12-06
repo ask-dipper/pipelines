@@ -1,4 +1,4 @@
-"""What renders a dbt project besides what dbt compares (ADR 0078).
+"""What renders a dbt project besides what dbt compares (ADR 0079).
 
 dbt's ``state:modified`` misses a change of the settings that render into
 SQL, such as a new named connection or another reporting time zone, of a
