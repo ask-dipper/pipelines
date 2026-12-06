@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A source load whose step fails after its retries is no longer relaunched
+  as a whole run, which read the same window three more times, and a step
+  failure marked not retryable (a pending migration, a stop at the maximum
+  runtime) now ends the run. Upgrade step: none.
+
 - A BigQuery or Snowflake table windowed on a `DATE` column now reads every
   day its window touches in the reporting time zone. It used to read days
   by their UTC midnight, so a client west of UTC never reread yesterday and
