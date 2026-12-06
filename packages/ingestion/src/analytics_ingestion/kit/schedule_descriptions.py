@@ -33,8 +33,9 @@ def refresh_description(source: WindowedSource, plan: Plan, *, narrow: bool) -> 
         return f"{verb} today's {_rows(plan)}, recovering missed days."
     if not windowed_keys(source):
         return f"{SNAPSHOTS}."
+    rerun = plan.refresh_rerun_days
     span = {0: "today", 1: "today and yesterday"}.get(
-        plan.rerun_days, f"today and the last {_days(plan.rerun_days)}"
+        rerun, f"today and the last {_days(rerun)}"
     )
     return _with_snapshots(source, plan, f"Read {span} of {_rows(plan)}.")
 

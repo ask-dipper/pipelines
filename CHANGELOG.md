@@ -7,6 +7,10 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A weekly refresh schedule's description now says it reads the last 7
+  days, as its runs do. It used to name `rerun_days`, which a weekly refresh
+  raises to a week. Upgrade step: none.
+
 - A pipe check now refuses a draft pipe named like a connector, such as
   `shopify`, or like a connection, such as `google_sheets_catalog`, as
   `client.yaml` already refused listing one. It used to check only toolkit
@@ -36,11 +40,15 @@ lists breaking changes and the steps a client upgrade needs.
   every dbt test. Upgrade step: none.
 
 - Schedules no longer leave a hole when a machine was off for longer than a
-  week. Every scheduled run starts at the earliest day never read after a
-  table's first loaded day, however old, and reads at most `days_per_run`
-  days besides it (or `rerun_days`, when more), so a gap fills oldest first
-  over several ticks while coverage moves on with it. A plain run starts
-  there too, or refuses naming that day. Upgrade step: none.
+  week. A refresh tick that finds a day never read after a table's first
+  loaded day, however old, also starts a run of the windowed tables from
+  there, or from the day before when its last read stopped before that day
+  ended. That run reads at most `days_per_run` days besides its first (or
+  `rerun_days`, when more), beside the tick's usual run of today, so a gap
+  fills oldest first over several ticks while today stays current and
+  coverage moves on. The daily audit keeps to its week and leaves an older
+  gap to the refresh. A plain run starts at that day too, or refuses naming
+  it. Upgrade step: none.
 
 - Shopify order loads no longer fail on shops without Plus rate limits
   when a window is read by several threads. The client now reserves each

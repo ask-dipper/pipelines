@@ -11,11 +11,15 @@ import dagster as dg
 from analytics_client_config import Refresh
 
 from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
+from analytics_ingestion.kit.incremental import complete_days
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 
 # Default days a backfill or plain catch-up run reads as one window: fewer
 # runs to start than one a day, few enough days to fit a load's max runtime.
 DAYS_PER_RUN = 7
+# A weekly refresh runs every seven days, so it reads at least the last seven
+# days before the current partition to overlap the previous tick.
+WEEKLY_RERUN_DAYS = 7
 
 
 @dataclass(frozen=True)
@@ -56,6 +60,14 @@ class Plan:
         if self.days_per_run < 1:
             raise ValueError("days_per_run must be at least 1")
 
+    @property
+    def refresh_rerun_days(self) -> int:
+        """Days before the current one a scheduled refresh reads again: at
+        least a week when it runs weekly, so consecutive ticks overlap."""
+        if self.schedule is not None and self.schedule.refresh == "weekly":
+            return max(self.rerun_days, WEEKLY_RERUN_DAYS)
+        return self.rerun_days
+
 
 def table_keys(
     source: WindowedSource, tables: Iterable[Table] | None = None
@@ -85,10 +97,7 @@ def windowed_keys(source: WindowedSource) -> dict[str, dg.AssetKey]:
     return table_keys(source, (t for t in source.tables if t.windowed))
 
 
-def first_gap(loaded: AbstractSet[str], days: Sequence[str]) -> str | None:
-    """The first of ``days`` before the last (today) that has not loaded
-    although an earlier one of ``days`` has: a hole that leaves coverage
-    stopped until it is read. Schedules and plain runs both start there."""
+def _first_hole(loaded: AbstractSet[str], days: Sequence[str]) -> str | None:
     started = False
     for day in days[:-1]:
         if day in loaded:
@@ -96,6 +105,24 @@ def first_gap(loaded: AbstractSet[str], days: Sequence[str]) -> str | None:
         elif started:
             return day
     return None
+
+
+def gap_start(
+    instance: dg.DagsterInstance,
+    daily: dg.DailyPartitionsDefinition,
+    key: dg.AssetKey,
+    days: Sequence[str],
+) -> str | None:
+    """The first of ``days`` before the last (today) that ``key`` still needs
+    although an earlier one has loaded: the first it never read, or the day
+    before that when its read stopped before the day ended, as the last read
+    before a stop does. Coverage stays stopped there until it is read, so
+    schedules and plain runs both start there."""
+    hole = _first_hole(instance.get_materialized_partitions(key), days)
+    if hole is None:
+        return None
+    before = days[days.index(hole) - 1]
+    return hole if complete_days(instance, daily, key, [before]) else before
 
 
 @dataclass(frozen=True)
@@ -121,9 +148,10 @@ def catch_up(
 ) -> tuple[str, str]:
     """The first and last day a plain run reads: from ``rerun_days`` before
     the last day every table in ``keys`` has loaded, or from an earlier day a
-    table skipped (``first_gap``), through today. Raises NeedsHistory when a
+    table still needs (``gap_start``), through today. Raises NeedsHistory when a
     table has never loaded a day, or when that span is more than
     ``days_per_run`` days besides the ones read again."""
+    keys = tuple(keys)
     found = [instance.get_materialized_partitions(key) for key in keys]
     if not found or not all(found):
         raise NeedsHistory("has never loaded its days")
@@ -134,11 +162,12 @@ def catch_up(
         raise NeedsHistory(f"is {missing} days behind")
     first = every[max(0, bisect_right(every, last) - 1 - days.rerun_days)]
     hole = min(
-        (hole for loaded in found if (hole := first_gap(loaded, every))), default=None
+        (h for key in keys if (h := gap_start(instance, days.daily, key, every))),
+        default=None,
     )
     if hole is not None and hole < first:
         span = sum(1 for day in every if day >= hole)
         if span > days.days_per_run + days.rerun_days + 1:
-            raise NeedsHistory(f"has not loaded {hole}, {span} days ago")
+            raise NeedsHistory(f"has not read all of {hole}, {span} days ago")
         first = hole
     return first, every[-1]
