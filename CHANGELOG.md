@@ -7,6 +7,14 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Each load of `discount_ids` now deletes from raw `discounts`, and its
+  nested tables, the discounts Shopify no longer has, as customers and
+  orders already did. Staging used to filter every discount model against
+  the snapshot, so a discount loaded after the last snapshot was missing from
+  staging until the snapshot loaded again. A deleted discount's codes stay in
+  raw `discount_codes`, and staging leaves them out. Upgrade step: none; the
+  next load of `discount_ids` removes deleted discounts from raw.
+
 - VeraCore, Roster and TikTok Ads staging read a raw text time with an
   offset, such as `2026-01-02T05:00:00-05:00`, as that instant in UTC. Both
   warehouses used to drop the offset and stage the wall-clock time. Text

@@ -1,5 +1,6 @@
 """Discounts and their codes come through staging as the latest load read
-them, leaving out the discounts Shopify no longer has."""
+them. Each load of discount_ids prunes the discounts Shopify no longer has
+from raw; their codes stay there, and staging leaves them out."""
 
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +14,7 @@ from tests.shopify_discount_fixtures import DISCOUNT_TABLES
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt("+path:models/staging/shopify_discounts")
 SHOP = "gid://shopify/Shop/1"
-KEPT, DELETED = (f"gid://shopify/DiscountCodeNode/{n}" for n in (1, 2))
+KEPT, DELETED, NEW = (f"gid://shopify/DiscountCodeNode/{n}" for n in (1, 2, 3))
 WHEN = datetime(2026, 11, 1, 5, tzinfo=UTC)
 
 
@@ -45,15 +46,16 @@ def child(discount_id: str, tag: str) -> dict[str, object]:
 
 
 RAW: Rows = {
-    "discounts": [discount(KEPT, "WELCOME"), discount(DELETED, "GONE")],
-    "discounts__tags": [child(KEPT, "vip"), child(DELETED, "old")],
-    "discount_codes": [code(1, KEPT), code(2, DELETED)],
-    # The snapshot of discounts Shopify has now no longer lists the second.
+    # A load of discount_ids pruned the deleted discount; a later load of
+    # discounts alone read the new one, which that snapshot does not list.
+    "discounts": [discount(KEPT, "WELCOME"), discount(NEW, "FRESH")],
+    "discounts__tags": [child(KEPT, "vip")],
+    "discount_codes": [code(1, KEPT), code(2, DELETED), code(3, NEW)],
     "discount_ids": [{"shop_id": SHOP, "discount_id": KEPT}],
 }
 
 
-def test_staging_leaves_out_deleted_discounts_and_their_codes(
+def test_staging_keeps_what_raw_holds_and_leaves_out_codes_of_pruned_discounts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "discounts.duckdb"
@@ -65,13 +67,15 @@ def test_staging_leaves_out_deleted_discounts_and_their_codes(
         namespace="discounts",
     )
 
+    # Staging stores UTC instants without a zone.
     assert rows(
         raw,
         "select discount_id, title, updated_at "
-        "from discounts_staging.stg_shopify_discounts__discounts",
+        "from discounts_staging.stg_shopify_discounts__discounts order by 1",
     ) == [
-        (KEPT, "WELCOME", WHEN.replace(tzinfo=None))
-    ]  # staging stores UTC instants without a zone
+        (KEPT, "WELCOME", WHEN.replace(tzinfo=None)),
+        (NEW, "FRESH", WHEN.replace(tzinfo=None)),
+    ]
     assert rows(
         raw,
         "select discount_id, tag_position, tag "
@@ -80,5 +84,5 @@ def test_staging_leaves_out_deleted_discounts_and_their_codes(
     assert rows(
         raw,
         "select code, discount_id "
-        "from discounts_staging.stg_shopify_discounts__discount_codes",
-    ) == [("CODE1", KEPT)]
+        "from discounts_staging.stg_shopify_discounts__discount_codes order by 1",
+    ) == [("CODE1", KEPT), ("CODE3", NEW)]

@@ -2,12 +2,13 @@ with records as (
     select * from {{ source('shopify_discounts', 'discount_codes') }}
 ),
 
--- Discounts Shopify still has: the snapshot each load replaces.
+-- Discounts raw still has: each load of discount_ids deletes the others
+-- from it, but a code is no child of its discount and stays.
 current_discounts as (
     select
         shop_id,
         discount_id
-    from {{ source('shopify_discounts', 'discount_ids') }}
+    from {{ source('shopify_discounts', 'discounts') }}
 )
 
 select

@@ -12,7 +12,9 @@
   scheduled code discount: an app can add codes without changing the
   discount's ``updated_at``. Merged on the code's key.
 * ``discount_ids`` is a snapshot of every discount's ID, replaced by each
-  load, so staging can leave out the discounts Shopify no longer has.
+  load. It prunes ``discounts``: each load of it deletes the discounts, and
+  their nested rows, that Shopify no longer has (``kit.prune``). Codes are
+  no child of a discount; staging leaves out those whose discount is gone.
 
 Every listing is sorted by creation time, which Shopify's ID order does not
 follow, and restarts from the last second read (``extract.listing``); the
@@ -100,7 +102,13 @@ TABLES = (
         "updated_at",
         TABLE_DESCRIPTIONS[CODES_TABLE],
     ),
-    Table(IDS_TABLE, ("shop_id", "discount_id"), None, TABLE_DESCRIPTIONS[IDS_TABLE]),
+    Table(
+        IDS_TABLE,
+        ("shop_id", "discount_id"),
+        None,
+        TABLE_DESCRIPTIONS[IDS_TABLE],
+        prunes=DISCOUNTS_TABLE,
+    ),
 )
 
 
