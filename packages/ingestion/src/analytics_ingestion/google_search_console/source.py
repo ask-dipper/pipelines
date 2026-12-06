@@ -13,8 +13,8 @@ service account.
   until a page is empty, and replaces each day it read: rows merge on the
   property and day (``delete-insert``), so a day read again, as its fresh
   numbers become final, keeps only its latest rows. Search Console revises
-  its last two or three days, so a caller rereads the ``LATE_DAYS`` before
-  today.
+  its last two or three days, so a caller rereads the 4 days before today
+  (the declaration's ``rerun_days``).
 
   - ``site_daily``: by country and device. Google's accurate totals.
   - ``page_daily``: by page, country and device, aggregated by page.
@@ -32,6 +32,7 @@ service account.
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import date, datetime, timedelta
+from functools import partial
 from typing import cast
 from urllib.parse import quote
 
@@ -40,7 +41,6 @@ from dlt.common.data_types.typing import TDataType
 from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.paginators import (
     OffsetPaginator,
     SinglePagePaginator,
@@ -52,18 +52,20 @@ from analytics_ingestion.google_search_console.source_declaration import (
     SETTINGS as GOOGLE_SEARCH_CONSOLE,
 )
 from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import json_value, text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
+from analytics_ingestion.kit.windowed import (
+    Table,
+    WindowedSource,
+    WindowRead,
+    read_days,
+)
 
 SOURCE = "google_search_console"
 SCOPE = "https://www.googleapis.com/auth/webmasters.readonly"
 BASE_URL = "https://www.googleapis.com/webmasters/v3/"
 # Search Console's days are Pacific days.
 PACIFIC = "America/Los_Angeles"
-# Days before today whose fresh numbers Search Console may still revise.
-LATE_DAYS = 4
 PAGE_SIZE = 25_000
 DAYS = "days"
 
@@ -156,17 +158,10 @@ def windowed() -> WindowedSource:
     """Search Console behind the ``kit.windowed`` interface; a window's days
     are the Pacific days it touches."""
 
-    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        return read(env, local_days(start, end, PACIFIC))
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
+        return read_days(partial(read, env), start, end, PACIFIC)
 
-    return WindowedSource(SOURCE, TABLES, pipeline, window)
-
-
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    """The property's pipeline; its state belongs to the property and
-    destination."""
-    site_url = text_value(GOOGLE_SEARCH_CONSOLE.read(env), "site_url")
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=site_url)
+    return WindowedSource(SOURCE, TABLES, window)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:

@@ -230,11 +230,8 @@ jobs:
             BASE="origin/main"
           fi
           route=$(python3 scripts/ci_docs.py "$BASE")
-          # Full dbt test suites run on intentional workflow_dispatch runs, not on routine
-          # infra/config fan-outs; targeted dbt edits still run their changed dbt tests.
-          if [ "$DBT_TESTS" = auto ] && printf '%s\n' "$route" | grep -qx 'dbt_checks=all'; then
-            export ANALYTICS_DBT_CHECKS=none
-          fi
+          # With a base, check.sh runs the changed dbt tests where the router
+          # selects them all; every dbt test runs on a full manual run.
           if printf '%s\n' "$route" | grep -qx 'integration=true'; then
             ./scripts/platform ci verify --base "$BASE"
           else

@@ -298,3 +298,23 @@ def test_connection_names_validate_and_guard_pipe_collisions(
 ) -> None:
     with pytest.raises(ConfigError, match=message):
         _ = parse(MINIMAL + extra, "client.yaml")
+
+
+def test_two_tabs_that_would_share_a_job_name_are_refused() -> None:
+    """A tab's job is ``google_sheets_<connection>_<table>_load``, and an
+    underscore may join two words inside either name."""
+    clash = (
+        "sources:\n  google_sheets:\n"
+        "    c:\n      tables: {d_products: {spreadsheet_id: s, tab_id: 0}}\n"
+        "    c_d:\n      tables: {products: {spreadsheet_id: t, tab_id: 5}}\n"
+    )
+
+    with pytest.raises(
+        ConfigError,
+        match=(
+            r"^client\.yaml: sources\.google_sheets\.c_d\.tables\.products and "
+            r"sources\.google_sheets\.c\.tables\.d_products share the name "
+            r"c_d_products, which names each tab's job and schedule; rename one$"
+        ),
+    ):
+        _ = parse(MINIMAL + clash, "client.yaml")

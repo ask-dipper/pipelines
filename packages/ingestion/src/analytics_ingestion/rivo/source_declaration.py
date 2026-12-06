@@ -10,7 +10,6 @@ from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     Declared,
-    ScheduleDescriptions,
     SourceDeclaration,
 )
 
@@ -52,8 +51,5 @@ SOURCE = SourceDeclaration(
     rerun_days=3,
     max_runtime=timedelta(hours=2),
     weekly_rereads={"points_events": 35},
-    schedule_descriptions=ScheduleDescriptions(
-        refresh="Read today and the last 3 days of Rivo loyalty tables.",
-        weekly_audit="Reread the last 35 days of Rivo points events every Sunday.",
-    ),
+    rows="Rivo loyalty tables",
 )

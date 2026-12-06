@@ -27,7 +27,7 @@ which tables, which window and when.
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from analytics_client_config import CONFIG_VARIABLE, DEFAULT_PATH, renames_for_source
@@ -39,6 +39,7 @@ from dlt.pipeline.pipeline import Pipeline
 from analytics_ingestion.kit.migrated_schema import restore_migrated_schema
 from analytics_ingestion.kit.migrations import require_migrated
 from analytics_ingestion.kit.prune import prune
+from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.tables import ensure_nested_tables
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
@@ -77,15 +78,13 @@ class WindowRead:
 
 @dataclass(frozen=True)
 class WindowedSource:
-    """A source's manifest and the two functions behind ``load``: ``pipeline``
-    opens the dlt pipeline it writes, ``read`` returns its resources for one
-    window, both bounds UTC. ``name`` is as client.yaml lists the source:
-    ``<source>.<connection>`` for one of several connections, such as
-    ``bigquery.goodday``."""
+    """A source's manifest and the function behind ``load``: ``read`` returns
+    its resources for one window, both bounds UTC. ``name`` is as client.yaml
+    lists the source: ``<source>.<connection>`` for one of several
+    connections, such as ``bigquery.goodday``."""
 
     name: str
     tables: tuple[Table, ...]
-    pipeline: Callable[[Mapping[str, str]], Pipeline]
     read: Callable[[Mapping[str, str], datetime, datetime], DltSource | WindowRead]
 
     def table(self, name: str) -> Table:
@@ -93,6 +92,14 @@ class WindowedSource:
             if table.name == name:
                 return table
         raise ValueError(f"{self.name} declares no table {name!r}")
+
+
+def pipeline(source: str, env: Mapping[str, str]) -> Pipeline:
+    """The dlt pipeline source ``source`` writes: named for its target, in
+    the target's state folder, loading ``raw_<source>``. A source keeps no
+    dlt state of its own, so nothing else names it."""
+    name = target_name(source)
+    return target(env, name).pipeline(name, dataset_name(source))
 
 
 def _declare(read: DltSource, name: str) -> None:
@@ -121,6 +128,36 @@ def local_days(start: datetime, end: datetime, time_zone: str) -> tuple[date, da
     zone = ZoneInfo(time_zone)
     last = end - timedelta(microseconds=1)
     return start.astimezone(zone).date(), last.astimezone(zone).date()
+
+
+def complete_day_end(
+    first: date, last: date, time_zone: str, bound: datetime
+) -> datetime | None:
+    """UTC end of the latest day of ``time_zone`` in ``[first, last]`` that
+    finished on or before ``bound``, or None when none has finished."""
+    zone = ZoneInfo(time_zone)
+    day = min(last, bound.astimezone(zone).date())
+    while day >= first:
+        day_end = datetime.combine(day + timedelta(days=1), time(), zone)
+        if day_end <= bound:
+            return day_end.astimezone(UTC)
+        day -= timedelta(days=1)
+    return None
+
+
+def read_days(
+    read: Callable[[tuple[date, date]], DltSource],
+    start: datetime,
+    end: datetime,
+    time_zone: str,
+) -> WindowRead:
+    """``read`` of the days of ``time_zone``, the API's calendar, that
+    ``[start, end)`` touches. A day-grain API answers a day that has not
+    ended with partial numbers, so coverage reaches only the end of the last
+    of those days that has finished, wherever the reporting zone is."""
+    days = local_days(start, end, time_zone)
+    ceiling = complete_day_end(*days, time_zone, min(end, datetime.now(UTC)))
+    return WindowRead(read(days), ceiling)
 
 
 def _coverage_metadata(opened: DltSource | WindowRead, end: datetime) -> Metadata:
@@ -170,19 +207,21 @@ def load(
         if env.get(CONFIG_VARIABLE, "").strip() or DEFAULT_PATH.is_file()
         else None
     )
-    pipeline = source.pipeline(env)
+    opened = pipeline(source.name, env)
     renames = renames_for_source(source.name, config)
-    require_migrated(pipeline, source.name, renames, env)
-    writes = open_writes(pipeline)
+    require_migrated(opened, source.name, renames, env)
+    writes = open_writes(opened)
     began = datetime.now(UTC)
-    opened = source.read(env, start, end)
-    dlt_source = opened.source if isinstance(opened, WindowRead) else opened
-    if not pipeline.default_schema_name or any(
+    window_read = source.read(env, start, end)
+    dlt_source = (
+        window_read.source if isinstance(window_read, WindowRead) else window_read
+    )
+    if not opened.default_schema_name or any(
         (parent := source.table(name).prunes)
-        and parent not in pipeline.default_schema.tables
+        and parent not in opened.default_schema.tables
         for name in chosen
     ):
-        restore_migrated_schema(pipeline, renames, dlt_source.schema.name)
+        restore_migrated_schema(opened, renames, dlt_source.schema.name)
     read = dlt_source.with_resources(*chosen)
     for name in chosen:
         _ = read.resources[name].apply_hints(
@@ -208,7 +247,7 @@ def load(
     return {
         "window_start": start.isoformat(),
         "window_end": end.isoformat(),
-        **_coverage_metadata(opened, end),
+        **_coverage_metadata(window_read, end),
         **{f"{table}_rows": counts.get(table, 0) for table in sorted(chosen)},
         "load_ids": list(info.loads_ids),
     }

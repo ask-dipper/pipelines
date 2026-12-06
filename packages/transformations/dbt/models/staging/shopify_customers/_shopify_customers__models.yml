@@ -624,12 +624,12 @@ models:
       purpose: Normalize source names and UTC timestamps for current Shopify company
         contacts.
       owner: Analytics Platform
-      grain: One row per shop_id, customer_id, company_contact_id, company_contact_position
+      grain: One row per shop_id, customer_id, company_contact_id, company_location_id
       key: &id006
       - shop_id
       - customer_id
       - company_contact_id
-      - company_contact_position
+      - company_location_id
   data_tests:
   - unique_combination:
       name: shopify_customers_company_contacts_unique_key
@@ -682,8 +682,15 @@ models:
     config:
       meta: {pii: false}
     data_type: varchar
-    description: Current source company location id, as reported by Shopify; no platform
-      enrichment.
+    description: Company location the contact is assigned to, as reported by Shopify; empty
+      without one, so the key holds no NULL.
+    constraints:
+    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_shopify_customers_company_contacts_company_location_id_not_null
+        config:
+          enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
   - name: is_main_contact
     config:
       meta: {pii: false}
@@ -695,19 +702,6 @@ models:
       meta: {pii: true}
     data_type: varchar
     description: Current source title, as reported by Shopify; no platform enrichment.
-  - name: company_contact_position
-    config:
-      meta: {pii: false}
-    data_type: bigint
-    description: Current source company contact position, as reported by Shopify;
-      no platform enrichment.
-    constraints:
-    - type: not_null
-    data_tests:
-    - not_null:
-        name: stg_shopify_customers_company_contacts_company_contact_position_not_null
-        config:
-          enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
 - name: stg_shopify_customers__field_access
   description: Current Shopify field access source values, without behavioral enrichment.
   config:

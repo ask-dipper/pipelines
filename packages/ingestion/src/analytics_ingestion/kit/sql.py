@@ -21,7 +21,7 @@ generic SQLAlchemy ones dlt maps: a timestamp with a time zone is a
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import sqlalchemy as sa
 from analytics_client_config import SqlTable
@@ -119,9 +119,12 @@ def read_tables(
     database: Database,
     tables: Mapping[str, SqlTable],
     window: tuple[datetime, datetime],
+    time_zone: str,
 ) -> DltSource:
     """One resource per table: windowed tables keep the rows in ``window``,
-    snapshots every row. A table is reflected only when it is read."""
+    snapshots every row; a date window column reads the days of
+    ``time_zone`` the window touches. A table is reflected only when it is
+    read."""
     engine, schema, type_adapter = (
         database.engine,
         database.schema,
@@ -134,7 +137,7 @@ def read_tables(
             return query
         if column not in table.c:
             raise ValueError(f"{schema}.{table.name} has no column {column}")
-        start, end = bounds(type_adapter(table.c[column].type), *window)
+        start, end = bounds(type_adapter(table.c[column].type), *window, time_zone)
         return query.where(table.c[column] >= start).where(table.c[column] < end)
 
     found = sql_database(
@@ -221,21 +224,18 @@ def _keep_history(resource: DltResource, read_at: datetime) -> DltResource:
 
 
 def bounds(
-    column: TypeEngineAny, start: datetime, end: datetime
+    column: TypeEngineAny, start: datetime, end: datetime, time_zone: str
 ) -> tuple[datetime | date, datetime | date]:
     """The window as values of ``column``'s type, after the source's type
-    adapter. A timestamp without a time zone and a date are read as UTC: a
-    day is in the window when its midnight is."""
+    adapter. A timestamp without a time zone is read as UTC. A date is a day
+    of ``time_zone``, the reporting time zone: the window reads every day it
+    touches there, so a reread of a day reads all of it."""
+    if isinstance(column, sa.Date) and not isinstance(column, sa.DateTime):
+        first, last = windowed.local_days(start, end, time_zone)
+        return first, last + timedelta(days=1)
     start, end = start.astimezone(UTC), end.astimezone(UTC)
     if isinstance(column, sa.DateTime):
         if column.timezone:
             return start, end
         return start.replace(tzinfo=None), end.replace(tzinfo=None)
-    if isinstance(column, sa.Date):
-        return _first_day_from(start), _first_day_from(end)
     raise ValueError(f"A window column must be a date or timestamp: {column}")
-
-
-def _first_day_from(instant: datetime) -> date:
-    day = instant.date()
-    return day if instant.time() == time() else day + timedelta(days=1)

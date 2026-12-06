@@ -154,6 +154,23 @@ def test_delete_events_walk_back_through_a_feed_that_ignores_the_page(
     }
 
 
+def test_more_deletes_at_one_millisecond_than_a_page_holds_fail_the_window(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    """Walking back cannot page inside one millisecond, so a full page there
+    fails the read in place of ending it with the rest unread."""
+    roster = FakeRoster().install(throttled_adapter)
+    roster.events = [
+        deleted(key, 500 + key, "2026-01-05T00:00:30.000Z") for key in range(60)
+    ] + [deleted(100 + key, 700 + key, day(5)) for key in range(10)]
+    window = (START + timedelta(days=4), START + timedelta(days=5))
+
+    with pytest.raises(
+        PipelineStepFailed, match=r"delete_events.*2026-01-05T00:00:30.000Z"
+    ):
+        _ = load(ROSTER, environment(tmp_path), window, ["delete_events"])
+
+
 def test_a_dataset_from_before_the_move_still_loads(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:

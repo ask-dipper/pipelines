@@ -11,9 +11,10 @@ from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE
 
 from analytics_ingestion.defs import source_history_trim as module
 from analytics_ingestion.defs.history_trim_revision import checked_config
+from analytics_ingestion.kit.history_trim import Trim
+from analytics_ingestion.kit.runtime import resource_tag
 from analytics_ingestion.shopify import report_source
 from analytics_ingestion.shopify.client import HttpResponse, UrllibTransport
-from analytics_ingestion.shopify.history_trim import Trim
 from tests.dagster_runs import report
 from tests.pipe_fakes import client_repo, commit
 from tests.shopify_fakes import FakeShop, order
@@ -30,7 +31,7 @@ sources:
   shopify_orders:
     history_start: 2025-01-01
 """
-TAGS = {module.ACTOR: "test@example.com", EXCLUSIVE_RESOURCE: module.resource(SOURCE)}
+TAGS = {EXCLUSIVE_RESOURCE: resource_tag(SOURCE)}
 
 
 class CheckConfig(dg.Config):
@@ -116,7 +117,6 @@ def test_only_matching_confirmation_can_delete(
         with pytest.raises(dg.Failure, match="exclusive-resource tag"):
             _ = module.job.execute_in_process(
                 instance=instance,
-                tags={module.ACTOR: TAGS[module.ACTOR]},
                 run_config=settings("preview"),
             )
         preview = module.job.execute_in_process(
@@ -147,11 +147,15 @@ def test_only_matching_confirmation_can_delete(
                 + f"    retain_from: {CUTOFF}\n"
             },
         )
-        with pytest.raises(dg.Failure, match="review run from the same person"):
+        with pytest.raises(dg.Failure, match=f"successful {module.DBT_JOB} run"):
             _ = module.job.execute_in_process(
                 instance=instance,
-                tags={**TAGS, module.ACTOR: "elsewhere@example.com"},
-                run_config=apply,
+                tags=TAGS,
+                run_config=settings(
+                    "apply",
+                    preview_run_id=preview.run_id,
+                    project_check_run_id=preview.run_id,
+                ),
             )
         done = module.job.execute_in_process(
             instance=instance, tags=TAGS, run_config=apply
@@ -193,7 +197,7 @@ def test_a_report_trim_checks_the_shop_time_zone(
             }
         }
     }
-    tags = {**TAGS, EXCLUSIVE_RESOURCE: module.resource("shopify_sessions")}
+    tags = {**TAGS, EXCLUSIVE_RESOURCE: resource_tag("shopify_sessions")}
     with (
         dg.instance_for_test() as instance,
         pytest.raises(dg.Failure, match="shop time zone does not match"),

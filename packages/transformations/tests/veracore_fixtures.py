@@ -25,7 +25,8 @@ RAW = f"""
 create schema RAW_SCHEMA;
 create table RAW_SCHEMA.warehouse_orders as
 select key as warehouse_order_id, '90' || key as pick_slip_id,
-    '2026-01-02T10:00:00.5Z' as warehouse_order_utc_created_date,
+    -- VeraCore writes some times with an offset, some without.
+    '2026-01-02T05:00:00.5-05:00' as warehouse_order_utc_created_date,
     'WHEAST' as facility__id, 'Pennsylvania' as facility__name,
     '0' as drop_ship__indicator, {_order("order__", "1")}, 'w' || key as _dlt_id
 from (values ('501'), ('502')) as keys(key);

@@ -7,15 +7,17 @@ from zoneinfo import ZoneInfo
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.sources import for_source
-from analytics_ingestion.kit.windowed import WindowedSource
-from analytics_ingestion.shopify import order_source
-from analytics_ingestion.shopify.history_trim import (
+from analytics_ingestion.defs.sources import build_definitions
+from analytics_ingestion.kit.history_trim import (
     ConfirmedTrim,
     Trim,
     apply_trim,
     preview_trim,
 )
+from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.kit.windowed import pipeline as windowed_pipeline
+from analytics_ingestion.shopify import order_source
+from analytics_ingestion.shopify.history_trim import ORDERS
 from analytics_ingestion.shopify.order_source import windowed
 from tests.client_files import client
 from tests.no_sleep import no_sleep
@@ -34,7 +36,9 @@ def definitions(
     env = write_settings(tmp_path)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    return for_source("shopify_orders")(client(monkeypatch, tmp_path, body), env)
+    return build_definitions(
+        client(monkeypatch, tmp_path, body), env, sources=("shopify_orders",)
+    )
 
 
 def test_a_queued_load_checks_the_committed_cutoff_and_receipt(
@@ -57,10 +61,10 @@ def test_a_queued_load_checks_the_committed_cutoff_and_receipt(
     with pytest.raises(dg.Failure, match="trim is still pending"):
         _ = updated.execute_in_process(partition_key="2026-10-01")
 
-    pipeline = windowed().pipeline(write_settings(tmp_path))
+    pipeline = windowed_pipeline("shopify_orders", write_settings(tmp_path))
     trim = Trim("shopify_orders", date(2026, 1, 1), ZoneInfo("UTC"))
-    counts = preview_trim(pipeline, trim)
-    _ = apply_trim(pipeline, trim, ConfirmedTrim(counts, "confirmed"))
+    counts = preview_trim(pipeline, trim, ORDERS)
+    _ = apply_trim(pipeline, trim, ORDERS, ConfirmedTrim(counts, "confirmed"))
     assert updated.execute_in_process(partition_key="2026-10-01").success
     assert rows(tmp_path, "select order_id from {s}.orders") == [
         ("gid://shopify/Order/2",)
@@ -68,9 +72,9 @@ def test_a_queued_load_checks_the_committed_cutoff_and_receipt(
 
     lower = Trim(trim.source, date(2025, 12, 31), trim.zone)
     with pytest.raises(ValueError, match="already applied cutoff"):
-        _ = preview_trim(pipeline, lower)
+        _ = preview_trim(pipeline, lower, ORDERS)
     with pytest.raises(ValueError, match="already applied cutoff"):
-        _ = apply_trim(pipeline, lower, ConfirmedTrim({}, "lower"))
+        _ = apply_trim(pipeline, lower, ORDERS, ConfirmedTrim({}, "lower"))
     removed_floor = definitions(monkeypatch, tmp_path).resolve_job_def(JOB_NAME)
     with pytest.raises(dg.Failure, match="already applied cutoff"):
         _ = removed_floor.execute_in_process(partition_key="2026-10-01")

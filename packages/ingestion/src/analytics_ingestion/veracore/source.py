@@ -34,7 +34,6 @@ from typing import cast
 
 import dlt
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.requests import Client
 from dlt.sources.helpers.rest_client.paginators import (
     BasePaginator,
@@ -47,7 +46,6 @@ from requests import Request, Response
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
 from analytics_ingestion.kit.settings_file import SettingsFile, text_value
 from analytics_ingestion.veracore.source_declaration import SETTINGS
@@ -73,19 +71,11 @@ def source(name: str) -> windowed.WindowedSource:
     """Connection ``name``'s VeraCore system, as client.yaml lists it."""
     settings = SETTINGS.connection(name)
 
-    def pipeline(env: Mapping[str, str]) -> Pipeline:
-        """The system's pipeline; its state belongs to the system and destination."""
-        values = settings.read(env)
-        scope = f"{text_value(values, 'host')}/{text_value(values, 'system_id')}"
-        return target(env, target_name(f"{SOURCE}.{name}")).source_pipeline(
-            dataset_name(f"{SOURCE}.{name}"), scope=scope
-        )
-
     def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         return read(env, settings, (start, end))
 
     manifest = tuple(table.manifest for table in TABLES.values())
-    return windowed.WindowedSource(f"{SOURCE}.{name}", manifest, pipeline, window)
+    return windowed.WindowedSource(f"{SOURCE}.{name}", manifest, window)
 
 
 def session() -> Client:

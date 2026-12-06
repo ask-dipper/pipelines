@@ -21,10 +21,10 @@ from analytics_client_config import (
     renames_for_source,
 )
 from analytics_client_config.pipe_repository import PipeRepository
+from analytics_client_config.pipes import NAME as PIPE_NAME
 
 from analytics_ingestion.client_pipes.check import dataset_name as check_dataset
 from analytics_ingestion.client_pipes.load import dataset_name as pipe_dataset
-from analytics_ingestion.client_pipes.pipe import NAME as PIPE_NAME
 from analytics_ingestion.declared_columns import declared
 from analytics_ingestion.kit.add_columns import add_columns
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging

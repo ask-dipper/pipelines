@@ -35,7 +35,6 @@ from datetime import UTC, date, datetime
 from typing import cast, override
 
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.requests import Request, Response
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth
 from dlt.sources.helpers.rest_client.paginators import BaseReferencePaginator
@@ -43,7 +42,6 @@ from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 
 from analytics_ingestion.kit.parse import declared, json_object
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import WindowedSource, utc_text
@@ -81,10 +79,6 @@ class SinceId(BaseReferencePaginator):
         params = cast(dict[str, str | None], request.params or {})
         params[SINCE_ID] = self._next_reference
         request.params = params
-
-
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE))
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
@@ -153,4 +147,4 @@ def _day(value: str) -> date:
         return datetime.strptime(value, "%B %d, %Y").replace(tzinfo=UTC).date()
 
 
-RIVO = WindowedSource(SOURCE, TABLES, pipeline, read)
+RIVO = WindowedSource(SOURCE, TABLES, read)

@@ -40,7 +40,7 @@ def test_parameterized_default_and_address_pair_parses() -> None:
 
 def test_unparameterized_address_still_parses() -> None:
     row = parse(customer(1, addresses=[address(5)]))
-    assert row["addresses"][0]["is_default_address"] is True  # type: ignore[index]  # The parsed content's nested values are typed object.
+    assert objects(row["addresses"], "addresses")[0]["is_default_address"] is True
 
 
 @pytest.mark.parametrize(
@@ -72,7 +72,8 @@ def test_approved_pair_is_collected_only_with_namespace_and_key() -> None:
     others = [metafield(2, "custom", "birthday"), metafield(3, "other", "loyalty_tier")]
     node = customer(1, metafields=[wanted, *others])
     rows = parse(node, [wanted, *others], approved)["metafields"]
-    assert [r["metafield_id"] for r in rows] == [wanted["id"]]  # type: ignore[index]  # The parsed content's nested values are typed object.
+    found = objects(rows, "metafields")
+    assert [r["metafield_id"] for r in found] == [wanted["id"]]
 
 
 def test_denied_prefix_wins_over_approval() -> None:

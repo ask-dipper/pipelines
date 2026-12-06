@@ -9,7 +9,6 @@ from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     GOOGLE_TOKEN_HOST,
     Declared,
-    ScheduleDescriptions,
     SourceDeclaration,
     google_service_account,
 )
@@ -45,11 +44,11 @@ SETTINGS = SettingsFile(
 
 
 def _declared() -> Declared:
-    from analytics_ingestion.google_ads import source as google_ads
+    from analytics_ingestion.google_ads import tables
 
     return {
-        name: {**google_ads.CUSTOMER_COLUMN, **google_ads.columns(table)}
-        for name, table in {**google_ads.ENTITIES, **google_ads.REPORTS}.items()
+        name: {**tables.CUSTOMER_COLUMN, **tables.columns(table)}
+        for name, table in {**tables.ENTITIES, **tables.REPORTS}.items()
     }
 
 
@@ -68,11 +67,5 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=_declared,
     rerun_days=30,
-    schedule_descriptions=ScheduleDescriptions(
-        narrow_refresh="Read today's Google Ads entities and report stats.",
-        refresh="Reload Google Ads entities and reread the last 30 days.",
-        daily_audit=(
-            "Reload Google Ads entities and reread the last 30 days once a day."
-        ),
-    ),
+    rows="Google Ads report stats",
 )

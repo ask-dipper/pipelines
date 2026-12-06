@@ -7,6 +7,177 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- `dbt_docs` documents the project `dbt_build` builds, the latest commit of
+  a mounted client repository when `ANALYTICS_CLIENT_REPO` is set, instead
+  of the image's copy. It runs dbt through the shared runner, so a failed
+  run names dbt's error and keeps dbt's log, and a failed release run
+  retries up to twice instead of leaving the site stale until the next
+  image. Upgrade step: none.
+
+- Breaking: `stg_shopify_customers__company_contacts` keys on contact and
+  company location, the grain ingestion loads, and drops
+  `company_contact_position`, which read dlt's list index, so a pair read
+  twice now fails its key test. Shopify sessions and landing pages test
+  their grain with `unique_combination`, which counts NULL groups as equal,
+  so a doubled day fails the build. VeraCore packages record why they have
+  no key instead of keying on dlt's row ID. The order time zone test that
+  compared the model's expression with itself is gone; the unit test covers
+  the conversion. Upgrade step: a client model that reads
+  `company_contact_position` stops reading it.
+
+- Breaking: the Loop Returns dbt source is named `loop_returns`, after its
+  source, as every other toolkit source is; it was `loop_return_headers`.
+  The model checks now fail a staging model that reads another source's raw
+  tables. They decide a model's layer one way, by its folder under
+  `models/`: a model under another top folder, such as `src/marts/`, used to
+  pass the layer checks as a mart and skip the mart column checks, and now
+  fails as outside every layer. Upgrade steps: a client model that calls
+  `source('loop_return_headers', 'returns')` calls
+  `source('loop_returns', 'returns')`, or better, `ref`s
+  `stg_loop_returns__headers`; a client staging model that reads another
+  source's raw tables reads its own, or moves to intermediate; and a client
+  model outside `models/<layer>/` moves under one.
+
+- Each load of `discount_ids` now deletes from raw `discounts`, and its
+  nested tables, the discounts Shopify no longer has, as customers and
+  orders already did. Staging used to filter every discount model against
+  the snapshot, so a discount loaded after the last snapshot was missing from
+  staging until the snapshot loaded again. A deleted discount's codes stay in
+  raw `discount_codes`, and staging leaves them out; staging keeps the codes
+  of a discount in raw `discounts` or the snapshot. Upgrade step: none; the
+  next load of `discount_ids` removes deleted discounts from raw.
+
+- VeraCore, Roster and TikTok Ads staging read a raw text time with an
+  offset, such as `2026-01-02T05:00:00-05:00`, as that instant in UTC. Both
+  warehouses used to drop the offset and stage the wall-clock time. Text
+  without an offset is still read as UTC. Upgrade step: none.
+
+- A key or correctness test that sets `where`, `fail_calc` or `error_if`
+  away from dbt's defaults, or `limit` to 0, no longer counts as blocking,
+  since it could pass whatever its model holds. The model check names the
+  test and the setting. Upgrade step: a client model whose key relies on
+  such a test gets a plain one beside it.
+
+- VeraCore staging builds on Snowflake. Reading each connection's rows
+  quoted the raw column names in lower case, which Snowflake's upper-case
+  raw columns do not match, so every VeraCore model failed there. Upgrade
+  step: none.
+
+- `dbt_check_drop` now refuses while a `dbt_check` whose name differs only
+  in its underscores, such as `orders_` for `orders`, is queued or running.
+  Both build into the same scratch namespace, and the drop used to compare
+  the names as given. Upgrade step: none.
+
+- Breaking: on the local stack, a dbt source's raw file now follows from
+  its database: a source that reads `raw_<name>` reads
+  `<name>/local/<name>.duckdb` under `DBT_RAW_ROOT`, the file its loader
+  writes. `meta.raw_file` is no longer read, and the toolkit's 29 staging
+  sources no longer state it. Upgrade step: in the client project, a source
+  that reads another database on the local stack names it `raw_<name>`, after
+  the source or pipe that loads it, and drops its `meta.raw_file`.
+
+- A history load that ends while the build sensor is between reading history
+  loads and reading runs now asks for its build on the next tick. The
+  sensor's cursor used to move past its end when a later run succeeded in
+  that moment, and no build followed. Upgrade step: none.
+
+- Breaking: each source's dlt pipeline is now named for the source, such as
+  `shopify_orders` or `google_sheets_c`, in its state folder. Names used to
+  hash in the environment, destination, dataset and an account, which no
+  source's state needed, and a rename left the old folder and its pending
+  packages unseen. Client pipes keep their hashed names, since their cursors
+  do need them. Upgrade step: before upgrading, let every source's running
+  load finish, and drop any table you mean to drop with `source_table_drop`;
+  after it, that job refuses a table no load has written since, naming it.
+  The old pipeline folders are not read again and can be deleted.
+
+- `shopify_products` reads a catalog of more than 25,000 products or
+  collections. Each listing starts a new search after the last ID read
+  before Shopify's paging limit, as orders, customers and discounts already
+  did. Inventory items and levels still page by cursor alone. Upgrade step:
+  none.
+
+- A weekly refresh schedule's description now says it reads the last 7
+  days, as its runs do. It used to name `rerun_days`, which a weekly refresh
+  raises to a week. Upgrade step: none.
+
+- A pipe check now refuses a draft pipe named like a connector, such as
+  `shopify`, or like a connection, such as `google_sheets_catalog`, as
+  `client.yaml` already refused listing one. It used to check only toolkit
+  source names, so such a check wrote into that connection's database file
+  and state folder. Upgrade step: rename such a draft before checking it.
+
+- `client.yaml` now refuses two Google Sheets tabs whose
+  `<connection>_<table>` is one name, such as tab `d_products` of connection
+  `c` and tab `products` of `c_d`, naming both. They used to parse and then
+  share one job name, which stopped the whole ingestion code location from
+  loading. Upgrade step: rename one of such a pair.
+
+- A Google Sheets tab that was deleted, or a spreadsheet no longer shared,
+  now fails only the jobs of the tabs it holds. It used to fail every tab's
+  job in the connection, and each tab's run listed every spreadsheet of its
+  connection; a run now lists only its own tab's spreadsheet. Upgrade step:
+  none.
+
+- GA4, Google Ads, TikTok Ads, Northbeam and Search Console now claim
+  coverage only to the end of the last day their API has finished. They
+  claimed a window's end, so Search Console with a reporting zone east of
+  Pacific claimed a Pacific day hours before it ended, and every one claimed
+  today's partial numbers. Upgrade step: none.
+
+- A push to `main` whose range also touches tooling now runs the changed
+  dbt tests. It used to run none whenever one path in the range selected
+  every dbt test. Upgrade step: none.
+
+- Schedules no longer leave a hole when a machine was off for longer than a
+  week. A refresh tick that finds a day never read after a table's first
+  loaded day, however old, reads from there, or from the day before when
+  its last read stopped before that day ended. When that is too many days
+  for one run (`days_per_run` besides the first, or `rerun_days` when more
+  on a daily or weekly refresh), the tick starts two: the windowed tables
+  from there, and its usual run of today. A gap fills oldest first over
+  several ticks while today stays current and coverage moves on. A recent
+  day read only in part, as a failed run leaves it, is read before an older
+  gap, so it is not left behind. The daily audit keeps to its look-back and
+  leaves an older gap to the refresh. A plain run starts at that day too, or
+  refuses naming it. Upgrade step: none.
+
+- Shopify order loads no longer fail on shops without Plus rate limits
+  when a window is read by several threads. The client now reserves each
+  query's cost from a shared model of Shopify's bucket before sending it,
+  where its threads used to wake together, be throttled and run out of
+  retries. Upgrade step: none.
+
+- A pipe's secrets are now hidden in a response its Python reads with
+  `binary=True`, and where a URL or form encodes them, as in a failed
+  request's address. Both used to pass a secret through to rows, sample
+  rows or failure metadata. Upgrade step: none.
+
+- A source load whose step fails after its retries is no longer relaunched
+  as a whole run, which read the same window three more times, and a step
+  failure marked not retryable (a pending migration, a stop at the maximum
+  runtime) now ends the run. Upgrade step: none.
+
+- A BigQuery or Snowflake table windowed on a `DATE` column now reads every
+  day its window touches in the reporting time zone. It used to read days
+  by their UTC midnight, so a client west of UTC never reread yesterday and
+  lost rows written late in a day. Upgrade step: none; backfill such a
+  table's recent days once to load what was missed.
+
+- `source_history_trim` no longer needs a `dipper/started-by` tag, and an
+  apply no longer compares it with the preview's. It still needs the
+  source's `analytics/exclusive-resource` tag. Upgrade step: none.
+
+- A BigQuery or Snowflake table whose `client.yaml` names mixed-case key or
+  window columns (such as `orderId`) now prunes deleted rows. Prune asked for
+  the names as written while dlt loads them in snake case, so it failed or
+  skipped the table. Upgrade step: none.
+
+- A Roster `delete_events` window that holds more than 50 deletes stamped at
+  one millisecond now fails with an error naming the time. It used to end the
+  read there, leaving the rest of the window's deletes unloaded. Upgrade
+  step: none.
+
 - A Shopify `order_ids` load now fails when Shopify lists more than one page
   of orders but names no newest one, where it used to end the snapshot after
   the first page and prune every later order from `orders`. Upgrade step:

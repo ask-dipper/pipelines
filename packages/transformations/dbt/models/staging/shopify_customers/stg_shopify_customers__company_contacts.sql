@@ -10,6 +10,5 @@ select
     company_id,
     company_location_id,
     is_main_contact,
-    title,
-    cast(_dlt_list_idx as bigint) as company_contact_position
+    title
 from source

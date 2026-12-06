@@ -6,6 +6,8 @@ from pathlib import Path
 import dagster as dg
 import pytest
 from analytics_client_config import LANES
+from analytics_client_config.run_tags import LOADS_RAW
+from dagster._core.definitions.assets.job.asset_job import IMPLICIT_ASSET_JOB_NAME
 
 from analytics_ingestion.definitions import defs
 from tests.source_environment import SOURCES, write_environment
@@ -97,6 +99,25 @@ def test_schedules_are_stopped_in_the_reporting_zone_and_loads_are_exclusive(
     assert {
         job.name for job in loads if "analytics/api-budget" in (job.tags or {})
     } == shopifyql_jobs | meta_ads_jobs
+
+
+def test_exactly_the_jobs_that_write_raw_assets_start_a_dbt_build(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The dbt build sensor counts a run as a load by its tag or as Dagster's
+    own asset job, so a job that wrote raw assets without the tag would
+    never start a build, and nothing else would fail."""
+    jobs = load(monkeypatch, tmp_path).get_repository_def().get_all_jobs()
+
+    writes = {
+        job.name
+        for job in jobs
+        if job.asset_layer.selected_asset_keys and job.name != IMPLICIT_ASSET_JOB_NAME
+    }
+    tagged = {job.name for job in jobs if LOADS_RAW.items() <= job.tags.items()}
+
+    assert writes
+    assert tagged == writes
 
 
 def test_every_source_has_a_lane_and_registers_a_schedule(

@@ -42,6 +42,10 @@ class SourceDeclaration[T]:
     history_trim: bool = False
     weekly_audit: bool = False
     flat_settings: tuple[str, ...] = ()
+    # Refuses a source's connections that are each valid but clash with one
+    # another, given the source's reader and its connections as ``parse``
+    # returned them. Typed ``object`` so that ``T`` stays covariant.
+    check_connections: Callable[[Reader, Mapping[str, object]], None] | None = None
     kind: Literal["windowed", "refreshed", "custom"] = "custom"
     # Ordered (migration ID, old schema) pairs. In connection templates, the
     # expanded schema without the raw_ prefix also names the old local file.
@@ -153,6 +157,18 @@ class SourceRegistry:
     def samples(self) -> dict[str, Mapping[str, object]]:
         """``sources`` of a client.yaml that lists every source."""
         return {name: item.sample for name, item in self.declarations.items()}
+
+    def claims(self, name: str) -> bool:
+        """Whether a pipe named ``name`` would share a source's raw dataset,
+        settings file or state: a source's or connector's name, or one that
+        starts like a connection's, ``<source>_`` or ``<connector>_``, even
+        while that connection is off."""
+        owners = (*self.connection_sources, *self.connection_connectors)
+        return (
+            name in self.source_names
+            or name in self.connectors.values()
+            or name.startswith(tuple(f"{owner}_" for owner in owners))
+        )
 
     @classmethod
     def from_declarations(

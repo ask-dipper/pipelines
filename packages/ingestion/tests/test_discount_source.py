@@ -207,22 +207,38 @@ def test_a_window_with_no_discounts_still_has_every_table(tmp_path: Path) -> Non
             assert count(tmp_path, nested) == 0
 
 
-def test_the_snapshot_of_ids_shows_a_deleted_discount_is_gone(
-    tmp_path: Path,
-) -> None:
+def test_a_deleted_discount_leaves_raw_with_its_children(tmp_path: Path) -> None:
     shop = FakeDiscountShop(page_size=1)
-    shop.add(basic_code(1))
-    shop.add(app_automatic(2, updated="2025-01-01T00:00:00Z"))
+    shop.add(basic_code(1, products=[1]))
+    shop.add(app_automatic(2))
     _ = run(tmp_path, shop)
 
     del shop.discounts[BASIC]
     _ = run(tmp_path, shop, ["discount_ids"])
 
-    # The window's discount stays in raw; the snapshot no longer lists it.
-    assert count(tmp_path, "discounts") == 1
+    assert query(
+        tmp_path, "select discount_id from raw_shopify_discounts.discounts"
+    ) == [("gid://shopify/DiscountAutomaticNode/2",)]
+    assert count(tmp_path, "discounts__items") == 0
     assert query(
         tmp_path, "select discount_id from raw_shopify_discounts.discount_ids"
     ) == [("gid://shopify/DiscountAutomaticNode/2",)]
+    # Codes are no child of the discount; staging leaves out those whose
+    # discount raw no longer holds.
+    assert codes(tmp_path) == ["CODE1000"]
+
+
+def test_a_discount_the_snapshot_has_not_listed_yet_stays(tmp_path: Path) -> None:
+    """A load of discounts alone keeps a new discount the older snapshot
+    lacks; only a load of the snapshot prunes."""
+    shop = FakeDiscountShop()
+    shop.add(app_automatic(2))
+    _ = run(tmp_path, shop, ["discount_ids"])
+    shop.add(basic_code(1))
+
+    _ = run(tmp_path, shop, ["discounts"])
+
+    assert count(tmp_path, "discounts") == 2
 
 
 def test_codes_an_app_adds_without_an_update_load_by_their_creation(
@@ -314,7 +330,9 @@ def test_a_discount_that_breaks_the_field_contract_fails_the_load(
 ) -> None:
     shop = FakeDiscountShop()
     broken = basic_code(1)
-    del broken["discount"]["title"]  # pyright: ignore[reportIndexIssue]  # The fixture's nested values are typed object.
+    discount = broken["discount"]
+    assert isinstance(discount, dict)
+    del discount["title"]
     shop.add(broken)
 
     with pytest.raises(PipelineStepFailed, match="title"):

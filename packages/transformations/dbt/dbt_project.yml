@@ -109,7 +109,7 @@ models:
           normalized raw data. Not a consumer interface.
 
 # Sources sit in the same folders, so the client.yaml gate is set here once
-# for both. The loop_returns folder holds the loop_return_headers source.
+# for both.
 sources:
   analytics_toolkit:
     staging:

@@ -143,13 +143,12 @@ class EndedBackfill:
 
 @dataclass(frozen=True)
 class Backfills:
-    """The history loads still running, and those that have ended."""
+    """The history loads still running, those that have ended, and when
+    Dagster was asked."""
 
     running: frozenset[str]
     ended: tuple[EndedBackfill, ...]
-
-
-NO_BACKFILLS = Backfills(frozenset(), ())
+    read: datetime
 
 
 @dataclass(frozen=True)
@@ -168,13 +167,13 @@ def is_load(run: FinishedRun) -> bool:
     )
 
 
-def _latest(
-    cursor: str, runs: Sequence[FinishedRun], ended: Sequence[EndedBackfill]
-) -> str:
-    """The cursor after this tick: the latest update or end it saw."""
-    times = [run.updated for run in runs] + [backfill.ended for backfill in ended]
+def _latest(cursor: str, times: Sequence[datetime], read: datetime) -> str:
+    """The cursor after this tick: the latest update or end it saw, but no
+    later than when it read the history loads. A history load can end after
+    that read and before a later run is read; the next tick sees it end."""
     after = datetime.fromisoformat(cursor)
-    return max(times).isoformat() if times and max(times) > after else cursor
+    latest = min(max([after, *times]), read)
+    return latest.isoformat() if latest > after else cursor
 
 
 def _run_key(loads: Sequence[FinishedRun], ended: Sequence[EndedBackfill]) -> str:
@@ -188,25 +187,26 @@ def _run_key(loads: Sequence[FinishedRun], ended: Sequence[EndedBackfill]) -> st
 
 def decide(
     runs: Iterable[FinishedRun],
-    cursor: str | None,
+    cursor: str,
     build_waiting: bool,
-    backfills: Backfills = NO_BACKFILLS,
+    backfills: Backfills,
 ) -> Decision:
     """Ask for a build when loads succeeded, or a history load ended, after
     ``cursor``.
 
     ``runs`` are the successful runs Dagster updated after ``cursor``, in any
-    code location. A load of a history load still running asks for no build:
-    the history load asks for one when it ends. The new cursor is the latest
-    update or end seen, so each is considered once. With no cursor yet, the
-    sensor starts from now: loads from before it ran ask for no build."""
+    code location, read after ``backfills``. A load of a history load still
+    running asks for no build: the history load asks for one when it ends.
+    The new cursor is the latest update or end seen, up to when the history
+    loads were read. A run seen again asks again under the same run key, and
+    Dagster starts a run key once. When the first tick skipped it for a
+    waiting build that has since started, that key was never used, so the
+    second tick asks for one more build: redundant, never a lost one."""
     seen = sorted(runs, key=lambda run: run.updated)
-    if cursor is None:
-        now = datetime.now(UTC).isoformat()
-        return Decision(dg.SkipReason("Watching loads from now on"), now)
     after = datetime.fromisoformat(cursor)
     ended = [backfill for backfill in backfills.ended if backfill.ended > after]
-    latest = _latest(cursor, seen, ended)
+    times = [run.updated for run in seen] + [backfill.ended for backfill in ended]
+    latest = _latest(cursor, times, backfills.read)
     loads = [
         run for run in seen if is_load(run) and run.backfill not in backfills.running
     ]
@@ -323,12 +323,13 @@ def _ended(
 
 def _backfills(instance: dg.DagsterInstance, after: datetime) -> Backfills:
     """The history loads running, and those that ended after ``after``."""
+    read = datetime.now(UTC)
     running = instance.get_backfills(
         filters=BulkActionsFilter(statuses=RUNNING_HISTORY)
     )
     ended = instance.get_backfills(
         filters=BulkActionsFilter(
-            statuses=ENDED_HISTORY, created_after=datetime.now(UTC) - ENDED_LOOKBACK
+            statuses=ENDED_HISTORY, created_after=read - ENDED_LOOKBACK
         )
     )
     return Backfills(
@@ -339,31 +340,31 @@ def _backfills(instance: dg.DagsterInstance, after: datetime) -> Backfills:
             if (end := backfill.backfill_end_timestamp) is not None
             and datetime.fromtimestamp(end, UTC) > after
         ),
+        read,
     )
 
 
 def _tick(context: dg.SensorEvaluationContext) -> dg.RunRequest | dg.SkipReason:
+    """With no cursor yet, the sensor starts from now: loads from before it
+    ran ask for no build."""
     instance = context.instance
     cursor = context.cursor
+    if not cursor:
+        context.update_cursor(datetime.now(UTC).isoformat())
+        return dg.SkipReason("Watching loads from now on")
+    after = datetime.fromisoformat(cursor)
     # Backfills first: each end they see is then no later than the runs read
     # below, so a load updated before that end is among those runs.
-    backfills = (
-        _backfills(instance, datetime.fromisoformat(cursor)) if cursor else NO_BACKFILLS
-    )
-    records: Sequence[dg.RunRecord] = (
-        instance.get_run_records(
-            filters=dg.RunsFilter(
-                statuses=[dg.DagsterRunStatus.SUCCESS],
-                updated_after=datetime.fromisoformat(cursor),
-            )
+    backfills = _backfills(instance, after)
+    records = instance.get_run_records(
+        filters=dg.RunsFilter(
+            statuses=[dg.DagsterRunStatus.SUCCESS], updated_after=after
         )
-        if cursor
-        else ()
     )
     waiting = instance.get_run_records(
         filters=dg.RunsFilter(job_name=JOB_NAME, statuses=WAITING), limit=1
     )
-    decision = decide(map(_finished, records), cursor or None, bool(waiting), backfills)
+    decision = decide(map(_finished, records), cursor, bool(waiting), backfills)
     context.update_cursor(decision.cursor)
     return decision.request
 

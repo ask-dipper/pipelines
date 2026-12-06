@@ -12,9 +12,10 @@ select
     source.order__reference_number as reference_number,
     source.store_id,
     source.shipping__ship_from__warehouse_system_id as warehouse_system_id,
-    cast(source.shipping__utc_recorded_as_shipped as timestamp)
+    {{ utc_timestamp_from_text('source.shipping__utc_recorded_as_shipped') }}
         as recorded_as_shipped_at,
-    cast(source.shipping__utc_shipped_date_time as timestamp) as shipped_at,
+    {{ utc_timestamp_from_text('source.shipping__utc_shipped_date_time') }}
+        as shipped_at,
     source.shipping__freight_carrier as carrier,
     source.shipping__freight_service as carrier_service,
     source.shipping__freight_code as carrier_code,

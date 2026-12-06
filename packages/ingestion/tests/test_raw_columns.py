@@ -15,6 +15,7 @@ from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.declared_columns import DECLARED
+from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.add_columns import add_columns, job_client, update_sql
 from analytics_ingestion.kit.schema import DECLARED_ONLY, column
 from analytics_ingestion.kit.windowed import Table, WindowedSource, load
@@ -142,10 +143,18 @@ def test_adding_twice_adds_nothing_the_second_time(
 @pytest.mark.parametrize("contract", [DECLARED_ONLY, SCHEMA_CONTRACT])
 @pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])
 def test_the_next_load_writes_the_added_columns(
-    tmp_path: Path, warehouse: Callable[[Path], Pipeline], contract: TSchemaContract
+    tmp_path: Path,
+    warehouse: Callable[[Path], Pipeline],
+    contract: TSchemaContract,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Both contracts sources use: columns frozen, and Shopify's evolving."""
     pipeline = _loaded(warehouse(tmp_path))
+
+    def opened(_name: str, _env: Mapping[str, str]) -> Pipeline:
+        return pipeline
+
+    monkeypatch.setattr(windowed, "pipeline", opened)
     _ = add_columns(pipeline.destination, "raw", DECLARED_HERE)
     versions = _versions(pipeline)
 
@@ -159,7 +168,7 @@ def test_the_next_load_writes_the_added_columns(
         return DltSource.from_data(dlt.Schema("coverage"), "coverage", [orders])
 
     table = Table("orders", ("id",), None, "Orders.")
-    source = WindowedSource("coverage", (table,), lambda _env: pipeline, read)
+    source = WindowedSource("coverage", (table,), read)
     _ = load(source, {}, (START, END))
 
     assert _rows(pipeline, "select new_text, new_key from raw.orders where id = 2") == [

@@ -4,7 +4,12 @@ import pytest
 from analytics_client_config.pipe_repository import PipeFileError
 from dulwich import porcelain
 
-from analytics_ingestion.client_pipes.pipe import PipeError, parse_pipe, redact
+from analytics_ingestion.client_pipes.pipe import (
+    PipeError,
+    parse_pipe,
+    redact,
+    redact_bytes,
+)
 from analytics_ingestion.client_pipes.repository import read_pipe_file
 from tests.pipe_fakes import PIPE, client_repo, commit
 
@@ -53,15 +58,35 @@ def test_a_sign_in_header_is_refused() -> None:
         _ = parse_pipe("helpdesk", text)
 
 
-def test_a_pipe_may_not_take_a_toolkit_source_name() -> None:
-    with pytest.raises(PipeError, match="toolkit source"):
-        _ = parse_pipe("klaviyo", PIPE)
+@pytest.mark.parametrize(
+    "name", ["klaviyo", "shopify", "google_sheets_catalog", "veracore_east"]
+)
+def test_a_pipe_may_not_take_a_source_connector_or_connection_name(name: str) -> None:
+    """Even a draft, which client.yaml does not list yet, would share that
+    source's or connection's database file and state."""
+    with pytest.raises(PipeError, match="toolkit source or connection"):
+        _ = parse_pipe(name, PIPE)
 
 
 def test_redact_hides_every_secret() -> None:
     assert redact("GET https://x/?key=abc failed: abc", ["abc"]) == (
         "GET https://x/?key=*** failed: ***"
     )
+
+
+def test_redact_hides_a_secrets_url_encoded_spellings() -> None:
+    secret = "ab+cd/ef=="
+    assert redact("?k=ab%2Bcd%2Fef%3D%3D&j=ab%2Bcd/ef%3D%3D ab+cd/ef==", [secret]) == (
+        "?k=***&j=*** ***"
+    )
+    assert redact("k=ab%2Bcd%2Fef%3D%3D", [secret]) == "k=***"
+
+
+def test_redact_bytes_hides_every_spelling_of_a_secret() -> None:
+    secret = "a b+c"
+    assert redact_bytes(
+        b'{"k": "a b+c", "q": "a+b%2Bc", "p": "a%20b%2Bc"}', [secret]
+    ) == (b'{"k": "***", "q": "***", "p": "***"}')
 
 
 def test_a_pipe_is_read_from_a_commit_and_nothing_uncommitted(tmp_path: Path) -> None:

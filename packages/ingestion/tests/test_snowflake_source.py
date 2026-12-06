@@ -161,7 +161,7 @@ def test_a_window_compares_each_timestamp_kind_as_snowflake_stores_it() -> None:
     now = datetime(2026, 1, 6, 9, 30, tzinfo=UTC)
 
     def window(name: str) -> object:
-        return bounds(module.generic_type(snowflake_type(name)), START, now)
+        return bounds(module.generic_type(snowflake_type(name)), START, now, "UTC")
 
     assert window("TIMESTAMP_LTZ") == (START, now)
     assert window("TIMESTAMP_TZ") == (START, now)
@@ -260,12 +260,3 @@ def test_a_snapshot_is_read_in_full_and_replaced(
     assert rows(tmp_path, "select user_id, email from raw_snowflake_heap.users") == [
         (Decimal(11), None)
     ]
-
-
-def test_pipeline_state_is_kept_apart_per_database_and_schema(tmp_path: Path) -> None:
-    env = environment(tmp_path)
-    other = replace(CONNECTION, database="OTHER")
-
-    names = {heap(c).pipeline(env).pipeline_name for c in (CONNECTION, other)}
-
-    assert len(names) == 2

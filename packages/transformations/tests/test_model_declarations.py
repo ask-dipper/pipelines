@@ -1,13 +1,15 @@
 """Model declarations for every model, and test blocking."""
 
+import re
 from typing import cast
 
 import pytest
 
 from analytics_transformations.model_declarations import (
-    check_documentation,
-    declarations,
+    declaration_problems,
+    documentation_problems,
 )
+from tests.problems import messages
 
 MODEL = "model.fixture.stg_shop__orders"
 
@@ -72,9 +74,7 @@ def manifest(
 
 
 def test_declared_single_key_with_blocking_tests_passes() -> None:
-    [declaration] = declarations(manifest())
-    assert declaration.key == ("order_id",)
-    assert declaration.grain == "One row per order"
+    assert not declaration_problems(manifest())
 
 
 def _unique_combination(name: str, *columns: str) -> dict[str, object]:
@@ -103,14 +103,14 @@ def test_composite_key_requires_unique_check_over_the_key() -> None:
         _unique_combination("orders_unique", "order_id"),
     ):
         extra = () if unique_check is None else (unique_check,)
-        with pytest.raises(ValueError, match="unique"):
-            declarations(manifest(meta, *tests, *extra))
-    [declaration] = declarations(
+        assert re.search(
+            "unique", messages(declaration_problems(manifest(meta, *tests, *extra)))
+        )
+    assert not declaration_problems(
         manifest(
             meta, *tests, _unique_combination("orders_unique", "order_id", "shop_id")
         )
     )
-    assert declaration.key == ("shop_id", "order_id")
 
 
 def test_reason_replaces_key_and_its_tests() -> None:
@@ -119,8 +119,7 @@ def test_reason_replaces_key_and_its_tests() -> None:
         "grain": "One row per order observation",
         "no_unique_key_reason": "Observations repeat until deduplicated downstream.",
     }
-    [declaration] = declarations(manifest(meta, _test("any_check", None)))
-    assert declaration.key == ()
+    assert not declaration_problems(manifest(meta, _test("any_check", None)))
 
 
 @pytest.mark.parametrize(
@@ -143,22 +142,88 @@ def test_reason_replaces_key_and_its_tests() -> None:
     ],
 )
 def test_incomplete_declaration_fails(meta: dict[str, object]) -> None:
-    with pytest.raises(ValueError):
-        declarations(manifest(meta))
+    assert declaration_problems(manifest(meta))
 
 
 def test_declared_key_requires_blocking_key_tests() -> None:
-    with pytest.raises(ValueError, match="not-null"):
-        declarations(manifest(None, _test("unique_order_id", "unique", "order_id")))
-    with pytest.raises(ValueError, match="unique"):
-        declarations(manifest(None, _test("not_null_order_id", "not_null", "order_id")))
+    assert re.search(
+        "not-null",
+        messages(
+            declaration_problems(
+                manifest(None, _test("unique_order_id", "unique", "order_id"))
+            )
+        ),
+    )
+    assert re.search(
+        "unique",
+        messages(
+            declaration_problems(
+                manifest(None, _test("not_null_order_id", "not_null", "order_id"))
+            )
+        ),
+    )
     warned = _test(
         "unique_order_id", "unique", "order_id", severity="WARN", blocking=False
     )
-    with pytest.raises(ValueError, match="unique"):
-        declarations(
-            manifest(None, _test("not_null_order_id", "not_null", "order_id"), warned)
-        )
+    assert re.search(
+        "unique",
+        messages(
+            declaration_problems(
+                manifest(
+                    None, _test("not_null_order_id", "not_null", "order_id"), warned
+                )
+            )
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("where", "1=0"),
+        ("limit", 0),
+        ("error_if", ">1000000000"),
+        ("fail_calc", "0"),
+    ],
+)
+def test_a_key_test_that_may_not_fail_does_not_block(
+    setting: str, value: object
+) -> None:
+    for kind, message in (("not_null", "not-null"), ("unique", "unique test")):
+        tests = {
+            name: _test(f"{name}_order_id", name, "order_id")
+            for name in ("not_null", "unique")
+        }
+        config = cast(dict[str, object], tests[kind]["config"])
+        config[setting] = value
+
+        found = messages(declaration_problems(manifest(None, *tests.values())))
+
+        assert re.search(message, found), (setting, kind)
+        assert setting in found, (setting, kind)
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("warn_if", "!=0"),
+        ("error_if", " != 0 "),
+        ("where", None),
+        ("limit", None),
+        # An error test fails on error_if alone, and one failing row fails it.
+        ("warn_if", ">1000000000"),
+        ("limit", 1),
+    ],
+)
+def test_dbt_defaults_still_block(setting: str, value: object) -> None:
+    tests = (
+        _test("not_null_order_id", "not_null", "order_id"),
+        _test("unique_order_id", "unique", "order_id"),
+    )
+    for test in tests:
+        cast(dict[str, object], test["config"])[setting] = value
+
+    assert not declaration_problems(manifest(None, *tests))
 
 
 @pytest.mark.parametrize(
@@ -169,12 +234,12 @@ def test_obsolete_blocking_metadata_does_not_override_severity(
     severity: str, blocking: object
 ) -> None:
     extra = _test("other_check", None, severity=severity, blocking=blocking)
-    assert declarations(manifest(None, *manifest_tests(), extra))
+    assert not declaration_problems(manifest(None, *manifest_tests(), extra))
 
 
 def test_warning_that_does_not_block_is_allowed() -> None:
     extra = _test("advisory_check", None, severity="WARN", blocking=False)
-    assert declarations(manifest(None, *manifest_tests(), extra))
+    assert not declaration_problems(manifest(None, *manifest_tests(), extra))
 
 
 def test_marts_need_declarations() -> None:
@@ -186,8 +251,10 @@ def test_marts_need_declarations() -> None:
         "original_file_path": "models/marts/fct_orders.sql",
         "config": {"meta": {}},
     }
-    with pytest.raises(ValueError, match="fct_orders: declare meta owner and grain"):
-        _ = declarations(value)
+    assert re.search(
+        "fct_orders: declare meta owner and grain",
+        messages(declaration_problems(value)),
+    )
 
 
 def test_package_resources_are_out_of_scope() -> None:
@@ -201,7 +268,7 @@ def test_package_resources_are_out_of_scope() -> None:
     }
     nodes["test.other.check"] = _test("check", None, blocking=None, model="x")
     nodes["test.other.check"]["package_name"] = "other"
-    assert len(declarations(value)) == 1
+    assert not declaration_problems(value)
 
 
 def test_client_root_governs_toolkit_package_models() -> None:
@@ -214,11 +281,12 @@ def test_client_root_governs_toolkit_package_models() -> None:
         "original_file_path": "models/staging/shop/stg_shop__lines.sql",
         "config": {"meta": {}},
     }
-    with pytest.raises(ValueError, match="stg_shop__lines: declare meta owner"):
-        _ = declarations(value)
+    assert re.search(
+        "stg_shop__lines: declare meta owner", messages(declaration_problems(value))
+    )
     # The fixture's own package is now an ungoverned installed package.
     del nodes["model.analytics_toolkit.stg_shop__lines"]
-    assert declarations(value) == ()
+    assert not declaration_problems(value)
 
 
 def manifest_tests() -> tuple[dict[str, object], ...]:
@@ -248,7 +316,7 @@ def documented() -> dict[str, object]:
 
 
 def test_documented_models_and_sources_pass() -> None:
-    check_documentation(documented())
+    assert not documentation_problems(documented())
 
 
 @pytest.mark.parametrize(
@@ -275,8 +343,7 @@ def test_missing_documentation_fails(
         del parent[path[-1]]
     else:
         parent[path[-1]] = blank
-    with pytest.raises(ValueError, match=message):
-        check_documentation(value)
+    assert re.search(message, messages(documentation_problems(value)))
 
 
 def test_one_description_per_schema() -> None:
@@ -288,5 +355,4 @@ def test_one_description_per_schema() -> None:
         "meta": {"schema_description": "A different meaning."},
     }
     nodes["model.fixture.stg_shop__lines"] = other
-    with pytest.raises(ValueError, match="one schema_description"):
-        check_documentation(value)
+    assert re.search("one schema_description", messages(documentation_problems(value)))

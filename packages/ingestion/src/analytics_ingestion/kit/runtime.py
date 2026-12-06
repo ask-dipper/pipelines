@@ -18,7 +18,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import cast
 
 import dlt
 from analytics_client_config import (
@@ -30,7 +30,6 @@ from analytics_client_config import (
 from dlt.common.configuration.specs.connection_string_credentials import (
     ConnectionStringCredentials,
 )
-from dlt.common.schema.typing import TLoaderReplaceStrategy
 from dlt.destinations.impl.duckdb.configuration import DuckDbCredentials
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 from dlt.pipeline.pipeline import Pipeline
@@ -120,7 +119,7 @@ def read_settings(env: Mapping[str, str], source: str) -> dict[str, object]:
     """Parse the source's settings file; errors name the file, never its content."""
     path = settings_path(env, source)
     try:
-        value: object = json.loads(path.read_text())  # pyright: ignore[reportAny]  # json.loads returns Any; the result is narrowed below.
+        value = cast(object, json.loads(path.read_text()))
     except OSError:
         raise ValueError(f"{path} must be a readable settings file") from None
     except ValueError:
@@ -128,17 +127,6 @@ def read_settings(env: Mapping[str, str], source: str) -> dict[str, object]:
     if not isinstance(value, dict):
         raise ValueError(f"{path} must contain a JSON object")
     return cast(dict[str, object], value)
-
-
-def text(settings: Mapping[str, object], source: str, key: str) -> str:
-    value = settings.get(key)
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{source}.json must set {key} to a nonempty string")
-    return value
-
-
-class _DestinationOptions(TypedDict, total=False):
-    replace_strategy: TLoaderReplaceStrategy
 
 
 @dataclass(frozen=True)
@@ -197,7 +185,9 @@ class DuckLake:
     def credentials(self) -> DuckLakeCredentials:
         """Credentials for dlt. The password goes to libpq through
         ``PGPASSWORD``, never into the attach string: DuckDB repeats that
-        string in connection errors, which runs log."""
+        string in connection errors, which runs log. libpq reads it from the
+        process environment, so it is set for the whole process; a run
+        process writes to one target, so it holds one catalog password."""
         os.environ["PGPASSWORD"] = self.password()
         catalog = ConnectionStringCredentials(
             {
@@ -229,7 +219,7 @@ class Target:
 
     @property
     def identity(self) -> tuple[str, str]:
-        """Destination identity for pipeline names that must not share state."""
+        """Destination identity for pipeline names that must not share cursors."""
         match self.warehouse:
             case None:
                 return ("duckdb", str(self.duckdb_path))
@@ -247,45 +237,23 @@ class Target:
             case DuckLake(password_path=path):
                 return [(CATALOG_PASSWORD_VARIABLE, path)]
 
-    def pipeline_name(self, dataset: str, scope: str = "") -> str:
-        """The dlt pipeline name, and so the state folder, of ``dataset`` in
-        this environment and destination. ``scope`` names what else the state
-        belongs to, such as an account, so a changed destination or account
-        never resumes another's state."""
+    def pipeline_name(self, dataset: str, scope: str) -> str:
+        """A pipeline name for state that keeps cursors, such as a client
+        pipe's: unique to this environment, destination, ``dataset`` and
+        ``scope``, such as the hosts it reads, so a changed destination or
+        scope never resumes another's cursor. A windowed source keeps none
+        and is named for its target (``kit.windowed.pipeline``)."""
         key = "|".join((self.environment, *self.identity, dataset, scope))
         return f"{self.source}_{hashlib.sha256(key.encode()).hexdigest()[:24]}"
 
-    def source_pipeline(
-        self,
-        dataset: str,
-        *,
-        scope: str = "",
-        replace_strategy: TLoaderReplaceStrategy | None = None,
-    ) -> Pipeline:
-        """``pipeline`` under ``pipeline_name(dataset, scope)``."""
-        return self.pipeline(
-            self.pipeline_name(dataset, scope),
-            dataset,
-            replace_strategy=replace_strategy,
-        )
-
-    def pipeline(
-        self,
-        name: str,
-        dataset: str,
-        *,
-        replace_strategy: TLoaderReplaceStrategy | None = None,
-    ) -> Pipeline:
+    def pipeline(self, name: str, dataset: str) -> Pipeline:
         """Callers serialize runs of this pipeline (one exclusive-resource tag)
-        and the steps within a run (``kit.dagster.load_job``).
-
-        ``replace_strategy`` sets how ``replace`` tables load; dlt's default
-        applies when it is unset."""
+        and the steps within a run (``kit.dagster.load_job``)."""
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         return dlt.pipeline(
             pipeline_name=name,
             pipelines_dir=str(self.root),
-            destination=self.destination(replace_strategy),
+            destination=self.destination(),
             dataset_name=dataset,
             progress=ProgressLog(),
         )
@@ -306,25 +274,21 @@ class Target:
         return self.destination()
 
     def destination(
-        self, replace_strategy: TLoaderReplaceStrategy | None = None
+        self,
     ) -> (
         dlt.destinations.duckdb | dlt.destinations.snowflake | dlt.destinations.ducklake
     ):
         """The dlt destination of this target. On the local target, opening
         it creates the DuckDB file when there is none; ``existing`` doesn't."""
-        # An explicit None would hide dlt's environment configuration.
-        options: _DestinationOptions = {}
-        if replace_strategy is not None:
-            options["replace_strategy"] = replace_strategy
         match self.warehouse:
             case None:
                 credentials = DuckDbCredentials(
                     str(self.duckdb_path), global_config=_duckdb_settings(self.root)
                 )
-                return dlt.destinations.duckdb(credentials, **options)
+                return dlt.destinations.duckdb(credentials)
             case Snowflake():
                 return dlt.destinations.snowflake(
-                    credentials=self.warehouse.credentials(), **options
+                    credentials=self.warehouse.credentials()
                 )
             case DuckLake():
                 lake = self.warehouse.credentials()
@@ -332,7 +296,7 @@ class Target:
                     **_duckdb_settings(self.root),
                     **DUCKLAKE_RETRIES,
                 }
-                return dlt.destinations.ducklake(credentials=lake, **options)
+                return dlt.destinations.ducklake(credentials=lake)
 
 
 def _required(env: Mapping[str, str], name: str) -> str:

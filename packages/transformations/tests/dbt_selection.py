@@ -9,7 +9,9 @@ declaration. ``DBT_CHECKS`` decides which declared tests run:
 - ``none``: no declared test; the change cannot affect dbt results.
 - ``changed``: declared tests whose module or declared files changed, or
   whose selection includes a node that differs from the base project in
-  ``DBT_BASE_PROJECT`` (``state:modified``).
+  ``DBT_BASE_PROJECT`` (``state:modified``). A macro change runs every
+  declared test: hooks, the parser and run-operation call macros no node
+  names, so state comparison misses them.
 
 A test that only compiles or reads model SQL may declare those models too.
 A test that executes a sample project, but copies real project files such as
@@ -254,20 +256,32 @@ def module_changed(path: Path) -> bool:
     return False
 
 
+def _differs(current: Path, previous: Path) -> bool:
+    """Whether two folders hold different files; a missing folder is empty."""
+    names = {item.relative_to(current) for item in current.rglob("*")}
+    if names != {item.relative_to(previous) for item in previous.rglob("*")}:
+        return True
+    return any(
+        (current / name).is_file()
+        and (current / name).read_bytes() != (previous / name).read_bytes()
+        for name in names
+    )
+
+
 def files_changed(paths: tuple[str, ...]) -> bool:
     """Whether package files under these paths differ from the base."""
     base = Path(os.environ["DBT_BASE_PROJECT"])
-    for path in paths:
-        current = {item.relative_to(ROOT) for item in (ROOT / path).rglob("*")}
-        previous = {item.relative_to(base) for item in (base / path).rglob("*")}
-        if current != previous:
-            return True
-        for item in current:
-            if (ROOT / item).is_file() and (
-                (ROOT / item).read_bytes() != (base / item).read_bytes()
-            ):
-                return True
-    return False
+    return any(_differs(ROOT / path, base / path) for path in paths)
+
+
+def macros_changed() -> bool:
+    """Whether the project's macros differ from the base.
+
+    A hook, the parser or run-operation calls macros that no node names, so
+    ``state:modified`` cannot say which tests a macro change affects.
+    """
+    base = Path(os.environ["DBT_BASE_PROJECT"])
+    return _differs(PROJECT / "macros", base / "dbt" / "macros")
 
 
 def runs(path: Path, selectors: tuple[str, ...], files: tuple[str, ...] = ()) -> bool:
@@ -278,7 +292,8 @@ def runs(path: Path, selectors: tuple[str, ...], files: tuple[str, ...] = ()) ->
     if current == "none":
         return False
     return (
-        module_changed(path)
+        macros_changed()
+        or module_changed(path)
         or files_changed(files)
         or (bool(selectors) and bool(selected(selectors) & modified()))
     )

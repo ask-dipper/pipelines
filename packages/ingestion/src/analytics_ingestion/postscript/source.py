@@ -47,7 +47,6 @@ from typing import cast
 
 import dlt
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.auth import BearerTokenAuth
 from dlt.sources.helpers.rest_client.paginators import BasePaginator
 from dlt.sources.rest_api import rest_api_source
@@ -55,7 +54,6 @@ from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 from requests import Request, Response
 
 from analytics_ingestion.kit.parse import declared, json_object
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
@@ -127,10 +125,6 @@ TABLES = (
         "The shop's Postscript keywords as they are now.",
     ),
 )
-
-
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE))
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
@@ -259,4 +253,4 @@ class PsIdPages(BasePaginator):
             request.params = {**params, "ps_id__gt": str(self.after)}
 
 
-POSTSCRIPT = WindowedSource(SOURCE, TABLES, pipeline, read)
+POSTSCRIPT = WindowedSource(SOURCE, TABLES, read)

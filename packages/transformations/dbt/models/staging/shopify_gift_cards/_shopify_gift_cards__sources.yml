@@ -6,8 +6,6 @@ sources:
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
   schema: raw_shopify_gift_cards
-  config:
-    meta: {raw_file: shopify_gift_cards/local/shopify_gift_cards.duckdb}
   tables:
   - name: gift_cards
     description: 'Shopify''s gift card liability totals by shop, shop-local day and gift card currency: balances, issues, sales, adjustments and disables.'

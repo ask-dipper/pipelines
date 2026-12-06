@@ -10,8 +10,8 @@ from dulwich.objects import Blob, Commit, Tree
 from dulwich.objectspec import parse_tree
 from dulwich.repo import Repo
 
-from analytics_ingestion.defs.shopify_retention import options_for
-from analytics_ingestion.shopify.history_trim import Trim
+from analytics_ingestion.defs.retention import options_for
+from analytics_ingestion.kit.history_trim import Trim
 
 _CONFIG = b"client.yaml"
 

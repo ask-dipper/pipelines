@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import build_sources, rows, utc
 from tests.shopify_catalog_fixtures import PRODUCT_TABLES, Rows, write_tables
 from tests.shopify_inventory_fixtures import INVENTORY_TABLES
 
@@ -137,8 +137,8 @@ def test_products_variants_and_items_pass_through(
         "select product_id, title, product_type, updated_at "
         "from catalog_staging.stg_shopify_products__products order by product_id",
     ) == [
-        (CASE, "Case", "", datetime(2026, 11, 1, 5)),  # noqa: DTZ001  # staging stores UTC instants without a zone
-        (STRAP, "Strap", "", datetime(2026, 11, 1, 2)),  # noqa: DTZ001  # staging stores UTC instants without a zone
+        (CASE, "Case", "", utc(2026, 11, 1, 5)),
+        (STRAP, "Strap", "", utc(2026, 11, 1, 2)),
     ]
     # Each variant takes its product's currency; the title stays as read.
     assert rows(

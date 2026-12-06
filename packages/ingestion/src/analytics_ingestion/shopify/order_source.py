@@ -36,7 +36,6 @@ from itertools import batched
 import dlt
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.shopify.client import ExecutionLimits, ShopifyClient, Transport
@@ -68,7 +67,6 @@ from analytics_ingestion.shopify.order_streams import slices, stream_ids, stream
 from analytics_ingestion.shopify.pipeline import (
     Row,
     nested_tables,
-    pipeline,
     table_resource,
 )
 from analytics_ingestion.shopify.queries import (
@@ -83,7 +81,7 @@ from analytics_ingestion.shopify.queries import (
     refund_children_query,
     search_window,
 )
-from analytics_ingestion.shopify.settings import settings_from_env
+from analytics_ingestion.shopify.settings import credentials_from_env
 
 SOURCE = "shopify_orders"
 # Runaway guards for one load; not a freshness target. A sale day of about
@@ -115,15 +113,12 @@ def windowed(
     """Orders behind the ``kit.windowed`` interface, with an optional floor
     on order date independent of each update window."""
 
-    def opened(env: Mapping[str, str]) -> Pipeline:
-        return pipeline(settings_from_env(env, SOURCE), "orders")
-
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        settings = settings_from_env(env, SOURCE)
-        shop = Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper)
+        credentials = credentials_from_env(env, SOURCE)
+        shop = Shop(credentials, REQUIRED_SCOPES, LIMITS, transport, sleeper)
         return orders(Reader(shop, retain_from), start, end)
 
-    return WindowedSource(SOURCE, TABLES, opened, read)
+    return WindowedSource(SOURCE, TABLES, read)
 
 
 @dlt.source(name=SOURCE)

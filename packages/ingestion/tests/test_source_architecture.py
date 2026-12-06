@@ -12,11 +12,9 @@ from typing import cast
 import dlt
 import pytest
 from analytics_client_config import (
-    CONNECTION_SOURCES,
     CONNECTORS,
     SOURCE_NAMES,
     ClientConfig,
-    load,
     parse,
 )
 from analytics_client_config.sources import SourceRegistry, windowed_source
@@ -25,26 +23,18 @@ from dlt.extract.source import DltSource
 import analytics_ingestion
 from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.kit.dagster import DATASET
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.settings_file import SettingsFile
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.registry import (
     IngestionRegistry,
     SourceDeclaration,
-    default_registry,
 )
 from tests.source_environment import write_environment
 
 _INFRASTRUCTURE_PACKAGES = frozenset({"client_pipes", "defs", "kit"})
-# Shopify's retention guard is the only shared defs module allowed to name sources.
-_ALLOWED_SHARED_LITERALS: dict[str, set[str]] = {
-    "defs/shopify_retention.py": {
-        "shopify_inventory_history",
-        "shopify_landing_pages",
-        "shopify_orders",
-        "shopify_sessions",
-    },
-}
+# The one shared module that imports a connector: the job that lists a
+# spreadsheet's tabs before client.yaml names any (ADR 0068).
+_ALLOWED_CONNECTOR_IMPORTS = {"defs/google_sheets_tabs.py": {"google_sheets"}}
 _DATASET_ENV_PATTERN = re.compile(r"[A-Z0-9_]+_DATASET")
 # Sources whose Dagster definitions have custom orchestration beyond defs/sources.py.
 _ALLOWED_DAGSTER_TESTS = frozenset(
@@ -73,12 +63,44 @@ def test_shared_modules_do_not_name_sources_or_connectors() -> None:
             if isinstance(node, ast.Constant)
             and isinstance(node.value, str)
             and node.value in names
-        } - _ALLOWED_SHARED_LITERALS.get(str(rel), set())
+        }
         if hits:
             found[str(rel)] = sorted(hits)
     assert found == {}, (
         f"Source or connector literals found in shared ingestion modules: {found}"
     )
+
+
+def test_shared_modules_import_no_connector() -> None:
+    """A source's behaviour, such as its history trim, reaches shared modules
+    through its declaration, never an import of its folder (ADR 0070)."""
+    root = Path(analytics_ingestion.__file__).parent
+    connector_dirs = set(CONNECTORS.values())
+    found: dict[str, set[str]] = {}
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root)
+        if rel.parts[0] in connector_dirs:
+            continue
+        imported: set[str] = set()
+        for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                parts = node.module.split(".")
+                if parts[:1] == ["analytics_ingestion"] and len(parts) > 1:
+                    imported.add(parts[1])
+                elif node.module == "analytics_ingestion":
+                    imported.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.Import):
+                imported.update(
+                    alias.name.split(".")[1]
+                    for alias in node.names
+                    if alias.name.startswith("analytics_ingestion.")
+                )
+        hits = (imported & connector_dirs) - _ALLOWED_CONNECTOR_IMPORTS.get(
+            str(rel), set()
+        )
+        if hits:
+            found[str(rel)] = hits
+    assert found == {}
 
 
 def test_defs_has_no_per_source_load_modules() -> None:
@@ -154,41 +176,28 @@ def test_every_connector_package_has_source_declaration() -> None:
             )
 
 
-def test_every_source_pipeline_uses_unified_dataset_and_state_folder(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Every connector's loader uses ``dataset_name`` and ``target_name``."""
-    env = write_environment(monkeypatch, tmp_path)
-    config = load(env)
-    state_root = Path(env["ANALYTICS_INGESTION_STATE_ROOT"])
-    registry = default_registry()
-
-    for source_name, decl in registry.declarations.items():
-        if source_name in CONNECTION_SOURCES:
-            enabled = [
-                name
-                for name in config.sources.enabled
-                if name.startswith(f"{source_name}.")
-            ]
-            assert enabled, f"No enabled connection fixture for {source_name}"
-            full_name = enabled[0]
-            connection: str | None = full_name.split(".", 1)[1]
-        else:
-            full_name = source_name
-            connection = None
-
-        windowed = decl.loader(config, env, connection)
-        pipeline = windowed.pipeline(env)
-        expected_dataset = dataset_name(full_name)
-        assert pipeline.dataset_name == expected_dataset, (
-            f"{full_name}: pipeline dataset {pipeline.dataset_name!r} "
-            f"!= {expected_dataset!r}"
-        )
-        expected_dir = state_root / target_name(full_name)
-        assert Path(pipeline.pipelines_dir).is_relative_to(expected_dir), (
-            f"{full_name}: pipeline dir {pipeline.pipelines_dir!r} "
-            f"not under {expected_dir}"
-        )
+def test_no_source_opens_its_own_pipeline() -> None:
+    """``kit.windowed.pipeline`` names every source's pipeline after the
+    source and loads its ``dataset_name``, so no connector opens one."""
+    root = Path(analytics_ingestion.__file__).parent
+    connector_dirs = set(CONNECTORS.values())
+    found: dict[str, list[int]] = {}
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root)
+        if rel.parts[0] not in connector_dirs:
+            continue
+        lines = [
+            node.lineno
+            for node in ast.walk(ast.parse(path.read_text(), filename=str(path)))
+            if (isinstance(node, ast.FunctionDef) and node.name == "pipeline")
+            or (
+                isinstance(node, ast.Attribute)
+                and node.attr in {"pipeline", "source_pipeline"}
+            )
+        ]
+        if lines:
+            found[str(rel)] = lines
+    assert found == {}
 
 
 def test_synthetic_single_source_builds_definitions_without_shared_edits(
@@ -224,9 +233,6 @@ def test_synthetic_single_source_builds_definitions_without_shared_edits(
         return WindowedSource(
             "example_api",
             (Table("rows", ("id",), "updated_at", "Example rows."),),
-            lambda runtime_env: target(
-                runtime_env, target_name("example_api")
-            ).source_pipeline(dataset_name("example_api")),
             _read,
         )
 

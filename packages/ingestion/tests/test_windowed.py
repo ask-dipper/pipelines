@@ -12,10 +12,9 @@ import dlt
 import pytest
 from dlt.extract.source import DltSource
 from dlt.pipeline.exceptions import PipelineStepFailed
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.schema import DECLARED_ONLY, column
-from analytics_ingestion.kit.windowed import Table, WindowedSource, load
+from analytics_ingestion.kit.windowed import Table, WindowedSource, load, pipeline
 
 START = datetime(2026, 7, 1, tzinfo=UTC)
 END = datetime(2026, 7, 2, tzinfo=UTC)
@@ -25,15 +24,15 @@ TABLES = (
 )
 
 
-def fake_source(tmp_path: Path) -> WindowedSource:
-    def pipeline(_env: Mapping[str, str]) -> Pipeline:
-        return dlt.pipeline(
-            "fake",
-            pipelines_dir=str(tmp_path / "state"),
-            destination=dlt.destinations.duckdb(str(tmp_path / "raw.duckdb")),
-            dataset_name="raw_fake",
-        )
+def local(tmp_path: Path) -> dict[str, str]:
+    """The local target, with its state and DuckDB file under ``tmp_path``."""
+    return {
+        "ANALYTICS_ENVIRONMENT": "local",
+        "ANALYTICS_INGESTION_STATE_ROOT": str(tmp_path),
+    }
 
+
+def fake_source() -> WindowedSource:
     def read(_env: Mapping[str, str], start: datetime, _end: datetime) -> DltSource:
         # Hints say nothing of descriptions; the manifest holds them.
         return DltSource.from_data(
@@ -45,22 +44,26 @@ def fake_source(tmp_path: Path) -> WindowedSource:
             ],
         )
 
-    return WindowedSource("fake", TABLES, pipeline, read)
+    return WindowedSource("fake", TABLES, read)
+
+
+def test_a_source_s_pipeline_is_named_for_its_target(tmp_path: Path) -> None:
+    opened = pipeline("bigquery.goodday", local(tmp_path))
+
+    assert opened.pipeline_name == "bigquery_goodday"
+    assert opened.dataset_name == "raw_bigquery_goodday"
+    assert Path(opened.pipelines_dir) == tmp_path / "bigquery_goodday" / "local"
 
 
 def test_a_load_describes_each_table_from_the_manifest(tmp_path: Path) -> None:
-    source = fake_source(tmp_path)
+    _ = load(fake_source(), local(tmp_path), (START, END))
 
-    _ = load(source, {}, (START, END))
-
-    schema = source.pipeline({}).default_schema
+    schema = pipeline("fake", local(tmp_path)).default_schema
     for table in TABLES:
         assert schema.get_table(table.name).get("description") == table.description
 
 
-def _declared_source(
-    tmp_path: Path, row: Mapping[str, object], *, new: bool
-) -> WindowedSource:
+def _declared_source(row: Mapping[str, object], *, new: bool) -> WindowedSource:
     """A source that keeps only its declared columns; ``new`` declares one
     more column on the table and on its nested table, as a later release
     would."""
@@ -81,20 +84,20 @@ def _declared_source(
         return DltSource.from_data(dlt.Schema("fake"), "fake", [events])
 
     table = Table("events", ("id",), None, "Every fake event.")
-    return replace(fake_source(tmp_path), tables=(table,), read=read)
+    return replace(fake_source(), tables=(table,), read=read)
 
 
 def test_a_newly_declared_column_loads_into_a_frozen_table(tmp_path: Path) -> None:
     _ = load(
-        _declared_source(tmp_path, {"id": 1, "lines": [{"sku": "s"}]}, new=False),
-        {},
+        _declared_source({"id": 1, "lines": [{"sku": "s"}]}, new=False),
+        local(tmp_path),
         (START, END),
     )
     row = {"id": 2, "added": "x", "lines": [{"sku": "t", "added": "y"}]}
 
-    _ = load(_declared_source(tmp_path, row, new=True), {}, (START, END))
+    _ = load(_declared_source(row, new=True), local(tmp_path), (START, END))
 
-    with fake_source(tmp_path).pipeline({}).sql_client() as client:
+    with pipeline("fake", local(tmp_path)).sql_client() as client:
         top = client.execute_sql("select added from raw_fake.events where id = 2")
         lines = client.execute_sql(
             "select added from raw_fake.events__lines where sku = 't'"
@@ -104,11 +107,11 @@ def test_a_newly_declared_column_loads_into_a_frozen_table(tmp_path: Path) -> No
 
 
 def test_an_undeclared_column_still_fails_the_load(tmp_path: Path) -> None:
-    _ = load(_declared_source(tmp_path, {"id": 1}, new=False), {}, (START, END))
+    _ = load(_declared_source({"id": 1}, new=False), local(tmp_path), (START, END))
 
     with pytest.raises(PipelineStepFailed, match="frozen"):
         _ = load(
-            _declared_source(tmp_path, {"id": 2, "other": "x"}, new=True),
-            {},
+            _declared_source({"id": 2, "other": "x"}, new=True),
+            local(tmp_path),
             (START, END),
         )

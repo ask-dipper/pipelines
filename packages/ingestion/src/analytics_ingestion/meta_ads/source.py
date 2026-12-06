@@ -37,7 +37,6 @@ consumer retries it.
 import json
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from datetime import UTC, date, datetime, timedelta
-from functools import partial
 from typing import cast
 from zoneinfo import ZoneInfo
 
@@ -45,7 +44,6 @@ import dlt
 import requests
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.requests import Client
 from dlt.sources.helpers.rest_client.auth import BearerTokenAuth
 from dlt.sources.helpers.rest_client.client import RESTClient
@@ -53,13 +51,9 @@ from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import columns, with_table
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.meta_ads.actions import (
-    ACTION_LISTS,
-    ensure_action_tables,
-)
+from analytics_ingestion.meta_ads.actions import ACTION_COLUMNS, ACTION_LISTS
 from analytics_ingestion.meta_ads.fields import (
     ACCOUNT,
     ASSETS,
@@ -75,7 +69,6 @@ from analytics_ingestion.meta_ads.fields import (
     LISTED,
     OBJECTS,
     OBJECTS_SOURCE,
-    SOURCE_NESTED_TABLES,
     SOURCE_TABLES,
     Fields,
     breakdown_fields,
@@ -94,7 +87,6 @@ from analytics_ingestion.meta_ads.graph import (
 from analytics_ingestion.meta_ads.insights import (
     Pages,
     action_hints,
-    complete_account_day_end,
     insight_pages,
     insight_params,
     insight_row,
@@ -283,9 +275,7 @@ def account_days(account: Row, start: datetime, end: datetime) -> tuple[date, da
     zone = account.get("timezone_name")
     if not isinstance(zone, str):
         raise MetaApiError(f"Meta returned no timezone_name for {account.get('id')}")
-    local = ZoneInfo(zone)
-    last = end - timedelta(microseconds=1)
-    return start.astimezone(local).date(), last.astimezone(local).date()
+    return windowed.local_days(start, end, zone)
 
 
 def _insights_resource(pages: Pages, since: date, until: date) -> DltResource:
@@ -423,31 +413,22 @@ def windowed_source(
         if source_name == OBJECTS_SOURCE:
             return loaded
         since, until = account_days(account, start, end)
-        end_at = complete_account_day_end(
+        end_at = windowed.complete_day_end(
             since, until, str(account["timezone_name"]), min(end, datetime.now(UTC))
         )
         return windowed.WindowRead(loaded, end_at)
 
-    return windowed.WindowedSource(
-        source_name, tables_for(source_name), partial(pipeline, source_name), read
-    )
+    return windowed.WindowedSource(source_name, tables_for(source_name), read)
 
 
-def pipeline(source_name: str, env: Mapping[str, str]) -> Pipeline:
-    """The account's pipeline for ``source_name``, with any nested action
-    tables in place, so staging finds them empty rather than missing; dlt
-    creates a nested table only when a row first needs it."""
-    account_id = text_value(SETTINGS.read(env), "ad_account_id")
-    opened = target(env, source_name).source_pipeline(
-        dataset_name(source_name), scope=account_id
-    )
-    with opened.sql_client() as client:
-        if not client.has_dataset():
-            client.create_dataset()
-    nested = SOURCE_NESTED_TABLES[source_name]
-    if nested:
-        ensure_action_tables(opened, nested)
-    return opened
+def _actions(name: str) -> windowed.Nested:
+    """The action tables dlt nests under insights table ``name``, declared so
+    staging finds them empty rather than missing."""
+    if name == "ad_insights":
+        lists: Iterable[str] = ACTION_LISTS
+    else:
+        lists = BREAKDOWN_ACTIONS if name in BREAKDOWN_TABLES else ()
+    return {f"{name}__{each}": ACTION_COLUMNS for each in sorted(lists)}
 
 
 def _table(name: str) -> windowed.Table:
@@ -461,7 +442,7 @@ def _table(name: str) -> windowed.Table:
         parent = ASSETS[name][0]
         return windowed.Table(name, ("id",), "updated_time", about, parent=parent)
     keys = ("ad_id", "date_start", *BREAKDOWNS.get(name, ((),))[0])
-    return windowed.Table(name, keys, "date_start", about)
+    return windowed.Table(name, keys, "date_start", about, nested=_actions(name))
 
 
 def tables_for(source_name: str) -> tuple[windowed.Table, ...]:

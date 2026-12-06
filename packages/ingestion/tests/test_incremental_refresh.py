@@ -174,14 +174,14 @@ def test_an_incremental_refresh_recovers_oldest_recoverable_gap_before_it_ages_o
         zone="UTC",
     )
     recorder = Recorder()
-    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
+    source = WindowedSource(NAME, TABLES, recorder.read)
     defs = partitioned_capture(
         config,
         dict(os.environ),
         source,
         Plan(
             date(2026, 7, 1),
-            Load(JOB, "raw_fake"),
+            Load(JOB, "raw_roster"),
             Refresh("every_5_minutes"),
             rerun_days=1,
             days_per_run=7,
@@ -261,14 +261,14 @@ def test_an_incremental_refresh_reads_in_full_across_an_unmaterialized_gap(
         zone="UTC",
     )
     recorder = Recorder()
-    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
+    source = WindowedSource(NAME, TABLES, recorder.read)
     defs = partitioned_capture(
         config,
         dict(os.environ),
         source,
         Plan(
             date(2026, 7, 1),
-            Load(JOB, "raw_fake"),
+            Load(JOB, "raw_roster"),
             Refresh("every_5_minutes"),
             rerun_days=1,
             days_per_run=7,

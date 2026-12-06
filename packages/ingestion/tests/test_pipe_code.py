@@ -11,9 +11,10 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from analytics_ingestion.client_pipes.check import CheckFailed, check_pipe
+from analytics_ingestion.client_pipes.code_rules import PipeError
 from analytics_ingestion.client_pipes.code_run import CodeFailed, Limits, rows_of
 from analytics_ingestion.client_pipes.load import load_pipe
-from analytics_ingestion.client_pipes.pipe import PipeError, parse_pipe, secret_values
+from analytics_ingestion.client_pipes.pipe import parse_pipe, secret_values
 from analytics_ingestion.client_pipes.repository import read_pipe_file
 from analytics_ingestion.client_pipes.source import sender_for
 from tests.pipe_fakes import client_repo, commit
@@ -229,6 +230,26 @@ def test_a_response_goes_back_to_the_code_with_the_key_replaced(
     report = check_pipe(env, ref, "helpdesk")
 
     assert report.tables[0].sample[0]["echo"] == "***"
+
+
+def test_a_binary_response_goes_back_with_the_key_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = Api().install(monkeypatch)
+    code = (
+        "import json\n"
+        "def tickets(http, since=None):\n"
+        "    secret = http.setting('client_secret')\n"
+        "    found = http.post('token', json={'secret': secret}, binary=True)\n"
+        "    yield {'id': 1, 'updated': 9, 'body': found.content.decode()}\n"
+    )
+    env, ref = _environment(tmp_path, code)
+
+    report = check_pipe(env, ref, "helpdesk")
+
+    body = str(report.tables[0].sample[0]["body"])
+    assert SECRET not in body
+    assert '"echo": "***"' in body
 
 
 def test_the_code_reaches_only_the_pipes_hosts(

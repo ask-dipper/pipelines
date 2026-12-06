@@ -11,7 +11,7 @@ import importlib.util
 import pkgutil
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import timedelta
 from functools import cache
 from typing import cast
 
@@ -19,6 +19,7 @@ from analytics_client_config import ClientConfig
 from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 
 import analytics_ingestion
+from analytics_ingestion.kit.history_trim import HistoryTrim
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 
@@ -51,16 +52,6 @@ Loader = Callable[[ClientConfig, Mapping[str, str], str | None], WindowedSource]
 
 
 @dataclass(frozen=True)
-class ScheduleDescriptions:
-    """Plain-English descriptions shown alongside a source's schedules."""
-
-    refresh: str | None = None
-    narrow_refresh: str | None = None
-    daily_audit: str | None = None
-    weekly_audit: str | None = None
-
-
-@dataclass(frozen=True)
 class SourceDeclaration:
     """Orchestrator-agnostic metadata and loader factory for one ingestion source."""
 
@@ -70,18 +61,20 @@ class SourceDeclaration:
     loader: Loader
     declared_columns: Callable[[], Declared] | None = None
     shared_staging: bool = False
-    history_trim: bool = False
+    # The source's rows before a history trim's cutoff (ADR 0065), for a
+    # source whose client.yaml block takes ``retain_from``.
+    history_trim: Callable[[], HistoryTrim] | None = None
     rerun_days: int = 1
     days_per_run: int = 7
     max_runtime: timedelta | None = None
     incremental: bool = False
     weekly: frozenset[str] = frozenset()
     weekly_rereads: Mapping[str, int] = field(default_factory=dict[str, int])
-    first_day_override: date | None = None
     api_budget: str | None = None
     lists_tables: bool = False
     job_per_table: bool = False
-    schedule_descriptions: ScheduleDescriptions = ScheduleDescriptions()
+    # What the windowed rows are, named in schedule descriptions.
+    rows: str | None = None
 
 
 @dataclass(frozen=True)
@@ -93,7 +86,6 @@ class IngestionRegistry:
     declared: Mapping[str, Declared]
     inferred: frozenset[str]
     shared_staging: frozenset[str]
-    history_trim: frozenset[str]
 
     @classmethod
     def from_declarations(
@@ -105,7 +97,6 @@ class IngestionRegistry:
         declared: dict[str, Declared] = {}
         inferred: set[str] = set()
         shared_staging: set[str] = set()
-        history_trim: set[str] = set()
         for item in ordered:
             if item.name in declarations:
                 raise ValueError(f"Duplicate ingestion source declaration: {item.name}")
@@ -122,15 +113,12 @@ class IngestionRegistry:
                 declared[item.name] = item.declared_columns()
             if item.shared_staging:
                 shared_staging.add(item.name)
-            if item.history_trim:
-                history_trim.add(item.name)
         return cls(
             declarations=declarations,
             forms=dict(sorted(forms.items())),
             declared=declared,
             inferred=frozenset(inferred),
             shared_staging=frozenset(shared_staging),
-            history_trim=frozenset(history_trim),
         )
 
 

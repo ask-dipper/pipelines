@@ -26,14 +26,21 @@ def prune(pipeline: Pipeline, table: Table, snapshot: str, began: datetime) -> N
     missing from ``snapshot`` and whose window field is before ``began``."""
     if table.window_field is None:
         raise ValueError(f"{snapshot} prunes {table.name}, which is not windowed")
-    if table.name not in pipeline.default_schema.tables:
+    # The manifest keeps the source's names; dlt loaded them under its own.
+    # Nested table names are dlt's already, and normalizing them again would
+    # fold their double underscore.
+    named = pipeline.default_schema.naming.normalize_identifier
+    root_name = named(table.name)
+    if root_name not in pipeline.default_schema.tables:
         return
     with pipeline.sql_client() as client:
-        root = client.make_qualified_table_name(table.name)
-        listed = client.make_qualified_table_name(snapshot)
-        columns = ", ".join(map(client.escape_column_name, table.primary_key))
+        root = client.make_qualified_table_name(root_name)
+        listed = client.make_qualified_table_name(named(snapshot))
+        columns = ", ".join(
+            client.escape_column_name(named(key)) for key in table.primary_key
+        )
         gone = (
-            f"{client.escape_column_name(table.window_field)} < %s "
+            f"{client.escape_column_name(named(table.window_field))} < %s "
             f"and ({columns}) not in (select {columns} from {listed})"
         )
         row_id = client.escape_column_name("_dlt_id")

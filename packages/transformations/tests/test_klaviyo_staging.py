@@ -1,14 +1,14 @@
 """Klaviyo's definitions, membership, events, profiles and performance come
 through staging renamed, typed and keyed."""
 
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import build_sources, rows, utc
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -148,7 +148,9 @@ select 'P1' as id, 'a@example.com' as email, cast(null as varchar)
     cast('{"Tier": "Gold"}' as json) as properties,
     cast('{"email": {}}' as json) as subscriptions;
 """
-NOON = datetime(2026, 11, 10, 12)  # noqa: DTZ001  # staging stores UTC instants without a zone
+
+
+NOON = utc(2026, 11, 10, 12)
 
 
 def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -195,11 +197,11 @@ def test_definitions_are_renamed_typed_and_flagged(
         "integration_name, integration_category "
         "from klaviyo_staging.stg_klaviyo__metrics order by metric_id",
     ) == [
-        ("M1", "Opened Email", datetime(2024, 5, 1, 10), datetime(2024, 5, 2, 10))  # noqa: DTZ001  # staging stores UTC instants without a zone
+        ("M1", "Opened Email", utc(2024, 5, 1, 10), utc(2024, 5, 2, 10))
         + ("0rG4eQ", "Klaviyo", "Internal"),
-        ("M2", "Placed Order", datetime(2024, 5, 1, 10), datetime(2024, 5, 2, 10))  # noqa: DTZ001  # staging stores UTC instants without a zone
+        ("M2", "Placed Order", utc(2024, 5, 1, 10), utc(2024, 5, 2, 10))
         + ("0eMvjm", "Shopify", "eCommerce"),
-        ("M3", "Custom Event", datetime(2024, 5, 1, 10), datetime(2024, 5, 2, 10))  # noqa: DTZ001  # staging stores UTC instants without a zone
+        ("M3", "Custom Event", utc(2024, 5, 1, 10), utc(2024, 5, 2, 10))
         + (None, None, None),
     ]
     # The definition is passed on as Klaviyo's JSON.
@@ -215,8 +217,8 @@ def test_definitions_are_renamed_typed_and_flagged(
         "from klaviyo_staging.stg_klaviyo__mapped_metrics "
         "order by mapped_metric_id",
     ) == [
-        ("added_to_cart", "M2", None, datetime(2025, 1, 3)),  # noqa: DTZ001  # staging stores UTC instants without a zone
-        ("revenue", None, "C1", datetime(2025, 1, 3)),  # noqa: DTZ001  # staging stores UTC instants without a zone
+        ("added_to_cart", "M2", None, utc(2025, 1, 3)),
+        ("revenue", None, "C1", utc(2025, 1, 3)),
     ]
 
 

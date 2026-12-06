@@ -59,7 +59,7 @@ the reads behind it. Any caller loads it with `kit.windowed.load(source, env,
   fails the load, naming the table and key, before anything is saved. dlt's
   default session retries rate limits (HTTP 429) and server errors and gives
   each request a timeout.
-- **Fields.** Only the fields in `google_ads.source` are kept, all as source
+- **Fields.** Only the fields in `google_ads.tables` are kept, all as source
   text. Google sends 64-bit integers such as `cost_micros` as strings, so they
   stay exact. Lists, such as an ad's `final_urls`, are kept as JSON text.
 - **Empty tables.** A load creates every table it reads, even one with
@@ -88,8 +88,10 @@ with the client's `reporting_time_zone`:
   today, the 30 days before it, and snapshots with no daily audit schedule.
 - A first load is a Dagster backfill of the days you want, run from the
   assets' page.
-- Coverage (`google_ads` in `pipelines.coverage`) moves to a window's end once
-  every report has every earlier day and each snapshot table has loaded.
+- Coverage (`google_ads` in `pipelines.coverage`) moves to the end of the
+  window's last finished day, in the reporting time zone, once every report
+  has every earlier day and each snapshot table has loaded; a day still in
+  progress is read but not claimed.
 
 ## Settings
 

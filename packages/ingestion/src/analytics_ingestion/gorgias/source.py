@@ -23,7 +23,6 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.requests import Client
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import Endpoint, EndpointResource, RESTAPIConfig
@@ -31,7 +30,6 @@ from dlt.sources.rest_api.typing import Endpoint, EndpointResource, RESTAPIConfi
 from analytics_ingestion.gorgias.source_declaration import SETTINGS
 from analytics_ingestion.gorgias.tables import KEY, TABLES, Table
 from analytics_ingestion.kit import windowed
-from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import text_value
 
@@ -55,10 +53,6 @@ def before(value: datetime) -> str:
     """
     at = value.astimezone(UTC).replace(tzinfo=None).isoformat(timespec="microseconds")
     return base64.b64encode(json.dumps(["next", at, 0]).encode()).decode()
-
-
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE))
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
@@ -129,6 +123,5 @@ def _shape(table: Table, synced_at: datetime) -> Callable[[object], dict[str, ob
 GORGIAS = windowed.WindowedSource(
     SOURCE,
     tuple(table.manifest for table in TABLES.values()),
-    pipeline,
     read,
 )

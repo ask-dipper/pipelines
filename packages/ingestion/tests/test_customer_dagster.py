@@ -8,7 +8,7 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.sources import for_source
+from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.shopify import customer_source as shopify_customers
 from analytics_ingestion.shopify.customer_model import ApprovedMetafields
@@ -20,7 +20,6 @@ from tests.no_sleep import no_sleep
 from tests.source_environment import write_settings
 
 JOB_NAME = "shopify_customers_load"
-build_definitions = for_source("shopify_customers")
 
 LISTED = (
     "sources:\n  shopify_customers:\n    history_start: 2026-09-01\n"
@@ -35,7 +34,9 @@ def definitions(
     env = write_settings(tmp_path)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    return build_definitions(client(monkeypatch, tmp_path, body), env)
+    return build_definitions(
+        client(monkeypatch, tmp_path, body), env, sources=("shopify_customers",)
+    )
 
 
 def test_a_run_of_one_day_loads_that_days_customers_with_approved_metafields(

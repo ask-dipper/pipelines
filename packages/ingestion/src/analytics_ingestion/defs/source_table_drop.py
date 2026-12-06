@@ -31,6 +31,7 @@ from analytics_ingestion.kit.migrated_schema import restore_migrated_schema
 from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.sql import KEYS_OF, KEYS_SUFFIX
 from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.kit.windowed import pipeline as windowed_pipeline
 from analytics_ingestion.registry import default_registry
 from analytics_ingestion.source_data import resource_tag
 
@@ -121,7 +122,7 @@ def drop(
     # create the local DuckDB file.
     if target(env, target_name(source.name)).existing() is None:
         return left(source, table, {}), []
-    pipeline = source.pipeline(env)
+    pipeline = windowed_pipeline(source.name, env)
     restore_migrated_schema(pipeline, renames_for_source(source.name, load(env)))
     names = left(source, table, table_hints(pipeline, f"{table}{KEYS_SUFFIX}"))
     return names, [name for name in names if drop_table(pipeline, name)]

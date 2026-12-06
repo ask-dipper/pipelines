@@ -12,7 +12,9 @@
   scheduled code discount: an app can add codes without changing the
   discount's ``updated_at``. Merged on the code's key.
 * ``discount_ids`` is a snapshot of every discount's ID, replaced by each
-  load, so staging can leave out the discounts Shopify no longer has.
+  load. It prunes ``discounts``: each load of it deletes the discounts, and
+  their nested rows, that Shopify no longer has (``kit.prune``). Codes are
+  no child of a discount; staging leaves out those whose discount is gone.
 
 Every listing is sorted by creation time, which Shopify's ID order does not
 follow, and restarts from the last second read (``extract.listing``); the
@@ -32,7 +34,6 @@ from datetime import datetime
 import dlt
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.shopify.client import ExecutionLimits, ShopifyClient, Transport
@@ -71,11 +72,10 @@ from analytics_ingestion.shopify.jsonvalue import (
 from analytics_ingestion.shopify.pipeline import (
     Row,
     nested_tables,
-    pipeline,
     table_resource,
 )
 from analytics_ingestion.shopify.queries import search_window
-from analytics_ingestion.shopify.settings import settings_from_env
+from analytics_ingestion.shopify.settings import credentials_from_env
 
 SOURCE = "shopify_discounts"
 REQUIRED_SCOPES = frozenset({"read_discounts"})
@@ -102,7 +102,13 @@ TABLES = (
         "updated_at",
         TABLE_DESCRIPTIONS[CODES_TABLE],
     ),
-    Table(IDS_TABLE, ("shop_id", "discount_id"), None, TABLE_DESCRIPTIONS[IDS_TABLE]),
+    Table(
+        IDS_TABLE,
+        ("shop_id", "discount_id"),
+        None,
+        TABLE_DESCRIPTIONS[IDS_TABLE],
+        prunes=DISCOUNTS_TABLE,
+    ),
 )
 
 
@@ -113,15 +119,12 @@ def windowed(
     """Discounts behind the ``kit.windowed`` interface; tests pass a fake
     ``transport``."""
 
-    def opened(env: Mapping[str, str]) -> Pipeline:
-        return pipeline(settings_from_env(env, SOURCE), "discounts")
-
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        settings = settings_from_env(env, SOURCE)
-        shop = Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper)
+        credentials = credentials_from_env(env, SOURCE)
+        shop = Shop(credentials, REQUIRED_SCOPES, LIMITS, transport, sleeper)
         return discounts(shop, start, end)
 
-    return WindowedSource(SOURCE, TABLES, opened, read)
+    return WindowedSource(SOURCE, TABLES, read)
 
 
 @dlt.source(name=SOURCE)

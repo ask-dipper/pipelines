@@ -31,7 +31,7 @@ from requests.auth import AuthBase
 
 from analytics_ingestion.client_pipes import code_child
 from analytics_ingestion.client_pipes.code_rules import ALLOWED_IMPORTS, CodeResource
-from analytics_ingestion.client_pipes.pipe import Pipe, redact
+from analytics_ingestion.client_pipes.pipe import Pipe, redact, redact_bytes
 
 CHILD = Path(code_child.__file__)
 MAX_LINE_BYTES = 64 * 1024 * 1024
@@ -130,7 +130,9 @@ class Sender:
             },
         }
         if asked.get("binary") is True:
-            found["base64"] = base64.b64encode(body).decode()
+            found["base64"] = base64.b64encode(
+                redact_bytes(body, list(self.secrets.values()))
+            ).decode()
         else:
             found["text"] = self.clean(response.text)
         return {"response": found}

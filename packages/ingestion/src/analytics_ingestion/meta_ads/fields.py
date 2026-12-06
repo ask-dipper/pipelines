@@ -371,14 +371,3 @@ SOURCE_TABLES: dict[str, tuple[str, ...]] = {
     BREAKDOWNS_SOURCE: BREAKDOWN_TABLES,
     HOURLY_SOURCE: HOURLY_TABLES,
 }
-
-SOURCE_NESTED_TABLES: dict[str, tuple[str, ...]] = {
-    OBJECTS_SOURCE: (),
-    INSIGHTS_SOURCE: tuple(f"ad_insights__{name}" for name in ACTION_LISTS),
-    BREAKDOWNS_SOURCE: tuple(
-        f"{table}__{name}"
-        for table in BREAKDOWN_TABLES
-        for name in sorted(BREAKDOWN_ACTIONS)
-    ),
-    HOURLY_SOURCE: (),
-}

@@ -29,17 +29,33 @@ a source knows this module exists.
 * **Late data.** A daily or weekly refresh reads today and ``rerun_days``
   before it (at least 7 days when weekly, so runs overlap); merge makes
   rereads harmless. A sub-daily refresh on windowed tables reads only those
-  windowed tables for today (plus any incomplete or missed prior day within
-  its recovery cap) and pairs with ``<job without _load>_daily_audit_schedule``
-  to reload daily snapshots and reread ``rerun_days`` once a day (ADR 0077).
+  windowed tables for today (plus any incomplete or missed prior day) and
+  pairs with ``<job without _load>_daily_audit_schedule`` to reload daily
+  snapshots and reread ``rerun_days`` once a day (ADR 0077).
+* **Recovery.** A refresh tick reads from the earliest day it still needs:
+  an incomplete day in its look-back (``days_per_run``, ``rerun_days`` and a
+  day, or a week, whichever is longest), or a day never read after a table's
+  first loaded day, however old, or the day before it when that day's read
+  stopped short (``plan.gap_start``). A run reads at most a set number of
+  days besides its first: ``days_per_run`` for a sub-daily refresh, else
+  ``rerun_days`` when that is more. When the span is longer, the tick asks
+  for two runs: the windowed tables from that day for that many days, and
+  its usual run, which still reads today. A long gap fills oldest first over
+  several ticks, and coverage moves on with it. A look-back day read only in
+  part goes first, since no later tick would find it: the usual run reads
+  from it when it fits, else the other run does (``kit.recovery``). The
+  daily audit reads the look-back's incomplete days, ``rerun_days`` and
+  today. A plain run starts at the earliest needed day too, and refuses,
+  naming it, when the span is too long for one run.
 * **Incremental refresh.** With ``incremental``, for a source whose windowed
   tables are filtered on a change time, each sub-daily refresh reads from
   ``OVERLAP`` before the end of that day's last read (``READ_FROM``) when a
   partition has already materialized, starting at midnight for its first read
   and closing the prior day across midnight in one incremental pass.
-* **Retries.** A failed window or snapshot is retried in place; a run
-  cancelled or stopped at its max runtime is not, nor a plain run that
-  refuses.
+* **Retries.** A failed window or snapshot is retried in place by its
+  step's ``RETRY`` policy, and only there: the run is not relaunched after a
+  step fails. A step that fails without retries (a cancelled run, a stop at
+  its max runtime, a plain run that refuses) is not retried at all.
 * **One step at a time.** The windowed and snapshot steps write one dlt
   pipeline, so a run takes them in turn (``kit.dagster.load_job``).
 * **Schedule.** One refresh schedule at the ``schedule.refresh`` cadence in
@@ -67,9 +83,7 @@ a source knows this module exists.
 """
 
 import os
-from bisect import bisect_right
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo
 
@@ -92,13 +106,21 @@ from analytics_ingestion.kit.partitioned_schedules import (
     table_definitions,
 )
 from analytics_ingestion.kit.plan import (
-    DAYS_PER_RUN,
+    Days,
+    NeedsHistory,
     Plan,
+    catch_up,
     snapshot_keys,
     windowed_keys,
 )
 from analytics_ingestion.kit.runtime import resource_tag, target_name
-from analytics_ingestion.kit.windowed import Metadata, Table, WindowedSource, load
+from analytics_ingestion.kit.windowed import (
+    Metadata,
+    Table,
+    WindowedSource,
+    load,
+    pipeline,
+)
 
 # A failed window or snapshot reads the same again, so retrying it is safe.
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -169,21 +191,8 @@ def partitioned_capture(
 
 def _source_tags(source: WindowedSource, plan: Plan) -> dict[str, str]:
     base = job_tags(resource_tag(source.name), plan.max_runtime)
-    # Windows and snapshots are idempotent, so Dagster may retry them.
-    base.pop("dagster/retry_on_asset_or_op_failure", None)
     budget = {API_BUDGET: plan.api_budget} if plan.api_budget is not None else {}
     return {**base, **dataset_tag(plan.job.dataset), **budget}
-
-
-@dataclass(frozen=True)
-class Days:
-    """A source's daily partitions, the days each plain run reads again,
-    its windowed tables, and the most days one backfill or catch-up run takes."""
-
-    daily: dg.DailyPartitionsDefinition
-    rerun_days: int
-    windowed: Mapping[str, dg.AssetKey]
-    days_per_run: int = DAYS_PER_RUN
 
 
 def windowed_assets(
@@ -225,7 +234,7 @@ def windowed_assets(
         )
         claim = incremental.held_back_windowed(context.instance, loading, span[1], at)
         if claim is not None and gap_free(context.instance, days.daily, span, loading):
-            coverage.publish(source.pipeline(os.environ), source.name, claim)
+            coverage.publish(pipeline(source.name, os.environ), source.name, claim)
         if plain:
             log_days(context, chosen, days.daily, (span, metadata))
         else:
@@ -289,7 +298,7 @@ def snapshot_assets(
         others = [key for key in daily.values() if key not in selected]
         claim = held_back(context.instance, others, started)
         if only_snapshots and claim is not None:
-            coverage.publish(source.pipeline(os.environ), source.name, claim)
+            coverage.publish(pipeline(source.name, os.environ), source.name, claim)
         yield from results(keys, chosen, metadata)
 
     return materialize
@@ -371,10 +380,6 @@ def gap_free(
     return True
 
 
-class NeedsHistory(Exception):
-    """A plain run of days the load should read as a history load."""
-
-
 def has_days(tags: Mapping[str, str]) -> bool:
     """Whether a run names its days: one partition, or a range of them."""
     return PARTITION in tags or (RANGE_START in tags and RANGE_END in tags)
@@ -387,28 +392,6 @@ def selected_windowed(
     which Dagster records as None or as an empty selection."""
     chosen = run.asset_selection
     return [key for key in windowed if not chosen or key in chosen]
-
-
-def catch_up(
-    instance: dg.DagsterInstance,
-    days: Days,
-    keys: Iterable[dg.AssetKey],
-    now: datetime,
-) -> tuple[str, str]:
-    """The first and last day a plain run reads: from ``rerun_days`` before
-    the last day every table in ``keys`` has loaded, through today. Raises
-    NeedsHistory when a table has never loaded a day, or more than
-    ``DAYS_PER_RUN`` days after that last one are missing."""
-    found = [instance.get_materialized_partitions(key) for key in keys]
-    if not found or not all(found):
-        raise NeedsHistory("has never loaded its days")
-    last = min(max(partitions) for partitions in found)
-    every = days.daily.get_partition_keys(current_time=now)
-    missing = sum(1 for day in every if day > last)
-    if missing > days.days_per_run:
-        raise NeedsHistory(f"is {missing} days behind")
-    first = max(0, bisect_right(every, last) - 1 - days.rerun_days)
-    return every[first], every[-1]
 
 
 def catch_up_or_refuse(

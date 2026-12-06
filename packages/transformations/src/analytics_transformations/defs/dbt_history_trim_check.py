@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 import dagster as dg
-from analytics_client_config import HISTORY_TRIM_SOURCES
+from analytics_client_config import HISTORY_TRIM_SOURCES, raw_dataset_name
 from analytics_client_config.run_tags import RULES_LANE, STARTABLE
 
 from analytics_transformations.client_project import ProjectError, client_project
@@ -72,7 +72,7 @@ def check_project(
     ):
         raise dg.Failure("Provide a supported source and the reviewed client commit")
     env = os.environ
-    dataset = f"raw_{config.source}"
+    dataset = raw_dataset_name(config.source)
     try:
         with (
             client_project(env, config.revision, config_from_ref=True) as project,

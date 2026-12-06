@@ -64,11 +64,13 @@ each child connection, then:
 Windows wider than fifteen minutes split into up to eight disjoint `updated_at`
 sub-windows listed side by side, and each listed page's follow-up reads run in
 a bounded worker pool (twelve workers, at most twenty-four pages in flight)
-over pooled keep-alive HTTPS connections with gzip compression. The client
-proactively paces requests if Shopify's `throttleStatus.currentlyAvailable`
-dips below its reserve (up to 5,000 points on a Plus bucket, 1,000 on a
-Standard bucket) so concurrent loads avoid throttle penalties, and
-logs its request counts by kind, throttled requests, query cost and the
+over pooled keep-alive HTTPS connections with gzip compression. The
+client's threads share one model of Shopify's cost bucket, from each
+answer's `throttleStatus`: before sending a query, a thread reserves the
+points that kind of query last asked for and waits until the bucket,
+refilling at its restore rate, would hold them. Threads take turns instead
+of being throttled together, on a Standard 2,000-point bucket as on Plus.
+The client logs its request counts by kind, throttled requests, query cost and the
 lowest available points to `analytics_ingestion.shopify` every minute, and
 once more when the load's last page is read.
 
@@ -133,7 +135,7 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 - A `schedule` block adds `shopify_orders_refresh_schedule`, stopped at
   first, with an incremental refresh. At `every_5_minutes`,
   `every_15_minutes`, or `hourly`, it reads only `orders` for today (plus any
-  incomplete or missed prior day within its recovery cap) from five minutes
+  incomplete or missed prior day, a bounded span at a time) from five minutes
   before the end of that day's last read, skipping while a run is active, and
   pairs with `shopify_orders_daily_audit_schedule`, which queues behind active
   loads once a day to list every `order_id` and reread yesterday and today. At

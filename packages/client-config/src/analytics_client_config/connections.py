@@ -93,6 +93,24 @@ def sheets_connection(source: Reader, lane: Lane) -> SheetsConnection:
     )
 
 
+def distinct_tab_names(source: Reader, found: Mapping[str, object]) -> None:
+    """Refuses two tabs whose ``<connection>_<table>`` is one name, such as
+    tab ``d_products`` of ``c`` and tab ``products`` of ``c_d``: that name
+    names each tab's job and schedule. ``found`` holds the source's parsed
+    ``SheetsConnection``s."""
+    named: dict[str, str] = {}
+    for connection, settings in cast(Mapping[str, SheetsConnection], found).items():
+        for table in settings.tables:
+            path = f"{source.path}.{connection}.tables.{table}"
+            other = named.setdefault(f"{connection}_{table}", path)
+            if other != path:
+                raise ConfigError(
+                    f"{source.origin}: {path} and {other} share the name "
+                    f"{connection}_{table}, which names each tab's job and "
+                    "schedule; rename one"
+                )
+
+
 def _tables[T](source: Reader, parse: Callable[[Reader], T]) -> dict[str, T]:
     """``tables`` of a connection: each table it loads, by the table's name,
     parsed by ``parse``."""

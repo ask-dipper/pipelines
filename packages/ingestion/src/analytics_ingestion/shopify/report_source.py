@@ -27,7 +27,6 @@ from zoneinfo import ZoneInfo
 
 import dlt
 from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.shopify import finance_model, report_model
@@ -37,7 +36,6 @@ from analytics_ingestion.shopify.pipeline import (
     SCHEMA_CONTRACT,
     Row,
     column_hints,
-    pipeline,
 )
 from analytics_ingestion.shopify.reports import (
     ReportKind,
@@ -45,7 +43,7 @@ from analytics_ingestion.shopify.reports import (
     report_shop,
     shop_currency,
 )
-from analytics_ingestion.shopify.settings import settings_from_env
+from analytics_ingestion.shopify.settings import credentials_from_env
 
 COLUMNS = {**report_model.TABLES, **finance_model.TABLES}
 DESCRIPTIONS = {**report_model.TABLE_DESCRIPTIONS, **finance_model.TABLE_DESCRIPTIONS}
@@ -91,12 +89,13 @@ def windowed(
     ``transport``."""
     source = f"shopify_{kind}"
 
-    def opened(env: Mapping[str, str]) -> Pipeline:
-        return pipeline(settings_from_env(env, source), kind)
-
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         shop = Shop(
-            settings_from_env(env, source), REQUIRED_SCOPES, LIMITS, transport, sleeper
+            credentials_from_env(env, source),
+            REQUIRED_SCOPES,
+            LIMITS,
+            transport,
+            sleeper,
         )
         shop_id, zone = report_shop(shop.client)
         # Costs are amounts in the shop's currency; the other reports count
@@ -140,13 +139,13 @@ def windowed(
         )
         return DltSource(dlt.Schema(source), source, [resource])
 
-    return WindowedSource(source, (table(kind),), opened, read)
+    return WindowedSource(source, (table(kind),), read)
 
 
 def verify_shop_zone(env: Mapping[str, str], source: str, expected: ZoneInfo) -> None:
     """Verify the report calendar even when the warehouse has no report rows."""
-    settings = settings_from_env(env, source)
-    shop = Shop(settings, REQUIRED_SCOPES, LIMITS, None, time.sleep)
+    credentials = credentials_from_env(env, source)
+    shop = Shop(credentials, REQUIRED_SCOPES, LIMITS, None, time.sleep)
     _, found = report_shop(shop.client)
     if found.key != expected.key:
         raise ValueError(f"The report's shop time zone does not match {expected.key}")

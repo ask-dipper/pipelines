@@ -15,17 +15,12 @@ from google.oauth2.credentials import Credentials
 from requests import PreparedRequest
 
 from analytics_ingestion.google_ads import source
-from analytics_ingestion.google_ads.source import (
-    REPORTS,
-    TABLES,
-    GoogleAdsError,
-    days,
-    windowed,
-)
+from analytics_ingestion.google_ads.source import GoogleAdsError, windowed
+from analytics_ingestion.google_ads.tables import REPORTS, TABLES
 from analytics_ingestion.kit.google import (
     service_account_credentials as real_credentials,
 )
-from analytics_ingestion.kit.windowed import Metadata, load
+from analytics_ingestion.kit.windowed import Metadata, load, local_days
 from tests.client_files import attach_only
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
@@ -333,7 +328,7 @@ def test_a_window_reads_every_snapshot_table_and_each_reports_days(
 def test_a_window_reads_the_days_it_touches_in_the_time_zone(
     start: datetime, end: datetime, zone: str, expected: tuple[date, date]
 ) -> None:
-    assert days(start, end, zone) == expected
+    assert local_days(start, end, zone) == expected
 
 
 def test_only_the_tables_asked_for_are_read(

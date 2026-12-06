@@ -13,6 +13,7 @@ from analytics_transformations.layer_dependencies import (
     check,
     find_hard_coded_relations,
     governed_projects,
+    model_layer,
     parse_manifest,
 )
 
@@ -202,6 +203,40 @@ def test_installed_package_models_are_unchecked_staging_inputs() -> None:
             "staging, intermediate, and mart models",
         )
     ]
+
+
+def test_staging_reads_only_the_source_its_name_gives() -> None:
+    manifest = {
+        "nodes": {
+            "model.p.stg_shop__orders": _model(
+                "stg_shop__orders",
+                "models/staging/shop/stg_shop__orders.sql",
+                "source.p.shop.orders",
+                "source.p.crm.profiles",
+            ),
+        },
+    }
+
+    assert check(parse_manifest(manifest), P) == [
+        Violation(
+            "stg_shop__orders",
+            "cross-source-staging",
+            "reads source crm; staging reads its own source only",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "path", ["src/marts/fct_orders.sql", "models/orders/marts/fct_orders.sql"]
+)
+def test_a_layer_is_a_folder_under_models(path: str) -> None:
+    manifest = {"nodes": {"model.p.fct_orders": _model("fct_orders", path)}}
+
+    [violation] = check(parse_manifest(manifest), P)
+
+    assert (violation.resource, violation.rule) == ("fct_orders", "unknown-layer")
+    assert model_layer(path) is None
+    assert model_layer("models/marts/fct_orders.sql") == "marts"
 
 
 def test_client_root_governs_its_models_and_the_toolkit_package() -> None:

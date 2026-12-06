@@ -12,7 +12,8 @@ canceled as (
     select
         connection,
         order_id,
-        max(cast(order_dates__utc_complete_date as timestamp)) as canceled_at
+        max({{ utc_timestamp_from_text('order_dates__utc_complete_date') }})
+            as canceled_at
     from canceled_orders
     group by connection, order_id
 )
@@ -32,11 +33,13 @@ select
     source.order__order_classification__source as order_source,
     source.order__order_classification__source_type as order_source_type,
     canceled.canceled_at,
-    cast(source.warehouse_order_utc_created_date as timestamp) as created_at,
-    cast(source.order__order_dates__utc_order_date as timestamp) as ordered_at,
-    cast(source.order__order_dates__utc_upload_date as timestamp)
+    {{ utc_timestamp_from_text('source.warehouse_order_utc_created_date') }}
+        as created_at,
+    {{ utc_timestamp_from_text('source.order__order_dates__utc_order_date') }}
+        as ordered_at,
+    {{ utc_timestamp_from_text('source.order__order_dates__utc_upload_date') }}
         as uploaded_at,
-    cast(source.order__order_dates__utc_release_date as timestamp)
+    {{ utc_timestamp_from_text('source.order__order_dates__utc_release_date') }}
         as released_at,
     lower(source.drop_ship__indicator) in ('1', 'true') as is_drop_ship,
     lower(source.order__order_classification__rush_order) in ('1', 'true')

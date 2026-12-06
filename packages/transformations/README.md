@@ -83,6 +83,12 @@ left out.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
 instants and the source fields each staging model declares.
+
+Raw text times become UTC through `utc_timestamp_from_text` in
+`macros/time.sql`: text with an offset is that instant, and text without one
+is UTC already. It reads no session zone, since staging views run in each
+reader's session.
+
 `stg_shopify_orders__orders.order_date` is the calendar date of `ordered_at` in
 the reporting time zone. When Shopify has no processing time, it falls back to
 the creation time; the warning-level `shopify_orders_order_date_fallback` test
@@ -165,17 +171,22 @@ The local Compose stack mounts that volume read-only at
 `/var/lib/analytics/ingestion` on the transformations service and its run
 containers, and sets `DBT_RAW_ROOT` to it. CI leaves both out.
 
-With `DBT_RAW_ROOT` set on the `local` target, a source that names a
-`meta.raw_file` reads it as its own database, and an `on-run-start` hook
-(`macros/raw_files.sql`) attaches each existing file read-only:
+With `DBT_RAW_ROOT` set on the `local` target, a source reads its loader's
+file as its own database, named for the raw dataset, and an `on-run-start`
+hook (`macros/raw_files.sql`) attaches each existing file read-only. One rule
+names the file from the database:
 
 | Source | Database | File under `DBT_RAW_ROOT` |
 | --- | --- | --- |
 | `<source>`, such as `shopify_orders` | `raw_<source>` | `<source>/local/<source>.duckdb` |
 | `veracore.<name>` | `raw_veracore_<name>` | `veracore_<name>/local/veracore_<name>.duckdb`, for each enabled connection; a missing file leaves that connection out |
 
-Every source follows the first row; `tests/test_local_raw_files.py` checks each
-staging folder against it.
+Every source follows the first row; `tests/test_dbt_selection.py` holds each
+staging folder's source to it. dbt renders a source's `database` without the
+project's macros, so each source states the local expression itself. A client
+project's own source follows the same rule: one that reads database
+`raw_<name>` on the local stack reads `<name>/local/<name>.duckdb`, and one
+that reads any other database there fails the run.
 
 File names differ from the raw schema names on purpose: a DuckDB file's
 catalog takes the file's name, and a catalog named like its schema makes the
@@ -239,7 +250,10 @@ key needs a blocking `unique` test; a composite key needs a blocking
 
 Every data test uses native dbt severity: `error` fails the build and `warn`
 does not. The project sets `error` as the default. A severity other than `error`
-or `warn` fails the check.
+or `warn` fails the check. A test counts as blocking only when it also fails as
+dbt's defaults say: one that sets `where`, `fail_calc` or `error_if` to anything
+else, or `limit` to 0, could pass whatever its model holds, so it covers no key
+or correctness declaration, and the check names the setting.
 
 It also requires a description on every model, source and source table, and one
 `meta.schema_description` per model schema, set beside `+schema` in
@@ -339,7 +353,7 @@ ADR 0022's direction:
 
 | Resource | Must live in | May read |
 | --- | --- | --- |
-| `stg_<source>__<entity>` model | `models/staging/` | Sources, seeds, snapshots, package models, and staging models of the same source |
+| `stg_<source>__<entity>` model | `models/staging/` | Its own source, seeds, snapshots, package models, and staging models of the same source |
 | `int_<entity>__<purpose>` model | `models/intermediate/` | Seeds, snapshots, staging and intermediate models |
 | `fct_<entity>` or `dim_<entity>` model | `models/marts/` | Seeds, snapshots, staging, intermediate, and mart models |
 
@@ -546,7 +560,9 @@ for none. When it ends, however it ended, and any of its loads succeeded, the
 sensor asks for one build, keyed by the backfill and when it ended. The sensor
 looks for ended backfills created in the last 30 days; one that ran longer asks
 for no build, and the next load's build reads its days. Other loads build as
-before while a history load runs.
+before while a history load runs. Each tick reads the history loads before the
+runs, and its cursor stops at the first read: a history load that ends between
+the two reads asks for its build on the next tick.
 
 On DuckLake, the `ducklake` profile has dbt retry a commit that lost the race
 for the next snapshot up to 100 times, starting at 100 ms and waiting 1.05
@@ -721,8 +737,11 @@ same manifest and catalog and writes a column lineage page to
 `lineage/index.html`. Colibri traces columns by parsing each model's compiled
 SQL, so a trace can be wrong for SQL it cannot resolve.
 
-The job runs `analytics-dbt` on the client's project at `DBT_PROJECT_DIR`, so the
-site covers the client's models and the toolkit models its sources enable.
+The job runs dbt through the same runner as `dbt_build`, on the project
+`dbt_build` reads: the image's copy at `DBT_PROJECT_DIR`, or the latest commit
+of a mounted client repository (`ANALYTICS_CLIENT_REPO`). The site covers the
+client's models and the toolkit models its sources enable, and a failed run
+names the error dbt printed.
 It documents the namespace named by `ANALYTICS_ENVIRONMENT`, so it reads
 the `<environment>_staging` and `<environment>_marts` schemas. It refuses to
 start without a known environment. The catalog has column types and table sizes
@@ -735,7 +754,8 @@ failed build keeps the previous site.
 
 `dbt_docs_release_sensor` requests one build per transformations image, keyed
 by `DAGSTER_CURRENT_IMAGE`, so each release rebuilds the site within five
-minutes. The sensor ships stopped. Launch `dbt_docs` by hand to refresh table
+minutes. That key is spent once its first run starts, so a failed run retries
+itself up to twice. The sensor ships stopped. Launch `dbt_docs` by hand to refresh table
 sizes between releases.
 
 Colibri uses the separately locked `lineage/` environment. Images install it

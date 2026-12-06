@@ -8,23 +8,52 @@ Dagster consumer.
 """
 
 import os
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from datetime import date
-from typing import cast
+from typing import Protocol, cast, runtime_checkable
 
 import dagster as dg
 from analytics_client_config import Refresh, Windowed
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.defs.shopify_retention import guard_load
+from analytics_ingestion.defs.retention import guard_load
 from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.runtime import dataset_name
+from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     IngestionRegistry,
     SourceDeclaration,
     default_registry,
 )
+
+
+@runtime_checkable
+class _Scheduled(Protocol):
+    """Settings with a refresh cadence: every source's, and a Sheets tab's."""
+
+    @property
+    def schedule(self) -> Refresh | None: ...
+
+
+@runtime_checkable
+class _Dated(Protocol):
+    """A source's settings that name the first day of its history."""
+
+    @property
+    def history_start(self) -> date: ...
+
+
+@runtime_checkable
+class _Listed(Protocol):
+    """A connection's settings that list its tables by name."""
+
+    @property
+    def tables(self) -> Mapping[str, object]: ...
+
+
+def _schedule(settings: object) -> Refresh | None:
+    return settings.schedule if isinstance(settings, _Scheduled) else None
 
 
 def _plan(
@@ -34,18 +63,12 @@ def _plan(
     *,
     settings: str | None,
 ) -> Plan:
-    first_day = (
-        declaration.first_day_override
-        if declaration.first_day_override is not None
-        else cast(date | None, getattr(options, "history_start", None))
-    )
-    schedule = cast(Refresh | None, getattr(options, "schedule", None))
+    first_day = options.history_start if isinstance(options, _Dated) else None
+    schedule = _schedule(options)
     table_schedules: Mapping[str, Refresh | None] | None = None
-    if declaration.job_per_table:
-        tables = cast(Mapping[str, object], getattr(options, "tables", {}))
+    if declaration.job_per_table and isinstance(options, _Listed):
         table_schedules = {
-            name: cast(Refresh | None, getattr(tab, "schedule", None)) or schedule
-            for name, tab in tables.items()
+            name: _schedule(tab) or schedule for name, tab in options.tables.items()
         }
     return Plan(
         first_day,
@@ -64,8 +87,20 @@ def _plan(
         weekly_rereads=declaration.weekly_rereads,
         api_budget=declaration.api_budget,
         table_schedules=table_schedules,
-        schedule_descriptions=declaration.schedule_descriptions,
+        rows=declaration.rows,
     )
+
+
+def _guarded(
+    declaration: SourceDeclaration,
+    options: object,
+    config: ClientConfig,
+    source: WindowedSource,
+) -> WindowedSource:
+    """``source``, refusing stale loads when it supports a history trim."""
+    if declaration.history_trim is None or not isinstance(options, Windowed):
+        return source
+    return guard_load(source, options, config)
 
 
 def build_source_definitions(
@@ -85,6 +120,7 @@ def build_source_definitions(
             job = Load(f"{declaration.name}_{conn_name}_load", dataset)
             plan = _plan(declaration, options, job, settings=settings_override)
             source = declaration.loader(config, env, conn_name)
+            source = _guarded(declaration, options, config, source)
             found.append(partitioned_capture(config, env, source, plan))
         return dg.Definitions.merge(*found)
 
@@ -97,9 +133,9 @@ def build_source_definitions(
         declaration.connector if declaration.connector != declaration.name else None
     )
     plan = _plan(declaration, options, job, settings=settings_override)
-    source = declaration.loader(config, env, None)
-    if declaration.history_trim and isinstance(options, Windowed):
-        source = guard_load(source, options, config)
+    source = _guarded(
+        declaration, options, config, declaration.loader(config, env, None)
+    )
     return partitioned_capture(config, env, source, plan)
 
 
@@ -121,13 +157,6 @@ def build_definitions(
     if len(built) == 1:
         return built[0]
     return dg.Definitions.merge(*built)
-
-
-def for_source(
-    name: str,
-) -> Callable[[ClientConfig, Mapping[str, str]], dg.Definitions]:
-    """Build Dagster definitions for one declared source."""
-    return lambda config, env: build_definitions(config, env, sources=(name,))
 
 
 @dg.definitions

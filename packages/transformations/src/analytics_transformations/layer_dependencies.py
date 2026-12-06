@@ -2,10 +2,11 @@
 
 ``manifest_checks`` runs these rules after ``dbt parse``.
 
-A model's folder under its model path sets its layer, and its name prefix must
+A model's folder under ``models/`` sets its layer, and its name prefix must
 name the same layer. Layers read only from the layers ADR 0022 allows:
 
-- staging reads sources, seeds, snapshots, and staging models of the same source;
+- staging reads its own source, seeds, snapshots, and staging models of the
+  same source;
 - intermediate reads staging and intermediate models;
 - marts read staging, intermediate, and mart models.
 
@@ -143,11 +144,15 @@ def governed_projects(data: object) -> frozenset[str]:
     return frozenset({root, TOOLKIT_PROJECT})
 
 
-def _folder_layer(path: str) -> Layer | None:
+def model_layer(path: str) -> Layer | None:
+    """The layer of the model whose file is ``path`` in its project: the
+    folder under ``models/`` that names one, or None. Every check that asks
+    which layer a model is in asks this."""
     parts = Path(path).parts
-    folder = parts[1] if len(parts) > 2 else ""
+    if len(parts) < 3 or parts[0] != "models":
+        return None
     for layer in LAYER_PREFIXES:
-        if folder == layer:
+        if parts[1] == layer:
             return layer
     return None
 
@@ -166,8 +171,29 @@ def _staging_source(name: str) -> str:
     return name.removeprefix("stg_").partition("__")[0]
 
 
+def _other_source(
+    model: Resource, dependency_id: str, dependency_type: str
+) -> list[Violation]:
+    """A staging model's read of a source other than the one its name gives:
+    ADR 0072 drops a source's staging with it, so each belongs to one."""
+    source = dependency_id.split(".")[2] if dependency_type == "source" else None
+    if (
+        source is None
+        or not _STAGING_NAME.fullmatch(model.name)
+        or source == _staging_source(model.name)
+    ):
+        return []
+    return [
+        Violation(
+            model.name,
+            "cross-source-staging",
+            f"reads source {source}; staging reads its own source only",
+        )
+    ]
+
+
 def _layer_violations(model: Resource) -> list[Violation]:
-    folder = _folder_layer(model.path)
+    folder = model_layer(model.path)
     prefix = _prefix_layer(model.name)
     if folder is None:
         expected = ", ".join(f"models/{layer}/" for layer in LAYER_PREFIXES)
@@ -230,7 +256,7 @@ def _identifier_violations(
             )
         kind = resource.resource_type
         suffix = (
-            _folder_layer(resource.path)
+            model_layer(resource.path)
             if kind == "model"
             else AUXILIARY_SCHEMAS.get(kind)
         )
@@ -288,6 +314,7 @@ def _dependency_violations(
         elif dependency_type == "model" and dependency_layer is None:
             continue  # The dependency reports its own layer violation.
         if layer == "staging" and dependency_type in STAGING_INPUTS:
+            violations.extend(_other_source(model, dependency_id, dependency_type))
             continue
         name = dependency.name if dependency else dependency_id
         target = (
@@ -425,7 +452,7 @@ def check(
     models = [resource for resource in resources if resource.resource_type == "model"]
     layers: dict[str, Layer] = {}
     for model in models:
-        if (folder := _folder_layer(model.path)) is not None:
+        if (folder := model_layer(model.path)) is not None:
             layers[model.unique_id] = folder
     violations = _identifier_violations(resources, namespace)
     for model in models:
