@@ -28,7 +28,7 @@ from analytics_ingestion.kit.dagster import (
     tick,
 )
 from analytics_ingestion.kit.incremental import READ_FROM, complete_days, read_on_from
-from analytics_ingestion.kit.plan import Plan, table_keys, windowed_keys
+from analytics_ingestion.kit.plan import Plan, first_gap, table_keys, windowed_keys
 from analytics_ingestion.kit.schedule_descriptions import (
     daily_audit_description,
     refresh_description,
@@ -106,17 +106,29 @@ def _asset_resume_day(
 def _refresh_start(
     instance: dg.DagsterInstance,
     daily: dg.DailyPartitionsDefinition,
-    window: tuple[str | None, Sequence[str]],
+    keys: Sequence[str],
+    span_days: int,
     windowed: Iterable[dg.AssetKey],
 ) -> str | None:
-    """Earliest day in ``window[1][:-1]`` that any started windowed asset
-    still needs before today, or None when none needs recovery."""
-    found = [
-        day
-        for key in windowed
-        if (day := _asset_resume_day(instance, daily, window, key)) is not None
-    ]
+    """Earliest day before today that any started windowed asset still needs:
+    an incomplete day in the last ``span_days``, or a hole anywhere after its
+    first loaded day. None when none needs recovery."""
+    window = _recovery_span(keys, span_days)
+    found: list[str] = []
+    for key in windowed:
+        if (day := _asset_resume_day(instance, daily, window, key)) is not None:
+            found.append(day)
+        if hole := first_gap(instance.get_materialized_partitions(key), keys):
+            found.append(hole)
     return min(found) if found else None
+
+
+def _range(keys: Sequence[str], first: str, before: int) -> tuple[str, str]:
+    """``first`` through today, or through ``before`` days after ``first``
+    when today is further: a run reads at most ``before`` days besides the
+    current one, as a refresh does, and the next tick goes on from there."""
+    start = keys.index(first)
+    return first, keys[min(len(keys) - 1, start + before)]
 
 
 def _recovery_span(
@@ -155,11 +167,11 @@ def _narrow_request(
         return dg.SkipReason("Before the source's first day")
     today = keys[-1]
     span_days = max(plan.days_per_run, plan.rerun_days + 1, WEEKLY_RERUN_DAYS)
-    recovery = _refresh_start(
-        context.instance, daily, _recovery_span(keys, span_days), selection
+    recovery = _refresh_start(context.instance, daily, keys, span_days, selection)
+    first, last = _range(
+        keys, today if recovery is None else recovery, plan.days_per_run
     )
-    first = today if recovery is None else recovery
-    tags = {RANGE_START: first, RANGE_END: today, **REFRESH_PRIORITY}
+    tags = {RANGE_START: first, RANGE_END: last, **REFRESH_PRIORITY}
     if plan.incremental and selection:
         began = daily.time_window_for_partition_key(first).start
         since = read_on_from(
@@ -195,16 +207,14 @@ def _full_refresh_request(
     default_first = keys[max(0, len(keys) - 1 - rerun_days)]
     span_days = max(plan.days_per_run, rerun_days + 1, WEEKLY_RERUN_DAYS)
     recovery = _refresh_start(
-        context.instance,
-        daily,
-        _recovery_span(keys, span_days),
-        windowed_keys(source).values(),
+        context.instance, daily, keys, span_days, windowed_keys(source).values()
     )
     first = default_first if recovery is None else min(default_first, recovery)
+    first, last = _range(keys, first, max(plan.days_per_run, rerun_days))
     return dg.RunRequest(
         run_key=run_key,
         asset_selection=chosen,
-        tags={RANGE_START: first, RANGE_END: keys[-1], **REFRESH_PRIORITY},
+        tags={RANGE_START: first, RANGE_END: last, **REFRESH_PRIORITY},
     )
 
 
@@ -273,16 +283,14 @@ def daily_audit_schedule(
         default_first = keys[max(0, len(keys) - 1 - plan.rerun_days)]
         span_days = max(plan.days_per_run, plan.rerun_days + 1, WEEKLY_RERUN_DAYS)
         recovery = _refresh_start(
-            context.instance,
-            daily,
-            _recovery_span(keys, span_days),
-            windowed_keys(source).values(),
+            context.instance, daily, keys, span_days, windowed_keys(source).values()
         )
         first = default_first if recovery is None else min(default_first, recovery)
+        first, last = _range(keys, first, max(plan.days_per_run, plan.rerun_days))
         return dg.RunRequest(
             run_key=f"{job}:daily_audit:{now.isoformat()}",
             asset_selection=chosen,
-            tags={RANGE_START: first, RANGE_END: keys[-1], **BACKGROUND_PRIORITY},
+            tags={RANGE_START: first, RANGE_END: last, **BACKGROUND_PRIORITY},
         )
 
     name = f"{job.removesuffix('_load')}_daily_audit_schedule"

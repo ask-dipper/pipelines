@@ -1,7 +1,8 @@
 """How the reference Dagster consumer runs one source (``kit.partitioned``):
 its ``Plan``, and the asset key of each of the source's tables."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -81,3 +82,16 @@ def snapshot_keys(
 
 def windowed_keys(source: WindowedSource) -> dict[str, dg.AssetKey]:
     return table_keys(source, (t for t in source.tables if t.windowed))
+
+
+def first_gap(loaded: AbstractSet[str], days: Sequence[str]) -> str | None:
+    """The first of ``days`` before the last (today) that has not loaded
+    although an earlier one of ``days`` has: a hole that leaves coverage
+    stopped until it is read. Schedules and plain runs both start there."""
+    started = False
+    for day in days[:-1]:
+        if day in loaded:
+            started = True
+        elif started:
+            return day
+    return None

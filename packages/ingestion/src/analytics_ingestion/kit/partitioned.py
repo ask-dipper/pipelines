@@ -29,9 +29,16 @@ a source knows this module exists.
 * **Late data.** A daily or weekly refresh reads today and ``rerun_days``
   before it (at least 7 days when weekly, so runs overlap); merge makes
   rereads harmless. A sub-daily refresh on windowed tables reads only those
-  windowed tables for today (plus any incomplete or missed prior day within
-  its recovery cap) and pairs with ``<job without _load>_daily_audit_schedule``
-  to reload daily snapshots and reread ``rerun_days`` once a day (ADR 0077).
+  windowed tables for today (plus any incomplete or missed prior day) and
+  pairs with ``<job without _load>_daily_audit_schedule`` to reload daily
+  snapshots and reread ``rerun_days`` once a day (ADR 0077).
+* **Recovery.** Every scheduled run starts at the earliest day it still
+  needs: an incomplete day in the last week, or a day never read after a
+  table's first loaded day (``plan.first_gap``), however old. It reads at
+  most ``days_per_run`` days besides the first (or ``rerun_days``, when
+  more), so a long gap fills oldest first over several ticks, and coverage
+  moves on with it. A plain run starts at that day too, and refuses, naming
+  it, when the span is too long for one run.
 * **Incremental refresh.** With ``incremental``, for a source whose windowed
   tables are filtered on a change time, each sub-daily refresh reads from
   ``OVERLAP`` before the end of that day's last read (``READ_FROM``) when a
@@ -95,6 +102,7 @@ from analytics_ingestion.kit.partitioned_schedules import (
 from analytics_ingestion.kit.plan import (
     DAYS_PER_RUN,
     Plan,
+    first_gap,
     snapshot_keys,
     windowed_keys,
 )
@@ -395,9 +403,10 @@ def catch_up(
     now: datetime,
 ) -> tuple[str, str]:
     """The first and last day a plain run reads: from ``rerun_days`` before
-    the last day every table in ``keys`` has loaded, through today. Raises
-    NeedsHistory when a table has never loaded a day, or more than
-    ``DAYS_PER_RUN`` days after that last one are missing."""
+    the last day every table in ``keys`` has loaded, or from an earlier day a
+    table skipped (``first_gap``), through today. Raises NeedsHistory when a
+    table has never loaded a day, or when that span is more than
+    ``days_per_run`` days besides the ones read again."""
     found = [instance.get_materialized_partitions(key) for key in keys]
     if not found or not all(found):
         raise NeedsHistory("has never loaded its days")
@@ -406,8 +415,16 @@ def catch_up(
     missing = sum(1 for day in every if day > last)
     if missing > days.days_per_run:
         raise NeedsHistory(f"is {missing} days behind")
-    first = max(0, bisect_right(every, last) - 1 - days.rerun_days)
-    return every[first], every[-1]
+    first = every[max(0, bisect_right(every, last) - 1 - days.rerun_days)]
+    hole = min(
+        (hole for loaded in found if (hole := first_gap(loaded, every))), default=None
+    )
+    if hole is not None and hole < first:
+        span = sum(1 for day in every if day >= hole)
+        if span > days.days_per_run + days.rerun_days + 1:
+            raise NeedsHistory(f"has not loaded {hole}, {span} days ago")
+        first = hole
+    return first, every[-1]
 
 
 def catch_up_or_refuse(

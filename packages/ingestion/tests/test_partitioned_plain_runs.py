@@ -197,7 +197,8 @@ def test_catch_up_reads_at_most_a_week() -> None:
         instance.report_runless_asset_event(
             dg.AssetMaterialization(EVENTS, partition="2026-07-20")
         )
-        assert catch_up(instance, days, [EVENTS], now) == ("2026-07-19", "2026-07-20")
+        # The 14th to the 19th were skipped: the run starts at the first of them.
+        assert catch_up(instance, days, [EVENTS], now) == ("2026-07-14", "2026-07-20")
 
     with dg.instance_for_test() as instance:
         instance.report_runless_asset_event(
@@ -207,3 +208,12 @@ def test_catch_up_reads_at_most_a_week() -> None:
             _ = catch_up(instance, days, [EVENTS], now)
         with pytest.raises(NeedsHistory, match="never loaded"):
             _ = catch_up(instance, days, [EVENTS, OTHERS], now)
+
+    with dg.instance_for_test() as instance:
+        for day in ("2026-07-02", "2026-07-19"):
+            instance.report_runless_asset_event(
+                dg.AssetMaterialization(EVENTS, partition=day)
+            )
+        # A hole too old to read with the days since names its first day.
+        with pytest.raises(NeedsHistory, match="has not loaded 2026-07-03"):
+            _ = catch_up(instance, days, [EVENTS], now)
