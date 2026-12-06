@@ -16,6 +16,6 @@ select
     source.identity_id,
     source.operation_status,
     source.secondary_status,
-    cast(source.create_time as timestamp) as created_at,
-    cast(source.modify_time as timestamp) as updated_at
+    {{ utc_timestamp_from_text('source.create_time') }} as created_at,
+    {{ utc_timestamp_from_text('source.modify_time') }} as updated_at
 from source

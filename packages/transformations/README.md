@@ -83,6 +83,12 @@ left out.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
 instants and the source fields each staging model declares.
+
+Raw text times become UTC through `utc_timestamp_from_text` in
+`macros/time.sql`: text with an offset is that instant, and text without one
+is UTC already. It reads no session zone, since staging views run in each
+reader's session.
+
 `stg_shopify_orders__orders.order_date` is the calendar date of `ordered_at` in
 the reporting time zone. When Shopify has no processing time, it falls back to
 the creation time; the warning-level `shopify_orders_order_date_fallback` test

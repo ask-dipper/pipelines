@@ -15,10 +15,12 @@ select
     source.budget_mode,
     cast(source.budget as decimal(38, 9)) as budget_amount,
     source.schedule_type,
-    cast(source.schedule_start_time as timestamp) as schedule_start_at,
-    cast(source.schedule_end_time as timestamp) as schedule_end_at,
+    {{ utc_timestamp_from_text('source.schedule_start_time') }}
+        as schedule_start_at,
+    {{ utc_timestamp_from_text('source.schedule_end_time') }}
+        as schedule_end_at,
     source.operation_status,
     source.secondary_status,
-    cast(source.create_time as timestamp) as created_at,
-    cast(source.modify_time as timestamp) as updated_at
+    {{ utc_timestamp_from_text('source.create_time') }} as created_at,
+    {{ utc_timestamp_from_text('source.modify_time') }} as updated_at
 from source
