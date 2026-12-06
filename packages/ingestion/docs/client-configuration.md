@@ -89,6 +89,15 @@ pipes:
   code location's `dbt_build_after_loads` sensor, which builds the client's
   dbt project once loads have changed raw data. See
   [building after loads](../../transformations/README.md#building-after-loads).
+- **Lake history.** On `warehouse: ducklake`, `ducklake.time_travel_days`
+  (default 7) is how many days of snapshots the lake keeps. In development
+  and production, the job `lake_maintenance` runs every night from the start,
+  on `lake_maintenance_schedule` in the 1:00 hour of the reporting time zone.
+  It expires older snapshots, then deletes files only expired snapshots read
+  and files no snapshot lists, once they are a day old. It never runs beside
+  a dbt build and reports how many snapshots and files it removed
+  ([ADR 0078](../../../docs/adrs/0078-keep-a-week-of-ducklake-history.md)).
+  Another warehouse refuses the `ducklake` block.
 
 `dg check defs` and `tests/test_definitions.py` load `tests/client.yaml`,
 which lists the sources whose definitions load without credential files.

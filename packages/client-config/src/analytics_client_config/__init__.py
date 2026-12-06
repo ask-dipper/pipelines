@@ -51,7 +51,15 @@ from analytics_client_config.options import (
 )
 from analytics_client_config.pipe_repository import PipeRepository
 from analytics_client_config.pipes import Pipe, parse_pipes
-from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
+from analytics_client_config.platform import (
+    Alerts,
+    Dbt,
+    DuckLakeSettings,
+    SlackAlerts,
+    alerts,
+    dbt,
+    ducklake,
+)
 from analytics_client_config.reader import ConfigError, Reader
 from analytics_client_config.schedules import (
     AUDIT_SLOTS,
@@ -152,6 +160,8 @@ class ClientConfig:
     sources: Sources
     alerts: Alerts
     dbt: Dbt
+    # How long a DuckLake keeps its history; None on Snowflake (ADR 0078).
+    ducklake: DuckLakeSettings | None
     # The client's own pipes that load on their own, by name (ADR 0050).
     pipes: Mapping[str, Pipe]
 
@@ -221,6 +231,7 @@ def _parse(
         "sources",
         "alerts",
         "dbt",
+        "ducklake",
         "pipes",
     )
     if root.raw("version") != VERSION:
@@ -249,6 +260,7 @@ def _parse(
         sources=sources,
         alerts=alerts(root.child("alerts")),
         dbt=dbt(root.child("dbt")),
+        ducklake=ducklake(root, warehouse),
         pipes=parse_pipes(root.child("pipes"), taken, reserved_prefixes),
     )
 
@@ -303,6 +315,7 @@ __all__ = [
     "ClientConfig",
     "ConfigError",
     "Dbt",
+    "DuckLakeSettings",
     "Lane",
     "LoopReturns",
     "Pipe",
