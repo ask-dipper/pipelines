@@ -44,11 +44,11 @@ SETTINGS = SettingsFile(
 
 
 def _declared() -> Declared:
-    from analytics_ingestion.google_ads import source as google_ads
+    from analytics_ingestion.google_ads import tables
 
     return {
-        name: {**google_ads.CUSTOMER_COLUMN, **google_ads.columns(table)}
-        for name, table in {**google_ads.ENTITIES, **google_ads.REPORTS}.items()
+        name: {**tables.CUSTOMER_COLUMN, **tables.columns(table)}
+        for name, table in {**tables.ENTITIES, **tables.REPORTS}.items()
     }
 
 

@@ -59,7 +59,7 @@ the reads behind it. Any caller loads it with `kit.windowed.load(source, env,
   fails the load, naming the table and key, before anything is saved. dlt's
   default session retries rate limits (HTTP 429) and server errors and gives
   each request a timeout.
-- **Fields.** Only the fields in `google_ads.source` are kept, all as source
+- **Fields.** Only the fields in `google_ads.tables` are kept, all as source
   text. Google sends 64-bit integers such as `cost_micros` as strings, so they
   stay exact. Lists, such as an ad's `final_urls`, are kept as JSON text.
 - **Empty tables.** A load creates every table it reads, even one with
