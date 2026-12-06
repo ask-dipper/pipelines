@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A BigQuery or Snowflake table whose `client.yaml` names mixed-case key or
+  window columns (such as `orderId`) now prunes deleted rows. Prune asked for
+  the names as written while dlt loads them in snake case, so it failed or
+  skipped the table. Upgrade step: none.
+
 - A Roster `delete_events` window that holds more than 50 deletes stamped at
   one millisecond now fails with an error naming the time. It used to end the
   read there, leaving the rest of the window's deletes unloaded. Upgrade
