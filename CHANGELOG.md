@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A BigQuery or Snowflake table windowed on a `DATE` column now reads every
+  day its window touches in the reporting time zone. It used to read days
+  by their UTC midnight, so a client west of UTC never reread yesterday and
+  lost rows written late in a day. Upgrade step: none; backfill such a
+  table's recent days once to load what was missed.
+
 - `source_history_trim` no longer needs a `dipper/started-by` tag, and an
   apply no longer compares it with the preview's. It still needs the
   source's `analytics/exclusive-resource` tag. Upgrade step: none.

@@ -76,4 +76,4 @@ class FakeSnowflake:
 
 
 def heap(connection: SnowflakeConnection = CONNECTION) -> WindowedSource:
-    return module.source("heap", connection)
+    return module.source("heap", connection, "UTC")

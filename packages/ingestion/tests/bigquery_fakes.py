@@ -86,4 +86,4 @@ class FakeBigQuery:
 
 
 def goodday(connection: BigQueryConnection = CONNECTION) -> WindowedSource:
-    return module.source("goodday", connection)
+    return module.source("goodday", connection, "UTC")

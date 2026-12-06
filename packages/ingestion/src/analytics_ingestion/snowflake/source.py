@@ -39,8 +39,11 @@ SOURCE = "snowflake"
 QUERY_TAG = "analytics-ingestion"
 
 
-def source(name: str, connection: SnowflakeConnection) -> windowed.WindowedSource:
-    """Connection ``name``'s tables, as its client.yaml block lists them."""
+def source(
+    name: str, connection: SnowflakeConnection, time_zone: str
+) -> windowed.WindowedSource:
+    """Connection ``name``'s tables, as its client.yaml block lists them; a
+    date window column reads days of ``time_zone``, the reporting time zone."""
     relation = f"{connection.database}.{connection.schema}"
     tables = connection.tables
 
@@ -53,7 +56,7 @@ def source(name: str, connection: SnowflakeConnection) -> windowed.WindowedSourc
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         engine = connect(env, name, connection)
         database = sql.Database(engine, connection.schema, generic_type)
-        return sql.read_tables(database, tables, (start, end))
+        return sql.read_tables(database, tables, (start, end), time_zone)
 
     label = f"{SOURCE}.{name}"
     manifest = sql.manifest(label, tables, relation)

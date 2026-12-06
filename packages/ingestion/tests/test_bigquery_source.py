@@ -346,20 +346,48 @@ def test_window_bounds_take_the_window_columns_type() -> None:
     now = datetime(2026, 1, 6, 9, 30, tzinfo=UTC)
 
     # BigQuery's TIMESTAMP is an instant; the source reads it with a time zone.
-    assert bounds(sa.TIMESTAMP(timezone=True), start, now) == (start, now)
+    assert bounds(sa.TIMESTAMP(timezone=True), start, now, "UTC") == (start, now)
     # DATETIME has no time zone: the bounds are UTC wall-clock times.
-    assert bounds(sa.DATETIME(), start, now) == (
+    assert bounds(sa.DATETIME(), start, now, "UTC") == (
         start.replace(tzinfo=None),
         now.replace(tzinfo=None),
     )
-    # A day is in the window when its midnight is.
-    assert bounds(sa.DATE(), start, now) == (date(2026, 1, 5), date(2026, 1, 7))
-    assert bounds(sa.DATE(), start, start.replace(day=6)) == (
+    # A date reads every reporting day the window touches.
+    assert bounds(sa.DATE(), start, now, "UTC") == (date(2026, 1, 5), date(2026, 1, 7))
+    assert bounds(sa.DATE(), start, start.replace(day=6), "UTC") == (
         date(2026, 1, 5),
         date(2026, 1, 6),
     )
     with pytest.raises(ValueError, match="date or timestamp"):
-        _ = bounds(sa.String(), start, now)
+        _ = bounds(sa.String(), start, now, "UTC")
+
+
+@pytest.mark.parametrize(
+    ("time_zone", "midnight"),
+    [("America/New_York", 5), ("Asia/Tokyo", -9)],
+)
+def test_a_date_window_rereads_yesterday_in_full_either_side_of_utc(
+    time_zone: str, midnight: int
+) -> None:
+    """A daily refresh at 06:00 on Jan 6 with one day reread starts at local
+    midnight on Jan 5, which is not UTC midnight; it reads Jan 5 and 6."""
+    start = datetime(2026, 1, 5, tzinfo=UTC) + timedelta(hours=midnight)
+    run = datetime(2026, 1, 6, 6, tzinfo=UTC) + timedelta(hours=midnight)
+
+    assert bounds(sa.DATE(), start, run, time_zone) == (
+        date(2026, 1, 5),
+        date(2026, 1, 7),
+    )
+
+
+def test_a_reread_inside_one_day_reads_that_days_date() -> None:
+    start = datetime(2026, 1, 6, 14, tzinfo=UTC)
+    run = datetime(2026, 1, 6, 15, tzinfo=UTC)
+
+    assert bounds(sa.DATE(), start, run, "America/New_York") == (
+        date(2026, 1, 6),
+        date(2026, 1, 7),
+    )
 
 
 def test_settings_are_checked_before_any_query(tmp_path: Path) -> None:
