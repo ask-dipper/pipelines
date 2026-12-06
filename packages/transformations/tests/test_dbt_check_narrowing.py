@@ -42,6 +42,7 @@ WEEKLY_YAML = """
 """
 TOTAL = "select sum(order_count) as order_count from {{ ref('fct_orders__daily') }}\n"
 DAILY = "transform/models/marts/fct_orders__daily.sql"
+TOTAL_PATH = "transform/models/marts/fct_orders__total.sql"
 
 
 def _sample(tmp_path: Path) -> tuple[Path, dict[str, str]]:
@@ -53,7 +54,7 @@ def _sample(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     _ = yml.write_text(
         head.rstrip() + "\n" + WEEKLY_YAML + "\nunit_tests:" + unit_tests
     )
-    _ = (repo / "transform/models/marts/fct_orders__total.sql").write_text(TOTAL)
+    _ = (repo / TOTAL_PATH).write_text(TOTAL)
     _ = porcelain.init(str(repo))
     porcelain.add(str(repo), paths=[str(repo / "transform")])
     _ = porcelain.commit(str(repo), message=b"project", author=AUTHOR, sign=False)
@@ -163,3 +164,24 @@ def test_a_check_that_changes_nothing_dbt_builds_builds_everything(
     meta = report.metadata()
     assert meta["deferred_to"] == dg.MetadataValue.text("")
     assert "model.analytics_toolkit.stg_shopify_orders__orders" in _nodes(meta)
+
+
+def test_a_check_leaves_nothing_of_an_earlier_check_of_its_name(
+    tmp_path: Path,
+) -> None:
+    repo, env = _sample(tmp_path)
+    daily = (repo / DAILY).read_text()
+    _ = commit_file(repo, DAILY, daily + "-- Reviewed.\n", branch="draft")
+    _ = dbt_check.check(env, "draft", "again")
+    _ = commit_file(repo, DAILY, daily)
+    commit = commit_file(repo, TOTAL_PATH, TOTAL + "-- Reviewed.\n")
+
+    report = dbt_check.check(env, commit, "again")
+
+    assert report.metadata()["deferred_to"] == dg.MetadataValue.text("local")
+    found = rows(
+        tmp_path / "warehouse.duckdb",
+        "select table_name from information_schema.tables "
+        "where table_schema = 'local_check_again_marts'",
+    )
+    assert {str(name) for (name,) in found} == {"fct_orders__total"}

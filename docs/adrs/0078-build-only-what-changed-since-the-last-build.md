@@ -46,8 +46,9 @@ costs repeated on every run, whatever had changed:
   as while dbt parses. A project with a call whose name is not a whole
   literal is never narrowed. The manifest kept is the one dbt parsed before
   the build, without the SQL it compiled, which can hold what a query
-  returned. A build that a project's
-  default selector chose is not kept. A run whose
+  returned. A build that a project's default selector chose is not kept, nor
+  one that, as a dbt setting can make it, left out a relation it neither
+  skipped for unloaded raw tables nor left in place. A run whose
   settings differ, or that finds no kept build, builds everything as before.
   A build forgets the kept build before it writes, so a build that fails
   midway leaves none, and the next build builds everything.
@@ -77,7 +78,8 @@ costs repeated on every run, whatever had changed:
   Snowflake allow, may have read relations of two builds; it fails and asks
   for a rerun. A project that names a default selector, or a seed over 1 MiB
   that dbt compares by its path alone, is never narrowed. The report's
-  `deferred_to` names the namespace it read from.
+  `deferred_to` names the namespace it read from. Every check first drops its
+  scratch namespace, so none of an earlier check of its name is left there.
 
 ## Consequences
 
@@ -96,6 +98,8 @@ costs repeated on every run, whatever had changed:
   likewise leaves such a replaced view in place. A check fails where a
   relation has been dropped since the kept build, as by `dbt_model_drop`;
   the next `dbt_build` keeps a build without it.
+- A narrowed check fails on a missing client source only where it builds
+  what reads it; the next `dbt_build` fails on it all the same.
 - A scratch namespace no longer holds every model. Tools that query a check's
   tables, such as Dipper, find the draft's models and their descendants there
   and the rest in the environment's namespace.

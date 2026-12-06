@@ -268,8 +268,10 @@ def build(env: Mapping[str, str], ref: str | None = None) -> Built:
         except RuntimeError as error:
             reason = failure_reason(str(error), results(where.target))
             raise dg.Failure(reason) from None
-        built = {node.node for node in results(where.target)}
-        keep(dbt_env, where, skipped)
+        nodes = results(where.target)
+        built = {node.node for node in nodes}
+        succeeded = {node.node for node in nodes if node.status == "success"}
+        keep(dbt_env, where, skipped, {*succeeded, *plan.views})
     left = [view for view in plan.views if view not in built]
     return Built(project.commit, skipped, len(left))
 

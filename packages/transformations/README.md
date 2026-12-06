@@ -499,7 +499,8 @@ the settings that rendered it and a digest of the `dbt_project.yml` and
 not compare, and of each variable their files name in an `env_var` call and
 its value; a project with a call whose name is not a whole literal is never
 narrowed. The kept manifest is the one parsed before the build, with no
-compiled SQL. A build forgets it before
+compiled SQL. A build that left out a relation it neither skipped for unloaded
+raw tables nor left in place, as a dbt setting can make it, keeps none. A build forgets it before
 it writes, so a failed build keeps none. A later build without a `ref` on DuckDB or
 DuckLake compares the project with it (`state:modified+`) and leaves in place
 each toolkit view that is in the warehouse, that build built, and that neither
@@ -619,8 +620,8 @@ same commit for dependency installation, parsing and building. If that commit
 does not contain `client.yaml` as a regular file, the check fails.
 
 The run reads the project from that commit, runs `dbt parse` and the
-[model checks](#model-checks), then `analytics_missing_raw_tables` and `dbt build`
-with every test into the
+[model checks](#model-checks), drops what an earlier check of that name left,
+then runs `analytics_missing_raw_tables` and `dbt build` with every test into the
 namespace `<environment>_check_<name>`, so its schemas, such as
 `development_check_orders_marts`, sit apart from the ones people read. Just as
 in `dbt_build`, `dbt_check` fails fast at `step: "build"` when an enabled
@@ -630,8 +631,7 @@ DuckDB files not named by a dbt source) or pending legacy load packages
 staging whose raw tables have not loaded yet (logging one warning and reporting
 `skipped_raw_tables` and `skipped_models` in both output and failure metadata);
 client models and tests that depend on skipped staging are rejected before
-building even if stale relations exist in the scratch namespace, missing client
-sources still fail the check, and if skipping leaves zero models or tests to
+building, missing client sources that it builds from still fail the check, and if skipping leaves zero models or tests to
 run, `dbt_check` fails at `step: "build"` rather than reporting a vacuous pass. A run of underscores in the name becomes one there, so a staging model's name, such as
 `stg_helpdesk__tickets`, makes a namespace dbt accepts.
 
@@ -680,8 +680,8 @@ even on a DuckDB target
 ([ADR 0060](../../docs/adrs/0060-check-a-drafts-rules-beside-any-run.md)). It
 never retries, carries the startable tag, and `contract.json` lists it.
 
-A later check with the same name replaces that build. A scratch namespace
-holds a copy of the client's models, so its schemas need the same access care
+A later check with the same name drops that build first, then builds its own. A
+scratch namespace holds a copy of the client's models, so its schemas need the same access care
 as the real ones. `dbt_check_drop` removes one
 ([ADR 0061](../../docs/adrs/0061-delete-data-through-named-jobs.md)): it takes
 the check's `name` and drops every schema of `<environment>_check_<name>`,
