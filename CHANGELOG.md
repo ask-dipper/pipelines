@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A Shopify `order_ids` load now fails when Shopify lists more than one page
+  of orders but names no newest one, where it used to end the snapshot after
+  the first page and prune every later order from `orders`. Upgrade step:
+  none.
+
 - A DuckLake client now keeps 7 days of lake history. The new job
   `lake_maintenance` runs nightly from the start on
   `lake_maintenance_schedule`: it expires older snapshots, then deletes the

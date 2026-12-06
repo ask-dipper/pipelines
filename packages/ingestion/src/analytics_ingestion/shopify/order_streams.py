@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from itertools import batched
 
 from analytics_ingestion.shopify.client import ShopifyClient
+from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.extract import listing, next_cursor
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -186,10 +187,15 @@ def stream_orders(
     )
 
 
-def _newest_created(client: ShopifyClient, base: str) -> datetime | None:
+def _newest_created(client: ShopifyClient, base: str) -> datetime:
+    """When the newest order matching ``base`` was created. The caller has
+    read a page of them with more to come, so an answer of none fails the
+    read: a snapshot that ended there would prune every order after it."""
     data = client.query(ids_newest_query(), {"search": base}, path="ids_bounds")
     nodes = objects(as_object(data.get("orders"), "orders").get("nodes"), "orders")
-    return required_instant(nodes[0], "createdAt") if nodes else None
+    if not nodes:
+        raise SourceError("Shopify listed orders but named no newest order")
+    return required_instant(nodes[0], "createdAt")
 
 
 def _continue_ids(
@@ -237,8 +243,6 @@ def _remaining_ids(
     after, first_nodes = first_page
     t0 = required_instant(first_nodes[-1], "createdAt").replace(microsecond=0)
     newest = _newest_created(client, base)
-    if newest is None:
-        return
     t_end = newest.replace(microsecond=0) + timedelta(seconds=1)
     if (t_end - t0).total_seconds() < MIN_ID_SLICE_SECONDS:
         yield from _continue_ids(client, base, after, retained)
