@@ -31,9 +31,7 @@ PROJECT_FILES = ("dbt_project.yml", "vars.yml")
 # is not a literal cannot be compared.
 ENV_VAR = re.compile(r"""\benv_var\s*\(\s*(?:(''|""|'|")(\w+)\1\s*(?=[,)]))?""")
 RENDERED_FILES = (".sql", ".yml", ".yaml", ".py")
-# The profile names the warehouse, which RENDERING covers, and its secrets;
 # dbt keeps variables with this prefix out of everything but the profile.
-UNREAD_FILES = ("profiles.yml",)
 SECRET_PREFIX = "DBT_ENV_SECRET_"
 NAMESPACE = "DBT_NAMESPACE"
 # Where a run's files are: the profile is compared by its contents.
@@ -106,15 +104,15 @@ def _variables_read(
     env: Mapping[str, str], files: Mapping[str, Path], toolkit: Path
 ) -> str:
     """A digest of each variable ``files`` read with ``env_var`` and its value
-    in ``env``, DBT_NAMESPACE aside, or ``UNCOMPARABLE`` when a call names its
-    variable other than literally or a file outside ``toolkit`` reads
+    in ``env``, DBT_NAMESPACE and secrets aside, or ``UNCOMPARABLE`` when a
+    call names its variable other than literally or a file outside ``toolkit`` reads
     DBT_NAMESPACE: only the toolkit's schema naming may tell a check's
     namespace from the one it reads. A file can read a variable while dbt
     parses or while it builds, so the files are read rather than what dbt
     noted while parsing."""
     names: set[str] = set()
     for path in files.values():
-        if not path.name.endswith(RENDERED_FILES) or path.name in UNREAD_FILES:
+        if not path.name.endswith(RENDERED_FILES):
             continue
         read = _names(path)
         if read is None or (NAMESPACE in read and not _within(path, toolkit)):
@@ -173,6 +171,9 @@ def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
         for label, folder in (("project", project), ("toolkit", toolkit))
         for name, path in _files(folder)
     }
+    # The profile can read where the warehouse is from any variable.
+    profile = profiles / "profiles.yml"
+    files |= {"profile/profiles.yml": profile} if profile.is_file() else {}
     return {
         **{name: generated.get(name, "") for name in RENDERING},
         "dbt": version("dbt-core"),

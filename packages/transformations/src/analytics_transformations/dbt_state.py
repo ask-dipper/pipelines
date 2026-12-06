@@ -249,9 +249,18 @@ def _is_view(node: object, readers: set[str]) -> bool:
 
 def narrowable(manifest: object) -> bool:
     """Whether a build may select nodes itself: not when the project names a
-    default selector, which a selection would replace."""
+    default selector, which a selection would replace, nor when it has a
+    versioned model with an enforced contract, whose breaking change fails
+    dbt's ``state:modified`` though a whole build would pass."""
     selectors = mapping(mapping(manifest).get("selectors") or {})
-    return not any(mapping(found).get("default") for found in selectors.values())
+    default = any(mapping(found).get("default") for found in selectors.values())
+    return not default and not any(map(_versioned_contract, _nodes(manifest).values()))
+
+
+def _versioned_contract(node: object) -> bool:
+    entry = mapping(node)
+    contract = mapping(mapping(entry.get("config") or {}).get("contract") or {})
+    return entry.get("version") is not None and contract.get("enforced") is True
 
 
 def seeds_compared(manifest: object) -> bool:

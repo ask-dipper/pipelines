@@ -345,6 +345,18 @@ def test_a_project_with_a_default_selector_is_not_narrowed() -> None:
     )
 
 
+def test_a_project_with_a_versioned_contract_is_not_narrowed() -> None:
+    manifest = _manifest("duckdb")
+    node = mapping(mapping(manifest["nodes"])["model.p.t"])
+    contract = {**mapping(node["config"]), "contract": {"enforced": True}}
+
+    unversioned = {"model.p.t": {**node, "config": contract}}
+    versioned = {"model.p.t": {**node, "config": contract, "version": 2}}
+
+    assert dbt_state.narrowable({**manifest, "nodes": unversioned})
+    assert not dbt_state.narrowable({**manifest, "nodes": versioned})
+
+
 def test_draft_changes_builds_the_path_from_every_connection() -> None:
     manifest = _manifest("duckdb", "union", "between", "other")
     nodes = mapping(manifest["nodes"])

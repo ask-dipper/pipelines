@@ -498,7 +498,8 @@ the settings that rendered it and a digest of the profile, of the `DBT_`
 variables that set dbt flags, save those naming a run's folders, of the
 `dbt_project.yml` and
 `vars.yml` of the project, the toolkit and each package, whose `vars` dbt does
-not compare, and of each variable their files name in an `env_var` call and
+not compare, and of each variable their files or the profile name in an
+`env_var` call and
 its value; a project with a call whose name is not a whole literal, or where a
 file outside the toolkit reads `DBT_NAMESPACE`, is never narrowed. The kept manifest is the one parsed before the build, with no
 compiled SQL. A build that left out a relation it neither skipped for unloaded
@@ -511,7 +512,8 @@ since DuckDB reads its tables when it is read, and its data tests still run. A
 view that unions a source's connections, directly or through a macro that
 calls `union_connections`, is always re-created, as is a view a
 unit test tests, a client's own view, every view of a project that names a
-default selector, and every view on Snowflake, on a build of a `ref`, after a
+default selector or has a versioned model with an enforced contract, and
+every view on Snowflake, on a build of a `ref`, after a
 change of settings, of `dbt_project.yml`, of a variable the project reads or
 of dbt's version, and when no build
 is kept. The step's `kept_views` output metadata
@@ -623,8 +625,8 @@ same commit for dependency installation, parsing and building. If that commit
 does not contain `client.yaml` as a regular file, the check fails.
 
 The run reads the project from that commit, runs `dbt parse` and the
-[model checks](#model-checks), drops what an earlier check of that name left,
-then runs `analytics_missing_raw_tables` and `dbt build` with every test into the
+[model checks](#model-checks) and `analytics_missing_raw_tables`, drops what
+an earlier check of that name left, then runs `dbt build` with every test into the
 namespace `<environment>_check_<name>`, so its schemas, such as
 `development_check_orders_marts`, sit apart from the ones people read. Just as
 in `dbt_build`, `dbt_check` fails fast at `step: "build"` when an enabled
@@ -650,8 +652,8 @@ that build's relations in the environment's namespace (dbt's `--defer
 breakage downstream of the draft still fails the check. A draft that changes
 nothing dbt builds but toolkit staging left out for unloaded raw tables, or a
 check with no kept build, builds everything, and
-`deferred_to` is empty. So does a project that names a default selector or
-has a seed over 1 MiB, which dbt compares by its path alone. A deferred table
+`deferred_to` is empty. So does a project that names a default selector, has
+a versioned model with an enforced contract, or has a seed over 1 MiB, which dbt compares by its path alone. A deferred table
 holds the rows of that build, not those loaded since. A check that a build of
 the environment's namespace overlapped, on DuckLake or Snowflake, may have
 read two builds: it fails and asks for a rerun. The

@@ -43,7 +43,8 @@ costs repeated on every run, whatever had changed:
   variables, which can set any dbt flag, save those naming a run's folders,
   of the `dbt_project.yml` and
   `vars.yml` of the project, the toolkit and each package, whose `vars` dbt
-  does not compare, and of every variable their files name in an `env_var`
+  does not compare, and of every variable their files or the profile name in
+  an `env_var`
   call, with its value, since a model can read one while it builds as well
   as while dbt parses. DBT_NAMESPACE is left out, since a check reads a build
   of another namespace; so a project where a file outside the toolkit reads
@@ -82,10 +83,13 @@ costs repeated on every run, whatever had changed:
   or a check with no kept build, builds everything as before. A check that a
   build of the environment's namespace overlapped, which DuckLake and
   Snowflake allow, may have read relations of two builds; it fails and asks
-  for a rerun. A project that names a default selector, or a seed over 1 MiB
-  that dbt compares by its path alone, is never narrowed. The report's
-  `deferred_to` names the namespace it read from. Every check first drops its
-  scratch namespace, so none of an earlier check of its name is left there.
+  for a rerun. A project that names a default selector, has a versioned model
+  with an enforced contract, whose breaking change fails dbt's state
+  comparison, or has a seed over 1 MiB that dbt compares by its path alone,
+  is never narrowed. The report's `deferred_to` names the namespace it read
+  from. Every check drops its scratch namespace just before it builds, so
+  none of an earlier check of its name is left there; a check that fails
+  before then leaves the earlier one in place.
 
 ## Consequences
 

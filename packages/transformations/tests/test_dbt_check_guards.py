@@ -21,6 +21,7 @@ from analytics_transformations.defs import dbt_build
 from analytics_transformations.defs import dbt_check as module
 from tests.client_files import write_client
 from tests.client_repository import AUTHOR, DBT, dbt_env, mounted_env
+from tests.model_build import rows
 from tests.shopify_order_fixtures import GOOD_LINES, GOOD_ORDERS, write_raw
 
 pytestmark = pytest.mark.dbt("fqn:*", "source:*")
@@ -106,6 +107,10 @@ def test_check_rejects_client_model_on_skipped_staging_even_with_stale_scratch_v
     assert isinstance(tables, dg.JsonMetadataValue) and tables.data
     assert isinstance(models, dg.JsonMetadataValue)
     assert "model.analytics_toolkit.stg_klaviyo__events" in (models.data or [])
+    # A check that fails before it builds leaves the earlier one's relations.
+    ns = module.scratch_namespace({"ANALYTICS_ENVIRONMENT": "local"}, "stale_model")
+    stale = f"select event_name from {ns}_staging.stg_klaviyo__events"
+    assert rows(tmp_path / "warehouse.duckdb", stale) == [("stale",)]
 
 
 def test_check_rejects_client_test_depending_on_skipped_staging(
