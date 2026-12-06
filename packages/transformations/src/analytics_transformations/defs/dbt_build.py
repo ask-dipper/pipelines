@@ -13,7 +13,9 @@ no build while it runs; it asks for one when it ends, however it ended, if
 any of its loads succeeded (ADR 0064). Each build is ``dbt build`` on the
 client's project, through ``analytics-dbt``, so
 it builds the toolkit's staging the client enables, the client's own marts and
-every test in one run (ADR 0037, ADR 0044). Toolkit staging whose raw tables
+every test in one run (ADR 0037, ADR 0044). A build without a ``ref`` leaves
+in place each DuckDB view that needs no re-creating since the namespace's last
+successful build (``dbt_state``, ADR 0079). Toolkit staging whose raw tables
 have not loaded yet, such as a source turned on before its first load, is left
 out with a warning, and the step's ``skipped_raw_tables`` and
 ``skipped_models`` metadata list it; a client's own model built on it still
@@ -49,14 +51,25 @@ from pydantic import Field
 
 from analytics_transformations.client_project import client_project
 from analytics_transformations.dbt_runs import (
+    EVERYTHING,
     Unloaded,
     Where,
     dbt_build,
     failure_reason,
     log_skipped,
+    parse_build,
     reject_skipped_dependents,
     results,
     unloaded,
+)
+from analytics_transformations.dbt_state import (
+    AfterLoads,
+    forget,
+    keep,
+    last_build,
+    narrowable,
+    same_macros,
+    unchanged_views,
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
 from analytics_transformations.manifest_values import read_json
@@ -213,32 +226,55 @@ def decide(
 
 @dataclass(frozen=True)
 class Built:
-    """The commit a build read, and the toolkit staging it left out."""
+    """The commit a build read, the toolkit staging it left out, and how many
+    views it left in place."""
 
     commit: str | None
     skipped: Unloaded
+    kept_views: int = 0
+
+
+def _after_loads(
+    env: Mapping[str, str], where: Where, skipped: Unloaded, manifest: object
+) -> AfterLoads:
+    """Leave in place the views that need no re-creating since the namespace's
+    last successful build; with none kept, build everything (ADR 0079)."""
+    kept = last_build(env, where, where.namespace)
+    if kept is None or not narrowable(manifest) or not same_macros(manifest, kept):
+        return AfterLoads(EVERYTHING)
+    return unchanged_views(manifest, kept, skipped)
 
 
 def build(env: Mapping[str, str], ref: str | None = None) -> Built:
     """Build in the environment's namespace and return the commit it built.
-    An explicit ref pins the project and client.yaml to the same commit.
-    Toolkit staging whose raw tables have not loaded is left out."""
+    An explicit ref pins the project and client.yaml to the same commit and
+    re-creates every view. Toolkit staging whose raw tables have not loaded is
+    left out."""
     with (
         client_project(env, ref, config_from_ref=ref is not None) as project,
         tempfile.TemporaryDirectory(prefix="dbt-build-") as target,
     ):
         dbt_env = project.environment(env)
         where = Where(project.path, docs_namespace(env), Path(target))
+        plan = AfterLoads(EVERYTHING)
         try:
-            skipped = unloaded(dbt_env, where)
-            reject_skipped_dependents(
-                read_json(where.target / "missing" / "manifest.json"), skipped
-            )
-            dbt_build(dbt_env, where, skipped)
+            parse_build(dbt_env, where)
+            skipped = unloaded(dbt_env, where, views=ref is None)
+            manifest = read_json(where.target / "manifest.json")
+            reject_skipped_dependents(manifest, skipped)
+            if ref is None:
+                plan = _after_loads(dbt_env, where, skipped, manifest)
+            forget(dbt_env, where.namespace)
+            dbt_build(dbt_env, where, skipped, plan.narrowing)
         except RuntimeError as error:
             reason = failure_reason(str(error), results(where.target))
             raise dg.Failure(reason) from None
-    return Built(project.commit, skipped)
+        nodes = results(where.target)
+        built = {node.node for node in nodes}
+        succeeded = {node.node for node in nodes if node.status == "success"}
+        keep(dbt_env, where, skipped, {*succeeded, *plan.views})
+    left = [view for view in plan.views if view not in built]
+    return Built(project.commit, skipped, len(left))
 
 
 @dg.op(description="Run dbt build on the client's project.")
@@ -253,6 +289,7 @@ def build_dbt_project(context: dg.OpExecutionContext, config: BuildConfig) -> No
     metadata: dict[str, dg.MetadataValue] = {
         "skipped_raw_tables": dg.MetadataValue.json(list(skipped.tables)),
         "skipped_models": dg.MetadataValue.json(list(skipped.models)),
+        "kept_views": dg.MetadataValue.int(built.kept_views),
     }
     if config.ref is not None and commit is not None:
         metadata["commit"] = dg.MetadataValue.text(commit)

@@ -414,6 +414,7 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 | `ANALYTICS_MIGRATION_STATUS_FILE` | `ingestion`, `transformations` | `/var/lib/analytics/artifacts/raw-migrations-pending.json` | Payload-free list of enabled sources blocked by pending legacy load packages |
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | Set by `snowflake.yaml` | Snowflake identity; the key is a mounted file |
 | `SNOWFLAKE_SCHEMA`, `DBT_STATEMENT_TIMEOUT_SECONDS` | `transformations` | See the [transformations guide](../../packages/transformations/README.md) | dbt's Snowflake target |
+| `ANALYTICS_DBT_STATE_PATH` | `transformations` | `/var/lib/analytics/artifacts/dbt-state` | Each namespace's last successful dbt build, which later builds and checks compare with ([ADR 0079](../../docs/adrs/0079-build-only-what-changed-since-the-last-build.md)) |
 | `DUCKDB_PATH` | `transformations` and local `ingestion` | `/var/lib/analytics/working/warehouse.duckdb` | dbt's local warehouse file; set the same path for both services |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | `ingestion`, `transformations` | Set by `ducklake.yaml` | DuckLake catalog connection and data folder; the password is a mounted file |
 

@@ -10,14 +10,18 @@
     one, which the build leaves out. Prints nothing when every table is there.
     A source marked meta.connections (ADR 0067) is checked in each enabled
     connection's raw_<source>_<name>, and its table is missing only when no
-    connection has it: union_connections() leaves the others out. -#}
+    connection has it: union_connections() leaves the others out. With
+    ``views``, first prints "analytics-present-view <unique_id>" for each of
+    the project's views already in the warehouse, which a build after loads
+    may leave in place (ADR 0079). -#}
 
-{% macro analytics_missing_raw_tables(renames=[]) %}
+{% macro analytics_missing_raw_tables(renames=[], views=false) %}
     {%- if not execute -%}{{ return('') }}{%- endif -%}
     {#- run-operation runs no on-run-start hook; attach the local raw files
         the way a build does first. -#}
     {%- do attach_raw_files() -%}
     {%- do analytics_check_pending_migrations(renames) -%}
+    {%- if views -%}{%- do analytics_present_views() -%}{%- endif -%}
     {%- set missing = [] -%}
     {%- for source in graph.sources.values() if source.package_name == 'analytics_toolkit' -%}
         {%- set found = analytics_raw_table_found(source) -%}
@@ -105,4 +109,15 @@
         {%- endif -%}
     {%- endfor -%}
     {{- return(false) -}}
+{% endmacro %}
+
+{#- Print each enabled view model that is a view in the warehouse. dbt
+    lists each schema once and caches it. -#}
+{% macro analytics_present_views() %}
+    {%- for node in graph.nodes.values() if node.resource_type == 'model' and node.config.materialized == 'view' -%}
+        {%- set relation = adapter.get_relation(database=node.database, schema=node.schema, identifier=node.alias) -%}
+        {%- if relation is not none and relation.is_view -%}
+            {{- print('analytics-present-view ' ~ node.unique_id) -}}
+        {%- endif -%}
+    {%- endfor -%}
 {% endmacro %}
