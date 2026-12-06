@@ -37,7 +37,8 @@ costs repeated on every run, whatever had changed:
   namespace, with the settings that rendered it: the client settings
   `analytics-dbt` generates, the warehouse and raw-file paths the profile and
   sources read, the dbt version, and a digest of the project's and the
-  toolkit's `dbt_project.yml`, whose `vars` dbt does not compare. A run whose
+  toolkit's `dbt_project.yml` and `vars.yml`, whose `vars` dbt does not
+  compare. A build that a project's default selector chose is not kept. A run whose
   settings differ, or that finds no kept build, builds everything as before.
   A build forgets the kept build before it writes, so a build that fails
   midway leaves none, and the next build builds everything.
@@ -64,10 +65,9 @@ costs repeated on every run, whatever had changed:
   `--defer --favor-state` reads them. A draft that changes nothing dbt builds,
   or a check with no kept build, builds everything as before. A check that a
   build of the environment's namespace overlapped, which DuckLake and
-  Snowflake allow, may have read relations of two builds; it builds
-  everything again with `--full-refresh`, and its result is that build's.
-  A project that names a default selector is never narrowed, since a
-  selection would replace it. The report's
+  Snowflake allow, may have read relations of two builds; it fails and asks
+  for a rerun. A project that names a default selector, or a seed over 1 MiB
+  that dbt compares by its path alone, is never narrowed. The report's
   `deferred_to` names the namespace it read from.
 
 ## Consequences
@@ -80,9 +80,12 @@ costs repeated on every run, whatever had changed:
 - dbt's `state:modified` sees a changed file, macro, configuration or
   contract, but not the settings of the run; the kept settings stand in for
   those, so a new connection, time zone or warehouse path builds everything.
-- A check reads the environment's own relations for nodes it does not build.
-  It fails where one has been dropped since the kept build, as by
-  `dbt_model_drop`; the next `dbt_build` keeps a build without it.
+- A check reads the environment's own relations for nodes it does not build,
+  as of the kept build: an upstream table holds no rows loaded since, and a
+  relation replaced out of band since is read as it is. A build after loads
+  likewise leaves such a replaced view in place. A check fails where a
+  relation has been dropped since the kept build, as by `dbt_model_drop`;
+  the next `dbt_build` keeps a build without it.
 - A scratch namespace no longer holds every model. Tools that query a check's
   tables, such as Dipper, find the draft's models and their descendants there
   and the rest in the environment's namespace.

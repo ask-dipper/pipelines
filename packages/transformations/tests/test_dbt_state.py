@@ -281,14 +281,13 @@ def test_a_check_runs_a_changed_unit_test(tmp_path: Path) -> None:
         _ = dbt_check.check(env, commit, "unit")
 
 
-def test_a_check_a_build_overlaps_builds_everything(
+def test_a_check_a_build_overlaps_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, env = _sample(tmp_path)
     body = (repo / DAILY).read_text() + "-- Reviewed.\n"
     commit = _commit(repo, DAILY, body, branch="draft")
     build = dbt_check.dbt_build
-    attempts: list[Narrowing] = []
 
     def overlapped(
         env: Mapping[str, str],
@@ -297,19 +296,15 @@ def test_a_check_a_build_overlaps_builds_everything(
         narrowing: Narrowing = EVERYTHING,
     ) -> None:
         # A build of the environment's namespace starts meanwhile.
-        attempts.append(narrowing)
         dbt_state.forget(env, "local")
         build(env, where, skip, narrowing)
 
     monkeypatch.setattr(dbt_check, "dbt_build", overlapped)
 
-    report = dbt_check.check(env, commit, "overlap")
+    with pytest.raises(dg.Failure, match="ran while the check read") as failure:
+        _ = dbt_check.check(env, commit, "overlap")
 
-    meta = report.metadata()
-    assert meta["deferred_to"] == dg.MetadataValue.text("")
-    assert "model.analytics_toolkit.stg_shopify_orders__orders" in _nodes(meta)
-    assert attempts[0].defer
-    assert attempts[1:] == [Narrowing(full_refresh=True)]
+    assert failure.value.metadata["deferred_to"] == dg.MetadataValue.text("local")
 
 
 def test_a_check_that_changes_nothing_dbt_builds_builds_everything(
@@ -448,6 +443,16 @@ def test_unchanged_views_selects_a_clients_views() -> None:
     assert found.views == ("model.p.a",)
 
 
+def test_a_seed_compared_by_its_path_alone_is_found() -> None:
+    manifest = _manifest("duckdb")
+    seed = {"resource_type": "seed", "checksum": {"name": "sha256"}}
+    nodes = {**mapping(manifest["nodes"]), "seed.p.s": seed}
+
+    assert dbt_state.seeds_compared({**manifest, "nodes": nodes})
+    seed["checksum"] = {"name": "path"}
+    assert not dbt_state.seeds_compared({**manifest, "nodes": nodes})
+
+
 def test_a_project_with_a_default_selector_is_not_narrowed() -> None:
     manifest = _manifest("duckdb", "a")
 
@@ -530,6 +535,29 @@ def test_a_kept_build_is_not_read_after_a_change_of_project_vars(
 ) -> None:
     env, where = _kept(tmp_path)
     _ = (where.project / "dbt_project.yml").write_text("vars: {cutoff: 2}\n")
+
+    assert dbt_state.last_build(env, where, "local") is None
+
+
+def test_a_kept_build_is_not_read_after_a_change_of_vars_yml(
+    tmp_path: Path,
+) -> None:
+    env, where = _kept(tmp_path)
+    _ = (where.project / "vars.yml").write_text("vars: {cutoff: 2}\n")
+
+    assert dbt_state.last_build(env, where, "local") is None
+
+
+def test_a_build_chosen_by_a_default_selector_is_not_kept(tmp_path: Path) -> None:
+    env, where = _kept(tmp_path)
+    dbt_state.forget(env, "local")
+    manifest = {
+        "metadata": {"invocation_id": "second"},
+        "selectors": {"nightly": {"default": True}},
+    }
+    _ = (where.target / "manifest.json").write_text(json.dumps(manifest))
+
+    dbt_state.keep(env, where, Unloaded())
 
     assert dbt_state.last_build(env, where, "local") is None
 

@@ -493,7 +493,7 @@ and dbt's partial parsing reuses the first command's parse
 When `ANALYTICS_DBT_STATE_PATH` names a folder, which Compose sets, a
 successful build keeps its manifest there, under the namespace's name, with
 the settings that rendered it and a digest of the project's and the toolkit's
-`dbt_project.yml`, whose `vars` dbt does not compare. A build forgets it before
+`dbt_project.yml` and `vars.yml`, whose `vars` dbt does not compare. A build forgets it before
 it writes, so a failed build keeps none. A later build without a `ref` on DuckDB or
 DuckLake compares the project with it (`state:modified+`) and leaves in place
 each toolkit view that is in the warehouse, that build built, and that neither
@@ -639,9 +639,11 @@ that build's relations in the environment's namespace (dbt's `--defer
 --favor-state`), and its `deferred_to` metadata names that namespace. A
 breakage downstream of the draft still fails the check. A draft that changes
 nothing dbt builds, or a check with no kept build, builds everything, and
-`deferred_to` is empty. So does a project that names a default selector, and
-a check that a build of the environment's namespace overlapped, on DuckLake or
-Snowflake, once its first build ends, then with `--full-refresh`. The
+`deferred_to` is empty. So does a project that names a default selector or
+has a seed over 1 MiB, which dbt compares by its path alone. A deferred table
+holds the rows of that build, not those loaded since. A check that a build of
+the environment's namespace overlapped, on DuckLake or Snowflake, may have
+read two builds: it fails and asks for a rerun. The
 step's output metadata, which Dagster's API returns, names the commit, the
 namespace, how many nodes failed, and each model's and test's outcome: its
 status, the rows the warehouse says it wrote where the warehouse says, and how

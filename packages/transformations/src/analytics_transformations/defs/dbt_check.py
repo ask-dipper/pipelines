@@ -69,6 +69,7 @@ from analytics_transformations.dbt_state import (
     draft_changes,
     last_build,
     narrowable,
+    seeds_compared,
     still_kept,
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
@@ -163,11 +164,6 @@ def check(
     return run_check(env, draft, build=True)
 
 
-# A check's build again, after a build overlapped it: everything, and
-# incremental models from nothing, so no row of the first attempt stays.
-AGAIN = Narrowing(full_refresh=True)
-
-
 @dataclass(frozen=True)
 class _Plan:
     """What a check builds, and the kept build it reads the rest from."""
@@ -184,26 +180,33 @@ def _plan(
     keeps a build to read the rest from; build everything when it keeps
     none or the draft changes nothing dbt builds (ADR 0078)."""
     namespace = docs_namespace(env)
-    kept = last_build(env, where, namespace) if narrowable(manifest) else None
+    narrow = narrowable(manifest) and seeds_compared(manifest)
+    kept = last_build(env, where, namespace) if narrow else None
     modified = [] if kept is None else changed(env, where, kept, CHECKED_TYPES)
     if kept is None or not modified:
         return _Plan()
     return _Plan(draft_changes(manifest, kept, skipped, modified), kept, namespace)
 
 
-def _built(
+def _build(
     env: Mapping[str, str], where: Where, skipped: Unloaded, plan: _Plan
-) -> bool:
-    """Build as ``plan`` says; False when a build wrote to the namespace the
-    check read from meanwhile, so the result does not count."""
-    kept = plan.kept
+) -> None:
+    """Build as ``plan`` says; fail when a build wrote to the namespace the
+    check read from meanwhile, as the check may have read two builds."""
     try:
         dbt_build(env, where, skipped, plan.narrowing)
     except RuntimeError:
-        if kept is None or still_kept(env, plan.deferred_to, kept):
-            raise
-        return False
-    return kept is None or still_kept(env, plan.deferred_to, kept)
+        _still_kept(env, plan)
+        raise
+    _still_kept(env, plan)
+
+
+def _still_kept(env: Mapping[str, str], plan: _Plan) -> None:
+    if plan.kept is not None and not still_kept(env, plan.deferred_to, plan.kept):
+        raise RuntimeError(
+            f"a dbt build of {plan.deferred_to} ran while the check read from "
+            "it; run the check again"
+        )
 
 
 def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Report:
@@ -231,9 +234,7 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
                 reject_skipped_dependents(manifest, skipped)
                 plan = _plan(dbt_env, where, skipped, manifest)
                 deferred_to = plan.deferred_to
-                if not _built(dbt_env, where, skipped, plan):
-                    deferred_to = ""
-                    dbt_build(dbt_env, where, skipped, AGAIN)
+                _build(dbt_env, where, skipped, plan)
                 if skipped.models and not results(where.target):
                     tables = ", ".join(skipped.tables) or "none"
                     raise RuntimeError(
