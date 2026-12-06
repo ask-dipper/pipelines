@@ -7,13 +7,12 @@ from pathlib import Path
 
 import dagster as dg
 import duckdb
-import msgpack
 import pytest
 
 from analytics_transformations import dbt_state
 from analytics_transformations.dbt_runs import Narrowing, Unloaded, Where
 from analytics_transformations.defs import dbt_build
-from analytics_transformations.manifest_values import mapping
+from analytics_transformations.manifest_values import mapping, read_json
 from tests.client_files import CHECK_CLIENT, write_client
 from tests.client_repository import (
     commit_file,
@@ -363,9 +362,12 @@ def _kept(tmp_path: Path) -> tuple[dict[str, str], Where]:
     _ = (project / "dbt_project.yml").write_text("vars: {cutoff: 1}\n")
     target = tmp_path / "target"
     target.mkdir()
-    _ = (target / "manifest.json").write_text(
-        json.dumps({"metadata": {"invocation_id": "first"}})
-    )
+    built = {"compiled": True, "compiled_code": "select 1", "raw_code": "select 1"}
+    manifest = {
+        "metadata": {"invocation_id": "first"},
+        "nodes": {"model.p.v": built},
+    }
+    _ = (target / "manifest.json").write_text(json.dumps(manifest))
     where = Where(project, "local", target)
     dbt_state.keep(env, where, Unloaded())
     return env, where
@@ -422,24 +424,44 @@ def test_a_build_chosen_by_a_default_selector_is_not_kept(tmp_path: Path) -> Non
     assert dbt_state.last_build(env, where, "local") is None
 
 
-def _read(target: Path, **variables: str) -> None:
-    """Note ``variables`` as read while dbt parsed into ``target``."""
-    parsed = {"env_vars": variables}
-    _ = (target / dbt_state.PARSE_FILE).write_bytes(msgpack.packb(parsed))
-
-
-def test_a_kept_build_is_not_read_after_a_change_of_a_variable_read(
+def test_a_kept_build_is_not_read_after_a_change_of_a_variable_a_model_reads(
     tmp_path: Path,
 ) -> None:
     env, where = _kept(tmp_path)
-    _read(where.target, ORDER_CUTOFF="1", DBT_NAMESPACE="local")
+    model = where.project / "models/cutoff.sql"
+    model.parent.mkdir()
+    _ = model.write_text(
+        "{% if execute %}select {{ env_var('ORDER_CUTOFF') }} as cutoff{% endif %}\n"
+    )
+    env = {**env, "ORDER_CUTOFF": "1"}
     dbt_state.keep(env, where, Unloaded())
-    _read(where.target, ORDER_CUTOFF="1", DBT_NAMESPACE="local_check_a")
     assert dbt_state.last_build(env, where, "local") is not None
 
-    _read(where.target, ORDER_CUTOFF="2", DBT_NAMESPACE="local")
+    changed = {**env, "ORDER_CUTOFF": "2"}
+
+    assert dbt_state.last_build(changed, where, "local") is None
+
+
+def test_a_kept_build_is_not_read_when_a_model_reads_a_variable_by_another_name(
+    tmp_path: Path,
+) -> None:
+    env, where = _kept(tmp_path)
+    macro = where.project / "macros/read.sql"
+    macro.parent.mkdir()
+    _ = macro.write_text("{% macro read(name) %}{{ env_var(name) }}{% endmacro %}\n")
+
+    dbt_state.keep(env, where, Unloaded())
 
     assert dbt_state.last_build(env, where, "local") is None
+
+
+def test_a_kept_build_holds_no_compiled_sql(tmp_path: Path) -> None:
+    env, where = _kept(tmp_path)
+
+    dbt_state.keep(env, where, Unloaded())
+
+    kept = read_json(tmp_path / "state/local" / dbt_state.MANIFEST)
+    assert mapping(mapping(kept)["nodes"])["model.p.v"] == {"raw_code": "select 1"}
 
 
 def test_a_forgotten_build_is_no_longer_kept(tmp_path: Path) -> None:

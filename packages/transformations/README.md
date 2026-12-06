@@ -496,7 +496,9 @@ When `ANALYTICS_DBT_STATE_PATH` names a folder, which Compose sets, a
 successful build keeps its manifest there, under the namespace's name, with
 the settings that rendered it and a digest of the project's and the toolkit's
 `dbt_project.yml` and `vars.yml`, whose `vars` dbt does not compare, and of
-each variable the project read with `env_var` and its value. A build forgets it before
+each variable the project's or a package's files name in an `env_var` call and
+its value; a project with a call whose name is not written out is never
+narrowed. The kept manifest holds no compiled SQL. A build forgets it before
 it writes, so a failed build keeps none. A later build without a `ref` on DuckDB or
 DuckLake compares the project with it (`state:modified+`) and leaves in place
 each toolkit view that is in the warehouse, that build built, and that neither
