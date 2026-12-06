@@ -4,14 +4,14 @@
 sensor starts stopped and ``dbt_build`` runs only when started by hand. The
 sensor watches runs in the ingestion code location (``deploy/dagster``'s
 workspace names it), the only place that writes raw data. When one or more
-runs there have succeeded since its last look, it asks for one build, which
-waits in the run queue for a place and for any build still running, and
-where the instance has room runs beside a load (ADR 0057). While a build is still
-waiting to start, newer loads ask for none: that build reads them too. The
-runs of a history load, a backfill whose runs each load a few days, ask for
+raw loads there have succeeded since its last look, it asks for one build.
+The build waits in the run queue for a place and for any build still running,
+and runs beside a load where the instance has room (ADR 0057). While a build
+is still waiting to start, newer loads ask for none: that build reads them too.
+The runs of a history load, a backfill whose runs each load a few days, ask for
 no build while it runs; it asks for one when it ends, however it ended, if
-any of its loads succeeded (ADR 0064). Each
-build is ``dbt build`` on the client's project, through ``analytics-dbt``, so
+any of its loads succeeded (ADR 0064). Each build is ``dbt build`` on the
+client's project, through ``analytics-dbt``, so
 it builds the toolkit's staging the client enables, the client's own marts and
 every test in one run (ADR 0037, ADR 0044). Toolkit staging whose raw tables
 have not loaded yet, such as a source turned on before its first load, is left
@@ -35,9 +35,15 @@ from pathlib import Path
 
 import dagster as dg
 from analytics_client_config import load
-from analytics_client_config.run_tags import DBT_PROJECT, STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import (
+    DBT_PROJECT,
+    LOADS_RAW,
+    STARTABLE,
+    WORK_LANE,
+)
 
-# Backfills are internal to Dagster; a history load is one.
+# Dagster's implicit asset job and backfills are internal to Dagster.
+from dagster._core.definitions.assets.job.asset_job import IMPLICIT_ASSET_JOB_NAME
 from dagster._core.execution.backfill import BulkActionsFilter, BulkActionStatus
 from pydantic import Field
 
@@ -59,16 +65,6 @@ JOB_NAME = "dbt_build"
 SENSOR_NAME = "dbt_build_after_loads"
 # The ingestion code location's name in deploy/dagster/workspace.yaml.
 INGESTION_LOCATION = "ingestion"
-# The diagnostic writes nothing. History trim previews too; the caller of
-# an applied trim owns its one linked rebuild. The post-upgrade raw
-# migration and declared-column job loads no rows either.
-NOT_LOADS = frozenset(
-    {
-        "scaffold_check",
-        "source_history_trim",
-        "raw_upgrade",
-    }
-)
 # A build that has been asked for and has not started yet.
 WAITING = [
     dg.DagsterRunStatus.QUEUED,
@@ -119,6 +115,7 @@ class FinishedRun:
     job: str
     location: str | None
     updated: datetime
+    tags: Mapping[str, str]
     backfill: str | None = None
 
 
@@ -151,7 +148,11 @@ class Decision:
 
 
 def is_load(run: FinishedRun) -> bool:
-    return run.location == INGESTION_LOCATION and run.job not in NOT_LOADS
+    # Dagster's implicit asset job has no toolkit tag. In ingestion it only
+    # materializes raw data, including when it runs an asset-based backfill.
+    return run.location == INGESTION_LOCATION and (
+        LOADS_RAW.items() <= run.tags.items() or run.job == IMPLICIT_ASSET_JOB_NAME
+    )
 
 
 def _latest(
@@ -266,6 +267,7 @@ def _finished(record: dg.RunRecord) -> FinishedRun:
         job=run.job_name,
         location=origin.location_name if origin is not None else None,
         updated=record.update_timestamp,
+        tags=run.tags,
         backfill=run.tags.get(BACKFILL_TAG),
     )
 
