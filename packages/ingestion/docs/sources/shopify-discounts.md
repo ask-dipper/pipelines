@@ -107,6 +107,9 @@ often use codes of discounts last changed long ago.
 
 - A deleted discount's codes stay in raw `discount_codes`; staging leaves
   them out once the discount is pruned.
+- The codes model reads `discount_ids`, so staging has no codes until the
+  snapshot first loads: with the daily audit at `hourly`, otherwise with the
+  first refresh.
 - Codes an app adds to an expired code discount are not read until the
   discount changes; an expired discount cannot be redeemed.
 - A code removed from a discount that is still in Shopify stays in
