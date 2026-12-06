@@ -35,6 +35,8 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import cast
 
+import msgpack
+
 from analytics_transformations.client_dbt import (
     ENABLED_SOURCES,
     REPORTING_TIME_ZONE,
@@ -59,6 +61,7 @@ STATE_VARIABLE = "ANALYTICS_DBT_STATE_PATH"
 MANIFEST = "manifest.json"
 # The files that hold a project's vars, which dbt does not compare.
 PROJECT_FILES = ("dbt_project.yml", "vars.yml")
+PARSE_FILE = "partial_parse.msgpack"
 BUILD = "build.json"
 # What a check selects beside the toolkit staging the kept build left out.
 CHANGED = "state:modified+"
@@ -101,19 +104,37 @@ def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
 
 
-def settings(env: Mapping[str, str], project: Path) -> dict[str, str]:
-    """What renders ``project`` besides what dbt compares: the client settings
-    ``analytics-dbt`` generates, the warehouse and raw files the profile and
-    sources name, the dbt version, and the project's and the toolkit's
-    ``dbt_project.yml`` and ``vars.yml``, whose ``vars`` dbt does not compare.
-    None of them is a secret."""
+def _read_env(target: Path) -> str:
+    """A digest of the variables the project read through ``env_var`` while
+    dbt parsed it into ``target``, and their values; DBT_NAMESPACE aside.
+    dbt keeps them in its partial-parse file, which the dbt version pins."""
+    parsed = target / PARSE_FILE
+    if not parsed.is_file():
+        return ""
+    found = msgpack.unpackb(parsed.read_bytes())
+    read = mapping(mapping(found).get("env_vars") or {})
+    pairs = sorted((name, text(value)) for name, value in read.items())
+    kept = [pair for pair in pairs if pair[0] != "DBT_NAMESPACE"]
+    return hashlib.sha256(json.dumps(kept).encode()).hexdigest()
+
+
+def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
+    """What renders ``where.project`` besides what dbt compares: the client
+    settings ``analytics-dbt`` generates, the warehouse and raw files the
+    profile and sources name, the dbt version, the project's and the
+    toolkit's ``dbt_project.yml`` and ``vars.yml``, whose ``vars`` dbt does
+    not compare, and the variables the project read when parsed into
+    ``where.target``. Each file and variable is kept as a digest, so none is
+    a secret."""
     generated = dbt_env(env)
+    project = where.project
     toolkit = Path(generated.get("ANALYTICS_TOOLKIT_DBT", "") or project)
     return {
         **{name: generated.get(name, "") for name in RENDERING},
         "dbt": version("dbt-core"),
         **{f"project/{name}": _digest(project / name) for name in PROJECT_FILES},
         **{f"toolkit/{name}": _digest(toolkit / name) for name in PROJECT_FILES},
+        "env_var": _read_env(where.target),
     }
 
 
@@ -144,7 +165,7 @@ def keep(env: Mapping[str, str], where: Where, skipped: Unloaded) -> None:
     target = where.target
     built = {
         "invocation": _invocation(target / MANIFEST),
-        "settings": settings(env, where.project),
+        "settings": settings(env, where),
         "skipped_models": list(skipped.models),
     }
     _replace(target / MANIFEST, folder / MANIFEST)
@@ -183,7 +204,7 @@ def last_build(
     invocation = _invocation(into / MANIFEST)
     if built["invocation"] != invocation:
         return None
-    if built["settings"] != settings(env, where.project):
+    if built["settings"] != settings(env, where):
         return None
     skipped = tuple(map(text, sequence(built["skipped_models"])))
     return KeptBuild(into, skipped, invocation)
@@ -212,7 +233,8 @@ def changed(
 ) -> list[str]:
     """Parse the project and list the nodes of ``kinds`` that changed since
     ``kept`` or depend on one that did."""
-    options = ["--quiet", "--select", CHANGED, "--state", str(kept.folder)]
+    options = ["--quiet", "--log-format", "text", "--select", CHANGED]
+    options += ["--state", str(kept.folder)]
     listed = ["--resource-type", *kinds, "--output", "json"]
     keys = ["--output-keys", "unique_id"]
     return _listed(run_output(env, "ls", where, *options, *listed, *keys))

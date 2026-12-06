@@ -490,10 +490,13 @@ build, so a successful build still means every client model was built.
 A run parses the project once: its dbt commands share one artifacts folder,
 and dbt's partial parsing reuses the first command's parse
 ([ADR 0078](../../docs/adrs/0078-build-only-what-changed-since-the-last-build.md)).
+That first parse uses `dbt build`'s flags, since dbt does not reparse for
+another command and a model's configuration can read `flags.WHICH`.
 When `ANALYTICS_DBT_STATE_PATH` names a folder, which Compose sets, a
 successful build keeps its manifest there, under the namespace's name, with
 the settings that rendered it and a digest of the project's and the toolkit's
-`dbt_project.yml` and `vars.yml`, whose `vars` dbt does not compare. A build forgets it before
+`dbt_project.yml` and `vars.yml`, whose `vars` dbt does not compare, and of
+each variable the project read with `env_var` and its value. A build forgets it before
 it writes, so a failed build keeps none. A later build without a `ref` on DuckDB or
 DuckLake compares the project with it (`state:modified+`) and leaves in place
 each toolkit view that is in the warehouse, that build built, and that neither
@@ -502,7 +505,8 @@ since DuckDB reads its tables when it is read, and its data tests still run. A
 view that unions a source's connections is always re-created, as is a view a
 unit test tests, a client's own view, every view of a project that names a
 default selector, and every view on Snowflake, on a build of a `ref`, after a
-change of settings, of `dbt_project.yml` or of dbt's version, and when no build
+change of settings, of `dbt_project.yml`, of a variable the project reads or
+of dbt's version, and when no build
 is kept. The step's `kept_views` output metadata
 counts the views left in place.
 

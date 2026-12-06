@@ -57,6 +57,7 @@ from analytics_transformations.dbt_runs import (
     dbt_build,
     failure_reason,
     log_skipped,
+    parse_build,
     reject_skipped_dependents,
     results,
     unloaded,
@@ -256,6 +257,7 @@ def build(env: Mapping[str, str], ref: str | None = None) -> Built:
         where = Where(project.path, docs_namespace(env), Path(target))
         plan = AfterLoads(EVERYTHING)
         try:
+            parse_build(dbt_env, where)
             skipped = unloaded(dbt_env, where, views=ref is None)
             manifest = read_json(where.target / "manifest.json")
             reject_skipped_dependents(manifest, skipped)

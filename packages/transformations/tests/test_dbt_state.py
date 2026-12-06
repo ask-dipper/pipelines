@@ -1,23 +1,26 @@
-"""Builds and checks that read the namespace's last successful build
-(ADR 0078): a build after loads leaves unchanged views in place, and a check
-builds only what its draft changes."""
+"""Builds that read the namespace's last successful build (ADR 0078): a build
+after loads leaves unchanged views in place. Also what a build keeps, and what
+a build and a check select from it."""
 
 import json
-import shutil
-from collections.abc import Mapping
 from pathlib import Path
 
 import dagster as dg
 import duckdb
+import msgpack
 import pytest
-from dulwich import porcelain
 
 from analytics_transformations import dbt_state
-from analytics_transformations.dbt_runs import EVERYTHING, Narrowing, Unloaded, Where
-from analytics_transformations.defs import dbt_build, dbt_check
-from analytics_transformations.manifest_values import mapping, sequence, text
+from analytics_transformations.dbt_runs import Narrowing, Unloaded, Where
+from analytics_transformations.defs import dbt_build
+from analytics_transformations.manifest_values import mapping
 from tests.client_files import CHECK_CLIENT, write_client
-from tests.client_repository import AUTHOR, DBT, mounted_env, toolkit_repository
+from tests.client_repository import (
+    commit_file,
+    kept_env,
+    mounted_env,
+    toolkit_repository,
+)
 from tests.model_build import rows
 from tests.shopify_order_fixtures import (
     GOOD_LINES,
@@ -36,14 +39,6 @@ TAGS = "stg_shopify_orders__order_tags"
 TESTED = "stg_shopify_orders__orders"
 STAGING = "local_staging"
 MARKER = "left in place"
-SAMPLE_CLIENT = Path(__file__).parents[3] / "examples/sample-client/transform"
-
-
-def _env(tmp_path: Path, repo: Path) -> dict[str, str]:
-    return {
-        **mounted_env(tmp_path, repo),
-        dbt_state.STATE_VARIABLE: str(tmp_path / "state"),
-    }
 
 
 def _mark(database: Path, *views: str) -> None:
@@ -62,19 +57,6 @@ def _marked(database: Path) -> set[str]:
     return {str(name) for (name,) in found}
 
 
-def _commit(repo: Path, rel: str, body: str, branch: str | None = None) -> str:
-    path = repo / rel
-    if branch is not None:
-        porcelain.branch_create(str(repo), branch)
-        porcelain.checkout(str(repo), branch)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _ = path.write_text(body)
-    porcelain.add(str(repo), paths=[str(path)])
-    return porcelain.commit(
-        str(repo), message=b"change", author=AUTHOR, sign=False
-    ).decode()
-
-
 def _add_order(database: Path) -> None:
     orders = [*GOOD_ORDERS, order_row("1005", "2026-07-03 12:00:00+00")]
     with duckdb.connect(str(database)) as con:
@@ -87,7 +69,7 @@ def test_a_build_after_loads_leaves_unchanged_views_in_place(
     repo = toolkit_repository(tmp_path)
     database = tmp_path / "warehouse.duckdb"
     write_raw(database, GOOD_ORDERS, GOOD_LINES)
-    env = _env(tmp_path, repo)
+    env = kept_env(tmp_path, repo)
 
     first = dbt_build.build(env)
     _mark(database, ORDERS, TAGS, TESTED)
@@ -109,24 +91,45 @@ def test_a_build_after_a_model_change_re_creates_the_changed_view(
     repo = toolkit_repository(tmp_path)
     database = tmp_path / "warehouse.duckdb"
     write_raw(database, GOOD_ORDERS, GOOD_LINES)
-    env = _env(tmp_path, repo)
+    env = kept_env(tmp_path, repo)
     _ = dbt_build.build(env)
     _mark(database, ORDERS, TAGS, TESTED)
     rel = f"transform/models/staging/shopify_orders/{ORDERS}.sql"
-    _ = _commit(repo, rel, (repo / rel).read_text() + "\n-- changed\n")
+    _ = commit_file(repo, rel, (repo / rel).read_text() + "\n-- changed\n")
 
     _ = dbt_build.build(env)
 
     assert _marked(database) == {TAGS}
 
 
+def test_a_build_parses_with_build_flags(tmp_path: Path) -> None:
+    repo = toolkit_repository(tmp_path)
+    database = tmp_path / "warehouse.duckdb"
+    write_raw(database, GOOD_ORDERS, GOOD_LINES)
+    body = (
+        "{{ config(schema='marts', "
+        "alias='built' if flags.WHICH == 'build' else 'parsed') }}\n"
+        "select 1 as id\n"
+    )
+    _ = commit_file(repo, "transform/models/which.sql", body)
+
+    _ = dbt_build.build(kept_env(tmp_path, repo))
+
+    found = rows(
+        database,
+        "select table_name from information_schema.tables "
+        "where table_name in ('built', 'parsed')",
+    )
+    assert found == [("built",)]
+
+
 def test_a_failed_build_keeps_no_build(tmp_path: Path) -> None:
     repo = toolkit_repository(tmp_path)
     write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
-    env = _env(tmp_path, repo)
+    env = kept_env(tmp_path, repo)
     _ = dbt_build.build(env)
     rel = f"transform/models/staging/shopify_orders/{ORDERS}.sql"
-    _ = _commit(repo, rel, "select missing_column from nowhere\n")
+    _ = commit_file(repo, rel, "select missing_column from nowhere\n")
 
     with pytest.raises(dg.Failure):
         _ = dbt_build.build(env)
@@ -136,10 +139,10 @@ def test_a_failed_build_keeps_no_build(tmp_path: Path) -> None:
 
 def test_a_build_of_a_ref_re_creates_every_view(tmp_path: Path) -> None:
     repo = toolkit_repository(tmp_path)
-    _ = _commit(repo, "client.yaml", CHECK_CLIENT.read_text())
+    _ = commit_file(repo, "client.yaml", CHECK_CLIENT.read_text())
     database = tmp_path / "warehouse.duckdb"
     write_raw(database, GOOD_ORDERS, GOOD_LINES)
-    env = _env(tmp_path, repo)
+    env = kept_env(tmp_path, repo)
     _ = dbt_build.build(env)
     _mark(database, ORDERS, TAGS, TESTED)
 
@@ -153,7 +156,7 @@ def test_a_build_with_other_settings_re_creates_every_view(tmp_path: Path) -> No
     repo = toolkit_repository(tmp_path)
     database = tmp_path / "warehouse.duckdb"
     write_raw(database, GOOD_ORDERS, GOOD_LINES)
-    env = _env(tmp_path, repo)
+    env = kept_env(tmp_path, repo)
     _ = dbt_build.build(env)
     _mark(database, ORDERS, TAGS, TESTED)
     zone = write_client(tmp_path / "config", "shopify_orders", zone="Europe/Paris")
@@ -178,146 +181,6 @@ def test_a_build_without_a_state_folder_re_creates_every_view(
 
     assert built.kept_views == 0
     assert _marked(database) == set()
-
-
-WEEKLY_YAML = """
-  - name: fct_orders__total
-    description: Non-test Shopify orders in all.
-    config:
-      contract: {enforced: false}
-      meta:
-        grain: One row
-        key: [order_count]
-    columns:
-      - name: order_count
-        data_type: bigint
-        description: Non-test Shopify orders.
-        config: {meta: {pii: false}}
-        data_tests: [not_null, unique]
-"""
-TOTAL = "select sum(order_count) as order_count from {{ ref('fct_orders__daily') }}\n"
-DAILY = "transform/models/marts/fct_orders__daily.sql"
-
-
-def _sample(tmp_path: Path) -> tuple[Path, dict[str, str]]:
-    """The sample client with a second mart that reads the first, built once."""
-    repo = tmp_path / "client"
-    _ = shutil.copytree(SAMPLE_CLIENT, repo / "transform")
-    yml = repo / "transform/models/marts/_marts__models.yml"
-    head, unit_tests = yml.read_text().split("\nunit_tests:", 1)
-    _ = yml.write_text(
-        head.rstrip() + "\n" + WEEKLY_YAML + "\nunit_tests:" + unit_tests
-    )
-    _ = (repo / "transform/models/marts/fct_orders__total.sql").write_text(TOTAL)
-    _ = porcelain.init(str(repo))
-    porcelain.add(str(repo), paths=[str(repo / "transform")])
-    _ = porcelain.commit(str(repo), message=b"project", author=AUTHOR, sign=False)
-    write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
-    env = {
-        **_env(tmp_path, repo),
-        **write_client(tmp_path / "config", "shopify_orders"),
-        "ANALYTICS_TOOLKIT_DBT": str(DBT),
-    }
-    _ = dbt_build.build(env)
-    return repo, env
-
-
-def _nodes(metadata: Mapping[str, object]) -> set[str]:
-    nodes = metadata["nodes"]
-    assert isinstance(nodes, dg.JsonMetadataValue)
-    return {text(mapping(node)["node"]) for node in sequence(nodes.data)}
-
-
-def _schemas(database: Path) -> set[str]:
-    found = rows(database, "select schema_name from duckdb_schemas()")
-    return {str(name) for (name,) in found}
-
-
-def test_a_check_builds_only_what_the_draft_changes(tmp_path: Path) -> None:
-    repo, env = _sample(tmp_path)
-    body = (repo / DAILY).read_text() + "-- Reviewed.\n"
-    commit = _commit(repo, DAILY, body, branch="draft")
-
-    report = dbt_check.check(env, commit, "daily")
-
-    meta = report.metadata()
-    built = _nodes(meta)
-    assert "model.sample_client.fct_orders__daily" in built
-    assert "model.sample_client.fct_orders__total" in built
-    assert (
-        "unit_test.sample_client.fct_orders__daily.fct_orders__daily_counts_non_test_orders_per_day"
-        in built
-    )
-    assert not any(node.startswith("model.analytics_toolkit.") for node in built)
-    assert meta["deferred_to"] == dg.MetadataValue.text("local")
-    assert "local_check_daily_staging" not in _schemas(tmp_path / "warehouse.duckdb")
-    with duckdb.connect(str(tmp_path / "warehouse.duckdb"), read_only=True) as con:
-        total = con.execute(
-            "select order_count from local_check_daily_marts.fct_orders__total"
-        ).fetchone()
-    assert total == (3,)
-
-
-def test_a_check_finds_what_a_draft_breaks_downstream(tmp_path: Path) -> None:
-    repo, env = _sample(tmp_path)
-    # The unit test's days stay; every loaded order, in July, goes.
-    where = "where not is_test and order_date < '2026-06-01'"
-    body = (repo / DAILY).read_text().replace("where not is_test", where)
-    commit = _commit(repo, DAILY, body, branch="draft")
-
-    with pytest.raises(dg.Failure, match="not_null_fct_orders__total") as failure:
-        _ = dbt_check.check(env, commit, "broken")
-
-    assert failure.value.metadata["deferred_to"] == dg.MetadataValue.text("local")
-
-
-def test_a_check_runs_a_changed_unit_test(tmp_path: Path) -> None:
-    repo, env = _sample(tmp_path)
-    yml = "transform/models/marts/_marts__models.yml"
-    wrong = (repo / yml).read_text().replace("order_count: 2}", "order_count: 5}")
-    commit = _commit(repo, yml, wrong, branch="draft")
-
-    with pytest.raises(dg.Failure, match="fct_orders__daily_counts_non_test"):
-        _ = dbt_check.check(env, commit, "unit")
-
-
-def test_a_check_a_build_overlaps_fails(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    repo, env = _sample(tmp_path)
-    body = (repo / DAILY).read_text() + "-- Reviewed.\n"
-    commit = _commit(repo, DAILY, body, branch="draft")
-    build = dbt_check.dbt_build
-
-    def overlapped(
-        env: Mapping[str, str],
-        where: Where,
-        skip: Unloaded,
-        narrowing: Narrowing = EVERYTHING,
-    ) -> None:
-        # A build of the environment's namespace starts meanwhile.
-        dbt_state.forget(env, "local")
-        build(env, where, skip, narrowing)
-
-    monkeypatch.setattr(dbt_check, "dbt_build", overlapped)
-
-    with pytest.raises(dg.Failure, match="ran while the check read") as failure:
-        _ = dbt_check.check(env, commit, "overlap")
-
-    assert failure.value.metadata["deferred_to"] == dg.MetadataValue.text("local")
-
-
-def test_a_check_that_changes_nothing_dbt_builds_builds_everything(
-    tmp_path: Path,
-) -> None:
-    repo, env = _sample(tmp_path)
-    commit = _commit(repo, "transform/README.md", "Notes.\n", branch="draft")
-
-    report = dbt_check.check(env, commit, "same")
-
-    meta = report.metadata()
-    assert meta["deferred_to"] == dg.MetadataValue.text("")
-    assert "model.analytics_toolkit.stg_shopify_orders__orders" in _nodes(meta)
 
 
 def _manifest(adapter: str, *views: str) -> dict[str, object]:
@@ -494,10 +357,7 @@ def test_unchanged_views_selects_a_view_a_unit_test_tests() -> None:
 
 def _kept(tmp_path: Path) -> tuple[dict[str, str], Where]:
     """A project and a fake build kept for the namespace ``local``."""
-    env = {
-        **mounted_env(tmp_path, tmp_path),
-        dbt_state.STATE_VARIABLE: str(tmp_path / "state"),
-    }
+    env = kept_env(tmp_path, tmp_path)
     project = tmp_path / "project"
     project.mkdir()
     _ = (project / "dbt_project.yml").write_text("vars: {cutoff: 1}\n")
@@ -558,6 +418,26 @@ def test_a_build_chosen_by_a_default_selector_is_not_kept(tmp_path: Path) -> Non
     _ = (where.target / "manifest.json").write_text(json.dumps(manifest))
 
     dbt_state.keep(env, where, Unloaded())
+
+    assert dbt_state.last_build(env, where, "local") is None
+
+
+def _read(target: Path, **variables: str) -> None:
+    """Note ``variables`` as read while dbt parsed into ``target``."""
+    parsed = {"env_vars": variables}
+    _ = (target / dbt_state.PARSE_FILE).write_bytes(msgpack.packb(parsed))
+
+
+def test_a_kept_build_is_not_read_after_a_change_of_a_variable_read(
+    tmp_path: Path,
+) -> None:
+    env, where = _kept(tmp_path)
+    _read(where.target, ORDER_CUTOFF="1", DBT_NAMESPACE="local")
+    dbt_state.keep(env, where, Unloaded())
+    _read(where.target, ORDER_CUTOFF="1", DBT_NAMESPACE="local_check_a")
+    assert dbt_state.last_build(env, where, "local") is not None
+
+    _read(where.target, ORDER_CUTOFF="2", DBT_NAMESPACE="local")
 
     assert dbt_state.last_build(env, where, "local") is None
 

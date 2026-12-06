@@ -32,13 +32,17 @@ costs repeated on every run, whatever had changed:
 - **A run parses once.** A run's dbt commands share one artifacts folder, and
   dbt's partial parsing lets the second and later commands reuse the first's
   parse. The run's environment, and so its settings, are the same for each.
+  dbt does not reparse when only the command differs, and a model's
+  configuration can read it (`flags.WHICH`), so the first command parses as
+  `dbt build` would, without running hooks or opening the warehouse.
 - **Keep the last successful build.** When `ANALYTICS_DBT_STATE_PATH` names a
   folder, a successful `dbt_build` keeps its manifest there, one folder per
   namespace, with the settings that rendered it: the client settings
   `analytics-dbt` generates, the warehouse and raw-file paths the profile and
   sources read, the dbt version, and a digest of the project's and the
   toolkit's `dbt_project.yml` and `vars.yml`, whose `vars` dbt does not
-  compare. A build that a project's default selector chose is not kept. A run whose
+  compare, and of every variable the project read with `env_var` and its
+  value. A build that a project's default selector chose is not kept. A run whose
   settings differ, or that finds no kept build, builds everything as before.
   A build forgets the kept build before it writes, so a build that fails
   midway leaves none, and the next build builds everything.
@@ -79,7 +83,8 @@ costs repeated on every run, whatever had changed:
   row. Losing it costs one full build.
 - dbt's `state:modified` sees a changed file, macro, configuration or
   contract, but not the settings of the run; the kept settings stand in for
-  those, so a new connection, time zone or warehouse path builds everything.
+  those, so a new connection, time zone, warehouse path or value of a
+  variable a model reads builds everything.
 - A check reads the environment's own relations for nodes it does not build,
   as of the kept build: an upstream table holds no rows loaded since, and a
   relation replaced out of band since is read as it is. A build after loads

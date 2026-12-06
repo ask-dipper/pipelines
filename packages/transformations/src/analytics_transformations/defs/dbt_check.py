@@ -57,9 +57,9 @@ from analytics_transformations.dbt_runs import (
     dbt_build,
     failure_reason,
     log_skipped,
+    parse_build,
     reject_skipped_dependents,
     results,
-    run_dbt,
     unloaded,
 )
 from analytics_transformations.dbt_state import (
@@ -224,7 +224,7 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
         skipped = Unloaded()
         deferred_to = ""
         try:
-            run_dbt(dbt_env, "parse", where)
+            parse_build(dbt_env, where)
             step = "rules"
             manifest = read_json(where.target / "manifest.json")
             check_manifest(manifest, namespace=namespace)
