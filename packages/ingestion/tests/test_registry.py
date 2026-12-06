@@ -37,7 +37,9 @@ def test_ingestion_declarations_match_client_config_sources() -> None:
     assert {
         name: decl.connector for name, decl in registry.declarations.items()
     } == dict(CONNECTORS)
-    assert registry.history_trim == HISTORY_TRIM_SOURCES
+    assert {
+        name for name, decl in registry.declarations.items() if decl.history_trim
+    } == HISTORY_TRIM_SOURCES
     assert (set(registry.declared) | set(registry.inferred)) == set(SOURCE_NAMES)
     assert set(registry.declared).isdisjoint(registry.inferred)
 

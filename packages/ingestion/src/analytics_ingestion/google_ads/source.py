@@ -19,9 +19,9 @@ Google retires v26 in about October 2027; upgrade the version before then.
   reporting time zone, which should be the account's. Rows merge on their
   resource IDs, every selected segment and ``date``, so reading a day again
   replaces it. Google keeps attributing conversions to past days for the
-  conversion window, 30 days by default, so a caller rereads the
-  ``LATE_DAYS`` before today to see them. A row Google stops returning is
-  not removed. ``ad_daily`` does not add up to ``campaign_daily``:
+  conversion window, 30 days by default, so a caller rereads the 30 days
+  before today (the declaration's ``rerun_days``) to see them. A row Google
+  stops returning is not removed. ``ad_daily`` does not add up to ``campaign_daily``:
   Performance Max campaigns have no ad rows.
 
 Google answers failures with an HTTP error and a JSON ``error``; those fail the
@@ -63,8 +63,6 @@ VERSION = "v26"
 BASE_URL = f"https://googleads.googleapis.com/{VERSION}/"
 SCOPE = "https://www.googleapis.com/auth/adwords"
 WINDOW_FIELD = "date"
-# Google's default conversion window: how far back a report day still changes.
-LATE_DAYS = 30
 
 # Column -> (GAQL field, description); a column is the field's loaded name.
 Fields = dict[str, tuple[str, str]]

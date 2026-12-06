@@ -22,7 +22,8 @@ results and the attribution models are read.
   Northbeam restates, or a row it no longer reports, such as a deleted
   ad's, is replaced too; a day Northbeam now returns empty keeps its older
   rows. Accrual revenue keeps arriving for as long as the window, so a
-  caller rereads the ``LATE_DAYS`` before today. The export names each
+  caller rereads recent days often and the longest window's days weekly
+  (the declaration's ``rerun_days`` and ``weekly_rereads``). The export names each
   model; the source adds the model's id, ``attribution_model_id``, from
   Northbeam's list of the models it asked for. Cash rows carry revenue in
   ``rev`` and accrual rows in ``revAttributed``, so both are read. An
@@ -68,8 +69,6 @@ SALES = "sales"
 ACCOUNTING_MODES = ("cash", "accrual")
 # Accrual windows, in days; cash rows have one window, ``lifetime``.
 ATTRIBUTION_WINDOWS = ("1", "7", "30")
-# Days before today whose accrual numbers still change: the longest window.
-LATE_DAYS = max(int(window) for window in ATTRIBUTION_WINDOWS)
 POLL_SECONDS = 5.0
 EXPORT_TIMEOUT_SECONDS = 1800.0
 

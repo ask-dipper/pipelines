@@ -19,7 +19,8 @@ and reports unless asked, so every request asks for all statuses.
   reporting time zone, which should be the account's. Rows merge on ad ID and
   day, deleted ads' delivery included, so reading a day again replaces it.
   TikTok keeps updating attributed conversions for days afterwards, so a
-  caller rereads the ``LATE_DAYS`` before today. Requests span at most
+  caller rereads the 7 days before today (the declaration's
+  ``rerun_days``). Requests span at most
   ``CHUNK_DAYS`` days, TikTok's limit for daily reports. A row TikTok stops
   returning is not removed.
 
@@ -52,8 +53,6 @@ from analytics_ingestion.tiktok_ads.source_declaration import SETTINGS as TIKTOK
 SOURCE = "tiktok_ads"
 BASE_URL = "https://business-api.tiktok.com/open_api/v1.3/"
 PAGE_SIZE = 1000
-# How far back TikTok still updates attributed conversions.
-LATE_DAYS = 7
 CHUNK_DAYS = 30
 REPORT = "ad_daily_report"
 # Entity lists and the ad report include deleted objects only when asked.
