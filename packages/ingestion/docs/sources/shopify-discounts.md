@@ -13,7 +13,7 @@ Dataset `raw_shopify_discounts`, three tables:
 | --- | --- | --- |
 | `discounts` | `__tags`, `__classes`, `__buyers`, `__items`, `__countries`, `__metafields` | Windowed on `updated_at`, merged on `(shop_id, discount_id)` |
 | `discount_codes` | none | Windowed, merged on `(shop_id, code_id)` |
-| `discount_ids` | none | Snapshot of every discount's ID, replaced by each load |
+| `discount_ids` | none | Snapshot of every discount's ID, replaced by each load; prunes `discounts` |
 
 `discounts` holds code and automatic discounts: type, title, value, minimum,
 limits, combining rules, `starts_at` and `ends_at`. Status and usage counts
@@ -23,11 +23,15 @@ keys. A nested table no row has needed yet is created empty, so a reader
 finds it. Metafield values are collected unless the namespace can hold
 credentials (`secret`, `$app:`, `multipass`, `password`, `token`).
 
-`discount_ids` lists every discount Shopify has now. Shopify does not list
-deleted discounts, so the staging models
-(`stg_shopify_discounts__*`) keep only the discounts, children and codes
-whose discount is in it: a discount deleted in Shopify drops out of staging
-at the next load of `discount_ids`, while raw keeps it as last read.
+`discount_ids` lists every discount Shopify has now, which is how deletions
+are found: Shopify does not list deleted discounts. When a load replaces
+`discount_ids`, it deletes from `discounts` and its nested tables every
+discount the list no longer names (`kit.prune`). A discount whose
+`updated_at` is at or after the moment the load started is kept, since it
+may have been created after the listing passed it. Codes are no child of a
+discount, so they stay in `discount_codes`; staging
+(`stg_shopify_discounts__discount_codes`) keeps only the codes whose discount
+is in `discounts`.
 
 To find what an order's code meant, match `discount_codes.code`. After a
 discount is deleted, Shopify lets a new discount reuse its codes, so one code
@@ -100,8 +104,8 @@ often use codes of discounts last changed long ago.
 
 ## Known limits
 
-- A discount deleted in Shopify stays in raw as it was last read; staging
-  leaves it out once `discount_ids` no longer lists it.
+- A deleted discount's codes stay in raw `discount_codes`; staging leaves
+  them out once the discount is pruned.
 - Codes an app adds to an expired code discount are not read until the
   discount changes; an expired discount cannot be redeemed.
 - A code removed from a discount that is still in Shopify stays in
