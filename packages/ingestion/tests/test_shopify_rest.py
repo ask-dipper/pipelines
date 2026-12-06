@@ -6,7 +6,7 @@ import pytest
 
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.extract import nodes
-from analytics_ingestion.shopify.graphql import rest
+from analytics_ingestion.shopify.graphql import Nested, rest
 from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object
 
 
@@ -84,3 +84,8 @@ def test_nodes_end_when_the_connections_owner_has_gone() -> None:
 def test_nodes_from_a_cursor_fail_if_it_comes_back() -> None:
     with pytest.raises(SourceError, match="Nonadvancing lines cursor"):
         _ = list(nodes(lambda _: _page(["2"], "a"), "lines", "a"))
+
+
+def test_a_connection_with_its_own_connections_names_its_kind() -> None:
+    with pytest.raises(ValueError, match="names its kind"):
+        _ = Nested("id", 10, 50, nested={"metafields": Nested("id", 5, 50)})

@@ -40,6 +40,10 @@ class Nested:
     # connections of their own (``nested``).
     kind: str = ""
 
+    def __post_init__(self) -> None:
+        if self.nested and not self.kind:
+            raise ValueError("A connection with nested connections names its kind")
+
     def select(self, name: str, follow: bool = False) -> str:
         """The connection as a selection: the first page, or a follow page
         after ``$after``."""
