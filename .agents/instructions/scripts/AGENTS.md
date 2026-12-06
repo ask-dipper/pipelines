@@ -28,7 +28,8 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
 - `ci_docs.py` classifies a diff into required check lanes, checks documentation
   links and instruction symlinks, and fails a `contract.json` change that leaves
   `CHANGELOG.md` untouched. `test_ci_docs.py` covers it.
-- `check-python.sh` is the per-package Python gate run inside check images.
+- `check-python.sh` is the per-package Python gate run inside check images;
+  it also fails an import its package does not declare.
   `check-scripts.sh` and `validate-scripts.sh` lint and test the shared scripts.
   `check-versions.sh` checks version pins. `check-scripts.sh` also runs the
   duplicate-code check over each package's source.

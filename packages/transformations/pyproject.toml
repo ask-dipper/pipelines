@@ -17,6 +17,8 @@ dependencies = [
     # Reads the client's dbt project from its repository's commits, with no
     # git program in the image.
     "dulwich==1.2.21",
+    # Types the Dagster job configs.
+    "pydantic==2.13.5",
 ]
 
 [project.scripts]
@@ -32,11 +34,15 @@ analytics_client_config = { path = "../client-config", editable = false }
 dev = [
     "basedpyright==1.40.2",
     "dagster-dg-cli==1.13.25",
+    # The in-process dbt harness (tests/conftest.py) writes dbt's artifacts.
+    "dbt-common==1.39.0",
     # Renders the Snowflake macros no offline build reaches (test_time_macros).
     "jinja2==3.1.6",
     "pytest==9.1.1",
     "pytest-socket==0.8.1",
     "pytest-xdist==3.8.0",
+    # Writes test client.yaml files and reads dbt YAML.
+    "pyyaml==6.0.3",
     "ruff==0.16.10",
     # Lints the toolkit's own model SQL (scripts/check-python.sh).
     "sqlfluff==4.4.0",

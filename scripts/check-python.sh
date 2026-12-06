@@ -2,6 +2,47 @@
 set -eu
 
 uv pip check
+# Every imported dependency is declared (engineering-standards.md), so none
+# arrives only because another package happens to require it.
+python - <<'PY'
+import ast
+import re
+import sys
+import tomllib
+from importlib.metadata import packages_distributions
+from pathlib import Path
+
+
+def normal(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+project = tomllib.loads(Path("pyproject.toml").read_text())
+requirements = list(project["project"].get("dependencies", []))
+for group in project.get("dependency-groups", {}).values():
+    requirements += [item for item in group if isinstance(item, str)]
+declared = {normal(re.match(r"[A-Za-z0-9._-]+", item)[0]) for item in requirements}
+local = {path.name for path in Path("src").iterdir()} | {"tests", "conftest"}
+owners = packages_distributions()
+missing: dict[str, str] = {}
+for path in sorted([*Path("src").rglob("*.py"), *Path("tests").rglob("*.py")]):
+    for node in ast.walk(ast.parse(path.read_text(), str(path))):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            names = [node.module]
+        else:
+            continue
+        for name in names:
+            top = name.split(".")[0]
+            if top in sys.stdlib_module_names or top in local or top == "__future__":
+                continue
+            if not {normal(owner) for owner in owners.get(top, [])} & declared:
+                missing.setdefault(top, str(path))
+for top, path in sorted(missing.items()):
+    print(f"{path} imports {top}, which pyproject.toml does not declare", file=sys.stderr)
+sys.exit(1 if missing else 0)
+PY
 # Dagster definitions read the client configuration at load; each Dagster
 # project keeps a check copy beside its tests.
 if [ -z "${ANALYTICS_CLIENT_CONFIG:-}" ] && [ -f tests/client.yaml ]; then

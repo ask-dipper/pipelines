@@ -13,9 +13,10 @@ are enforced in review.
 
 - Each Python package has a `src/` layout, its own `uv.lock`, and its own
   environment. No uv workspace joins packages.
-- Every imported dependency is declared. Cross-package imports use the other
-  package's public API; no underscore modules, relative paths into sibling
-  packages, or `PYTHONPATH`/`sys.path` changes.
+- *(checked: `scripts/check-python.sh`)* Every imported dependency is
+  declared in the importing package's `pyproject.toml`. Cross-package imports
+  use the other package's public API; no underscore modules, relative paths
+  into sibling packages, or `PYTHONPATH`/`sys.path` changes.
 - Tests run against the installed package, not only an editable install.
 - A runtime image contains only its own component's dependency closure.
 
