@@ -7,6 +7,7 @@ Date: 2026-11-04
 Accepted by the owner on 2026-11-04.
 Supersedes [0027](0027-isolate-mart-publication-by-consistency-group.md).
 Scheduling is amended by [0044](0044-build-a-clients-dbt-project-after-its-loads.md) and [0064](0064-retry-ducklake-commits-and-build-once-per-history-load.md): client builds follow loads, once at the end of a history load.
+Amended by [0078](0078-build-only-what-changed-since-the-last-build.md): a build after loads leaves unchanged DuckDB views in place.
 
 ## Context
 

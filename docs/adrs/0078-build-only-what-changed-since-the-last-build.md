@@ -1,0 +1,87 @@
+# 0078: Build only what changed since the last build
+
+Date: 2026-12-06
+
+## Status
+
+Accepted by the owner on 2026-12-06. Amends
+[0037](0037-build-marts-in-place-in-the-serving-warehouse.md), whose builds
+replace every model, and
+[0044](0044-build-a-clients-dbt-project-after-its-loads.md), whose every build
+is the whole project.
+
+## Context
+
+A client on a small server took 4 to 9 minutes for a `dbt_build` that took
+under a minute on a laptop, and 7 to 11 minutes for a `dbt_check`. Three
+costs repeated on every run, whatever had changed:
+
+- **Each build re-created every view.** A build after loads replaced each of
+  the client's 83 staging views though none had changed. On DuckLake each
+  replacement is a catalog snapshot, so a busy client wrote about 20,000 a day.
+  A view needs no re-creating to show new rows: DuckDB, and so DuckLake, reads
+  a view's tables each time the view is read.
+- **Each check built the whole project** into its scratch namespace, every
+  staging view, mart and test, to try a draft that changed one model.
+- **Each run parsed the project two or three times.** Every dbt command ran
+  with `--no-partial-parse`, and the missing-tables step wrote to its own
+  folder, so the build parsed again from nothing.
+
+## Decision
+
+- **A run parses once.** A run's dbt commands share one artifacts folder, and
+  dbt's partial parsing lets the second and later commands reuse the first's
+  parse. The run's environment, and so its settings, are the same for each.
+- **Keep the last successful build.** When `ANALYTICS_DBT_STATE_PATH` names a
+  folder, a successful `dbt_build` keeps its manifest there, one folder per
+  namespace, with the settings that rendered it: the client settings
+  `analytics-dbt` generates, the warehouse and raw-file paths the profile and
+  sources read, and the dbt version. A run whose settings differ, or that
+  finds no kept build, builds everything as before.
+- **A build after loads leaves unchanged views in place.** A `dbt_build`
+  without a `ref` compares the project with the kept build. A view that is in
+  the warehouse, was built by that build, and neither changed since nor reads
+  a node that changed (dbt's `state:modified+`) is left out of the build; its
+  tests still run. Every other model builds as before. A view that unions a
+  source's connections is always re-created: its SQL lists the connections
+  that had loaded when it was built. Only DuckDB and DuckLake leave views in
+  place; Snowflake fixes a `select *` view's columns when it creates it, so
+  there every build re-creates them.
+- **A build of a `ref` re-creates everything.** Publishing an approved commit
+  rebuilds every model, view or not.
+- **A check builds what its draft changes.** `dbt_check` compares the draft
+  with the environment namespace's kept build and builds only the changed
+  nodes, what depends on them, and the toolkit staging that build left out
+  that has loaded since, tests included. Each other node it reads comes from
+  the kept build's relations in the environment's namespace, as dbt's
+  `--defer --favor-state` reads them. A draft that changes nothing dbt builds,
+  or a check with no kept build, builds everything as before. The report's
+  `deferred_to` names the namespace it read from.
+
+## Consequences
+
+- A build after loads on DuckLake writes a catalog snapshot only for the
+  tables and changed views it builds; a check of one model builds that model
+  and its descendants.
+- The kept build is a manifest and a small JSON file, with no secret and no
+  row. Losing it costs one full build.
+- dbt's `state:modified` sees a changed file, macro, configuration or
+  contract, but not the settings of the run; the kept settings stand in for
+  those, so a new connection, time zone or warehouse path builds everything.
+- A check reads the environment's own relations for nodes it does not build.
+  It fails where one has been dropped since the kept build, as by
+  `dbt_model_drop`; the next `dbt_build` keeps a build without it.
+- A scratch namespace no longer holds every model. Tools that query a check's
+  tables, such as Dipper, find the draft's models and their descendants there
+  and the rest in the environment's namespace.
+- More threads would shorten a build too; whether DuckLake takes concurrent
+  writes from one build is a separate decision.
+
+## Alternatives considered
+
+- **Select by the loaded sources.** Rejected: a build would need to know which
+  load changed what, and a client's marts read several sources.
+- **Compare compiled SQL.** Rejected: it needs a compile against the
+  warehouse, which costs what it saves.
+- **Leave views in place on Snowflake too.** Rejected: a view created with
+  `select *` keeps the columns it had, so a new raw column would never appear.
