@@ -16,6 +16,7 @@ models (Dipper: developers)."""
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -48,6 +49,10 @@ ERROR_LENGTH = 2000
 MESSAGE_LENGTH = 4000
 # The statuses whose message says what went wrong.
 UNSUCCESSFUL = frozenset({"error", "fail", "warn", "skipped"})
+
+
+# The manifest ``parse_build`` wrote, before a build compiled any SQL.
+PARSED_MANIFEST = "parsed-manifest.json"
 
 
 @dataclass(frozen=True)
@@ -112,10 +117,13 @@ def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
 
 
 def parse_build(env: Mapping[str, str], where: Where) -> None:
-    """Parse with build flags, without running hooks or opening the warehouse."""
+    """Parse with build flags, without running hooks or opening the warehouse,
+    and keep the manifest as ``PARSED_MANIFEST``: a build replaces
+    ``manifest.json`` with one that holds the SQL it compiled."""
     _, _, *options = command(env, "build", where)
     args = [sys.executable, "-m", "analytics_transformations.build_manifest", *options]
     _ = _run(args, dbt_env(env), "parse", where)
+    _ = shutil.copyfile(where.target / "manifest.json", where.target / PARSED_MANIFEST)
 
 
 def run_operation(

@@ -494,11 +494,12 @@ That first parse uses `dbt build`'s flags, since dbt does not reparse for
 another command and a model's configuration can read `flags.WHICH`.
 When `ANALYTICS_DBT_STATE_PATH` names a folder, which Compose sets, a
 successful build keeps its manifest there, under the namespace's name, with
-the settings that rendered it and a digest of the project's and the toolkit's
-`dbt_project.yml` and `vars.yml`, whose `vars` dbt does not compare, and of
-each variable the project's or a package's files name in an `env_var` call and
-its value; a project with a call whose name is not written out is never
-narrowed. The kept manifest holds no compiled SQL. A build forgets it before
+the settings that rendered it and a digest of the `dbt_project.yml` and
+`vars.yml` of the project, the toolkit and each package, whose `vars` dbt does
+not compare, and of each variable their files name in an `env_var` call and
+its value; a project with a call whose name is not a whole literal is never
+narrowed. The kept manifest is the one parsed before the build, with no
+compiled SQL. A build forgets it before
 it writes, so a failed build keeps none. A later build without a `ref` on DuckDB or
 DuckLake compares the project with it (`state:modified+`) and leaves in place
 each toolkit view that is in the warehouse, that build built, and that neither

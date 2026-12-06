@@ -17,13 +17,14 @@ per namespace (ADR 0078). Two runs read them:
 
 What dbt's ``state:modified`` misses is a change of the settings that render
 into SQL, such as a new named connection or another reporting time zone, and
-of a project's ``vars`` and of a variable a file reads with ``env_var``. A run
+of a project's or a package's ``vars`` and of a variable a file reads with
+``env_var``. A run
 whose settings, ``dbt_project.yml`` files, variables or dbt version differ from
 the kept ones therefore reads no kept build, as when none is kept: it builds
 everything. A build forgets the kept build before it writes,
 so a failed build leaves none, and a check that a build overlapped builds
 everything again. The kept files hold no secret and no row of data: the
-manifest is kept without the SQL dbt compiled.
+manifest is the one dbt parsed before the build, without the SQL it compiled.
 """
 
 import hashlib
@@ -46,6 +47,7 @@ from analytics_transformations.client_dbt import (
 )
 from analytics_transformations.dbt_runs import (
     EVERYTHING,
+    PARSED_MANIFEST,
     Narrowing,
     Unloaded,
     Where,
@@ -62,13 +64,10 @@ STATE_VARIABLE = "ANALYTICS_DBT_STATE_PATH"
 MANIFEST = "manifest.json"
 # The files that hold a project's vars, which dbt does not compare.
 PROJECT_FILES = ("dbt_project.yml", "vars.yml")
-# What dbt adds to a node when it compiles it, which can hold what a query
-# returned; a comparison and a deferral read none of it.
-COMPILED = ("compiled", "compiled_code", "extra_ctes", "extra_ctes_injected")
 # Each ``env_var`` call in a project's files, and the name it reads when that
-# is a literal, quoted as in SQL or in a YAML string. A name that is not a
-# literal cannot be compared.
-ENV_VAR = re.compile(r"""\benv_var\s*\(\s*(?:(''|""|'|")(\w+)\1)?""")
+# is the whole of a literal, quoted as in SQL or in a YAML string. A name that
+# is not a literal cannot be compared.
+ENV_VAR = re.compile(r"""\benv_var\s*\(\s*(?:(''|""|'|")(\w+)\1\s*(?=[,)]))?""")
 RENDERED_FILES = (".sql", ".yml", ".yaml", ".py")
 # The profile names the warehouse, which RENDERING covers, and its secrets;
 # dbt keeps variables with this prefix out of everything but the profile.
@@ -118,28 +117,46 @@ def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
 
 
-def _rendered_files(folder: Path) -> Iterable[Path]:
-    """The files under ``folder`` that dbt renders, packages included,
-    without following links or entering artifact folders."""
-    for root, folders, files in os.walk(folder):
+def _files(folder: Path) -> Iterable[tuple[str, Path]]:
+    """Each file under ``folder`` by its path from ``folder``, installed and
+    linked packages included, artifact and hidden folders aside."""
+    seen: set[str] = set()
+    for root, folders, files in os.walk(folder, followlinks=True):
+        real = os.path.realpath(root)
+        if real in seen:
+            folders[:] = []
+            continue
+        seen.add(real)
         folders[:] = [
             name
             for name in folders
             if name not in SKIPPED_FOLDERS and not name.startswith(".")
         ]
         for name in files:
-            if name.endswith(RENDERED_FILES) and name not in UNREAD_FILES:
-                yield Path(root) / name
+            path = Path(root) / name
+            yield path.relative_to(folder).as_posix(), path
 
 
-def _variables_read(env: Mapping[str, str], *folders: Path) -> str:
-    """A digest of each variable the files in ``folders`` read with
-    ``env_var`` and its value in ``env``, DBT_NAMESPACE aside, or
-    ``UNCOMPARABLE`` when a call names its variable other than literally. A
-    file can read a variable while dbt parses or while it builds, so the files
-    are read rather than what dbt noted while parsing."""
+def _project_files(files: Mapping[str, Path]) -> str:
+    """A digest of each ``PROJECT_FILES`` file of the projects and packages."""
+    found = sorted(
+        (key, _digest(path))
+        for key, path in files.items()
+        if path.name in PROJECT_FILES
+    )
+    return hashlib.sha256(json.dumps(found).encode()).hexdigest()
+
+
+def _variables_read(env: Mapping[str, str], files: Mapping[str, Path]) -> str:
+    """A digest of each variable ``files`` read with ``env_var`` and its value
+    in ``env``, DBT_NAMESPACE aside, or ``UNCOMPARABLE`` when a call names its
+    variable other than literally. A file can read a variable while dbt parses
+    or while it builds, so the files are read rather than what dbt noted while
+    parsing."""
     names: set[str] = set()
-    for path in {file for folder in folders for file in _rendered_files(folder)}:
+    for path in files.values():
+        if not path.name.endswith(RENDERED_FILES) or path.name in UNREAD_FILES:
+            continue
         for match in ENV_VAR.finditer(path.read_text(errors="replace")):
             if match.group(2) is None:
                 return UNCOMPARABLE
@@ -154,19 +171,24 @@ def _variables_read(env: Mapping[str, str], *folders: Path) -> str:
 def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
     """What renders ``where.project`` besides what dbt compares: the client
     settings ``analytics-dbt`` generates, the warehouse and raw files the
-    profile and sources name, the dbt version, the project's and the
-    toolkit's ``dbt_project.yml`` and ``vars.yml``, whose ``vars`` dbt does
-    not compare, and the variables either project reads with ``env_var``.
-    Each file and variable is kept as a digest, so none is a secret."""
+    profile and sources name, the dbt version, the ``dbt_project.yml`` and
+    ``vars.yml`` of the project, the toolkit and each package, whose ``vars``
+    dbt does not compare, and the variables their files read with
+    ``env_var``. Files and variables are kept as digests, so none is a
+    secret."""
     generated = dbt_env(env)
     project = where.project
     toolkit = Path(generated.get("ANALYTICS_TOOLKIT_DBT", "") or project)
+    files = {
+        f"{label}/{name}": path
+        for label, folder in (("project", project), ("toolkit", toolkit))
+        for name, path in _files(folder)
+    }
     return {
         **{name: generated.get(name, "") for name in RENDERING},
         "dbt": version("dbt-core"),
-        **{f"project/{name}": _digest(project / name) for name in PROJECT_FILES},
-        **{f"toolkit/{name}": _digest(toolkit / name) for name in PROJECT_FILES},
-        "env_var": _variables_read(generated, project, toolkit),
+        "project_files": _project_files(files),
+        "env_var": _variables_read(generated, files),
     }
 
 
@@ -189,44 +211,23 @@ def _replace(source: Path, destination: Path) -> None:
 
 def keep(env: Mapping[str, str], where: Where, skipped: Unloaded) -> None:
     """Keep the build in ``where.target`` as ``where.namespace``'s last
-    successful one, unless a default selector chose what it built."""
+    successful one, unless a default selector chose what it built. Its
+    manifest is the one ``parse_build`` kept, without the SQL dbt compiled,
+    which can hold what a query returned."""
     folder = _folder(env, where.namespace)
-    if folder is None or not narrowable(read_json(where.target / MANIFEST)):
+    parsed = where.target / PARSED_MANIFEST
+    if folder is None or not narrowable(read_json(parsed)):
         return
     folder.mkdir(parents=True, exist_ok=True)
-    target = where.target
     built = {
-        "invocation": _invocation(target / MANIFEST),
+        "invocation": _invocation(parsed),
         "settings": settings(env, where),
         "skipped_models": list(skipped.models),
     }
-    kept = target / "kept-manifest.json"
-    _ = kept.write_text(json.dumps(_uncompiled(read_json(target / MANIFEST))))
-    _replace(kept, folder / MANIFEST)
-    record = target / BUILD
+    _replace(parsed, folder / MANIFEST)
+    record = where.target / BUILD
     _ = record.write_text(json.dumps(built))
     _replace(record, folder / BUILD)
-
-
-def _uncompiled(manifest: object) -> dict[str, object]:
-    """``manifest`` without what dbt compiled, as parsing leaves it."""
-
-    def bare(nodes: object) -> dict[str, object]:
-        return {
-            id_: {
-                key: value
-                for key, value in mapping(node).items()
-                if key not in COMPILED
-            }
-            for id_, node in mapping(nodes).items()
-        }
-
-    root = mapping(manifest)
-    return {
-        **root,
-        "nodes": bare(root["nodes"]),
-        "unit_tests": bare(root.get("unit_tests") or {}),
-    }
 
 
 def forget(env: Mapping[str, str], namespace: str) -> None:
