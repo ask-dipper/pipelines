@@ -97,6 +97,18 @@ def test_changed_model_skips_tests_that_share_only_a_data_test(base: Path) -> No
     assert dbt_selection.runs(LOOP_TEST, staging)
 
 
+def test_changed_macro_runs_every_declared_test(base: Path) -> None:
+    """A hook, the parser or run-operation calls macros no node names, so
+    state comparison cannot say which tests a macro change affects."""
+    unchanged = ("+stg_shop__orders",)
+    assert not dbt_selection.runs(LOOP_TEST, unchanged)
+    macros = base / "dbt/macros"
+    macros.mkdir()
+    _ = (macros / "drops.sql").write_text("{% macro drop_source() %}{% endmacro %}\n")
+    assert dbt_selection.runs(LOOP_TEST, unchanged)
+    assert dbt_selection.runs(LOOP_TEST, (), (f"{SAMPLE}/tests",))
+
+
 @pytest.mark.parametrize(
     "changed",
     [
