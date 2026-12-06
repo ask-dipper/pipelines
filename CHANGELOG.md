@@ -11,6 +11,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 5.0.0
+
 - GA4 has staging. Each report (`traffic_acquisition`, `landing_pages`,
   `ecommerce_items`, `events`, `devices_geo`) and `report_evidence` has a
   `stg_ga4__` model of the same name, keyed by `report_date` and the
