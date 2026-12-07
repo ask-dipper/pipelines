@@ -5,8 +5,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
 import requests
+from dlt.pipeline.exceptions import PipelineStepFailed
 
+from analytics_ingestion.impact_radius import source
 from analytics_ingestion.impact_radius.source import windowed
 from analytics_ingestion.kit.windowed import load
 from tests.conftest import ThrottledAdapter
@@ -198,3 +201,33 @@ def test_an_action_locked_in_the_window_lands_at_its_final_state(
     assert rows(
         tmp_path, "select id, state from raw_impact_radius.actions order by id"
     ) == [("1", "REVERSED"), ("2", "PENDING")]
+
+
+def test_an_action_without_its_id_fails_the_read(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    """A null key would otherwise reach the merge."""
+    nameless = action("1")
+    del nameless["Id"]
+    _ = FakeImpact([[action("2"), nameless]]).install(throttled_adapter)
+
+    with pytest.raises(PipelineStepFailed, match="an action without Id"):
+        _ = load(windowed(), write_settings(tmp_path), (START, END))
+
+
+def test_an_undeclared_column_fails_the_load(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The table's columns are frozen, as every other source's are."""
+    _ = FakeImpact([[action("1")]]).install(throttled_adapter)
+    kept = source.keep
+
+    def surprised(row: object) -> dict[str, object]:
+        return {**kept(row), "Surprise": "x"}
+
+    monkeypatch.setattr(source, "keep", surprised)
+
+    with pytest.raises(PipelineStepFailed):
+        _ = load(windowed(), write_settings(tmp_path), (START, END))

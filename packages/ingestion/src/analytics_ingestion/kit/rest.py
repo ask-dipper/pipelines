@@ -11,13 +11,21 @@ A row keeps only the declared columns, its objects flattened as dlt names
 them (``kit.parse.declared``), and the load fails on any other column or
 type (``kit.schema.DECLARED_ONLY``). The key and the ``required`` columns
 are not null: a record without one fails the read before anything loads.
+
+Every ``rest_api`` source declares its lists this way but VeraCore, whose
+lists load nested tables and a table without a key (``veracore.tables``).
 """
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from dlt.common.schema.typing import TTableSchemaColumns
-from dlt.sources.rest_api.typing import Endpoint, EndpointResource, IncrementalConfig
+from dlt.sources.rest_api.typing import (
+    Endpoint,
+    EndpointResource,
+    IncrementalConfig,
+    PaginatorConfig,
+)
 
 from analytics_ingestion.kit.parse import declared, json_object
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
@@ -42,6 +50,12 @@ class TableSpec:
     required: tuple[str, ...] = ()
     # The windowed table whose every key this snapshot lists (``kit.prune``).
     prunes: str | None = None
+    # How the list pages when the client's own paginator does not fit. A
+    # paginator object keeps its place, so a source makes one for each read
+    # (``dataclasses.replace``); a name such as ``single_page`` can be declared.
+    paginator: PaginatorConfig | None = None
+    # Whether dlt reads the list beside the source's others.
+    parallelized: bool = False
 
     @property
     def manifest(self) -> Table:
@@ -88,7 +102,9 @@ def resource(
     }
     if incremental is not None:
         endpoint["incremental"] = incremental
-    return {
+    if spec.paginator is not None:
+        endpoint["paginator"] = spec.paginator
+    built: EndpointResource = {
         "name": spec.name,
         "primary_key": list(spec.key),
         "write_disposition": "replace" if spec.window is None else "merge",
@@ -98,3 +114,6 @@ def resource(
         # dlt passes a one-argument step the record alone.
         "processing_steps": [{"map": shape or spec.row}],
     }
+    if spec.parallelized:
+        built["parallelized"] = True
+    return built

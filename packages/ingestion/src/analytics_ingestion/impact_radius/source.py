@@ -14,7 +14,9 @@ one up to ``@numpages``, retries, and merges rows on the action ``Id``, so
 an action read again lands once, at its latest state. Impact's date bounds
 are inclusive; merge makes the shared instant harmless.
 Only the fields below are kept; others (customer contact details and network
-data) are dropped before normalization. All values stay source text.
+data) are dropped before normalization, and the load fails on any other
+column (``kit.schema.DECLARED_ONLY``). An action without its ``Id`` fails
+the read. All values stay source text.
 
 ``impact_radius.json`` holds the account SID, auth token and program.
 """
@@ -34,7 +36,7 @@ from analytics_ingestion.impact_radius.source_declaration import (
     SETTINGS as IMPACT_RADIUS,
 )
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.schema import text_columns
+from analytics_ingestion.kit.schema import DECLARED_ONLY, text_columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
 
@@ -132,11 +134,16 @@ def impact_radius(
         primary_key="Id",
         write_disposition="merge",
         columns=COLUMNS,
+        schema_contract=DECLARED_ONLY,
     )
 
 
 def keep(row: object) -> dict[str, object]:
+    """The declared fields of one action. An action that is not an object,
+    or has no ``Id``, fails the read."""
     action = json_object(row)
     if action is None:
         raise ValueError("Impact returned an action that is not an object")
+    if action.get("Id") is None:
+        raise ValueError("Impact returned an action without Id")
     return {name: action.get(name) for name in FIELDS}

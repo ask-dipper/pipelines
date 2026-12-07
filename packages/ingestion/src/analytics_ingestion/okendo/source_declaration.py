@@ -34,7 +34,7 @@ SETTINGS = SettingsFile(
 def _declared() -> Declared:
     from analytics_ingestion.okendo import source as okendo
 
-    return {okendo.REVIEWS: okendo.COLUMNS}
+    return {okendo.SPEC.name: okendo.SPEC.columns()}
 
 
 def _loader(

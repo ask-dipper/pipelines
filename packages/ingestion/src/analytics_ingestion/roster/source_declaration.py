@@ -19,7 +19,9 @@ SETTINGS = SettingsFile(
 def _declared() -> Declared:
     from analytics_ingestion.roster import tables as roster_tables
 
-    return {name: table.columns() for name, table in roster_tables.TABLES.items()}
+    return {
+        name: listing.spec.columns() for name, listing in roster_tables.LISTINGS.items()
+    }
 
 
 def _loader(

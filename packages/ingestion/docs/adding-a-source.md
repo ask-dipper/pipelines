@@ -26,7 +26,8 @@ a snapshot), description and any table it `prunes`, which make its manifest
 `Table` (`spec.manifest`); the list's `path` and the response field that
 holds its records (`selector`); and the columns it keeps, as a
 `kit.schema.Fields`, `name -> (dlt type, description)`. The key and any
-`required` columns are not null. `kit.rest.resource(spec, params)` builds
+`required` columns are not null. A list that pages differently from the
+client names its `paginator`, and `parallelized` reads it beside the others. `kit.rest.resource(spec, params)` builds
 the list's `rest_api` resource for one read. It merges a windowed table on
 its key and replaces a snapshot. Each row keeps only the declared columns,
 its objects flattened as dlt names them (`kit.parse.declared`), and a record

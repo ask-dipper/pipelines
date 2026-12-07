@@ -31,6 +31,7 @@ Rivo states no rate limit; dlt retries 429s and server errors.
 """
 
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import cast, override
 
@@ -41,12 +42,12 @@ from dlt.sources.helpers.rest_client.paginators import BaseReferencePaginator
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 
-from analytics_ingestion.kit.parse import declared, json_object
-from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
+from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.rest import Row, TableSpec, resource
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import WindowedSource, utc_text
 from analytics_ingestion.rivo.source_declaration import SETTINGS
-from analytics_ingestion.rivo.tables import KEY, SPECS, Spec
+from analytics_ingestion.rivo.tables import SPECS
 
 SOURCE = "rivo"
 BASE_URL = "https://developer-api.rivo.io/merchant_api/v1/"
@@ -99,44 +100,30 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
     return rest_api_source(config, name=SOURCE, max_table_nesting=0)
 
 
-def _resource(spec: Spec, start: datetime, end: datetime) -> EndpointResource:
+def _resource(spec: TableSpec, start: datetime, end: datetime) -> EndpointResource:
     params: dict[str, object] = {SINCE_ID: "0", "pagination[limit]": PAGE_SIZE}
     if spec.window is not None:
         params[f"filters[{spec.window}][gte]"] = utc_text(start)
         params[f"filters[{spec.window}][lt]"] = utc_text(end)
-    return {
-        "name": spec.name,
-        "primary_key": list(KEY),
-        "write_disposition": "replace" if spec.window is None else "merge",
-        "columns": columns(spec.fields, KEY),
-        "schema_contract": DECLARED_ONLY,
-        "parallelized": True,
-        "endpoint": {
-            "path": spec.path,
-            "data_selector": "data",
-            "params": params,
-            "paginator": SinceId(),
-        },
-        "processing_steps": [{"map": _keep(spec.name, spec.fields)}],
-    }
+    # Each list keeps its own place and is read beside the others.
+    paged = replace(spec, paginator=SinceId(), parallelized=True)
+    return resource(paged, params, _shape(spec))
 
 
-def _keep(name: str, fields: Fields) -> Callable[[object], dict[str, object]]:
-    """A dlt map step: one record's attributes, with the record's id, cut
-    to the declared columns."""
+def _shape(spec: TableSpec) -> Callable[[object], Row]:
+    """A dlt map step: one record's attributes, with the record's id, as
+    ``spec``'s row."""
 
-    def keep(item: object) -> dict[str, object]:
-        record = json_object(item)
-        attributes = None if record is None else json_object(record.get("attributes"))
-        if record is None or record.get("id") is None or attributes is None:
-            raise ValueError(f"Rivo {name} returned a record without an id")
-        row = declared({**attributes, "id": record["id"]}, fields)
-        for field, (kind, _) in fields.items():
+    def shape(item: object) -> Row:
+        record = json_object(item) or {}
+        attributes = json_object(record.get("attributes")) or {}
+        row = spec.row({**attributes, "id": record.get("id")})
+        for field, (kind, _) in spec.fields.items():
             if kind == "date" and isinstance(day := row[field], str):
                 row[field] = _day(day)
         return row
 
-    return keep
+    return shape
 
 
 def _day(value: str) -> date:

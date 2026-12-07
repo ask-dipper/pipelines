@@ -29,7 +29,7 @@ rather than loading nothing.
 """
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import cast
 
 import dlt
@@ -63,8 +63,9 @@ def base_url(host: str) -> str:
 
 
 def stamp(moment: datetime) -> str:
-    """``moment`` as VeraCore's date filters take it: UTC, whole seconds."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    """``moment`` as VeraCore's date filters take it: UTC, whole seconds,
+    with no offset."""
+    return windowed.utc_text(moment, "")
 
 
 def source(name: str) -> windowed.WindowedSource:

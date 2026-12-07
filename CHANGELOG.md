@@ -21,6 +21,9 @@ first whether an upgrade needs any step.
   coverage only to the end of the last shop day that had finished when it
   was read. A client whose reporting time zone differs from the shop's no
   longer sees a partly read shop day as complete. Upgrade step: none.
+- Fix: an Impact Radius action without its `Id` fails the load in place of
+  reaching the merge with a null key, and the `actions` table's columns are
+  frozen like every other source's. Upgrade step: none.
 - DuckLake clients can prepare a verified disk-to-bucket move from Dipper and
   return to disk after new bucket writes. [Cutover and rollback](docs/lake-move.md)
 - A DuckLake file copied back to disk by a rollback is as readable as one the
