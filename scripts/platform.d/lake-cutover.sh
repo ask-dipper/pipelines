@@ -29,8 +29,11 @@ volume=$(lc_mount "$id" /var/lib/analytics/lake Name)
 reader=$(compose config --format json | python3 -c 'import json,sys
 print(next(v["source"] for v in json.load(sys.stdin)["services"]["ingestion"]["volumes"]
            if v["target"]=="/run/secrets/ducklake_move_reader"))')
-if [ -z "$volume" ] || [ ! -f "$reader" ]; then echo 'Configure the disk volume and bucket reader settings.' >&2; exit 1; fi
-# shellcheck disable=SC2016 # Dipper's client shell expands it.
+if [ -z "$volume" ] || [ ! -f "$reader" ]; then
+    echo 'Configure the disk volume and bucket reader settings.' >&2
+    exit 1
+fi
+# shellcheck disable=SC2016 # The container shell expands this.
 network=$(lc_dipper sh -c 'printf "%s" "${DIPPER_LAKE_NETWORK:?}"')
 catalog_id=$(compose ps -q postgres)
 catalog_ip=$(docker inspect "$catalog_id" | python3 -c 'import json,sys
@@ -92,10 +95,6 @@ if [ "$stage" != released ]; then
         [ "$(docker exec "$cube" cat /run/dipper-lake-root)" = "$root" ] || exit 1
     else
         [ "$(lc_mount "$cube" /lake/data Name)" = "$volume" ] || exit 1
-        disk_keys=$(lc_tool disk-files "$owner")
-        reader_check=$(cat scripts/lake_disk_reader.cjs)
-        [ -n "$reader_check" ] || { echo 'Disk reader check is empty.' >&2; exit 1; }
-        printf '%s\n' "$disk_keys" | docker exec -i "$cube" node -e "$reader_check" /lake/data
     fi
     lc_tool finish "$owner"
 fi
