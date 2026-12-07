@@ -22,9 +22,9 @@ from analytics_client_config.run_tags import DBT_PROJECT, WORK_LANE
 
 from analytics_ingestion.client import client_config
 from analytics_ingestion.kit.dagster import (
-    ACTIVE,
     BACKGROUND_PRIORITY,
     NIGHTLY_HOUR,
+    busy,
     cron,
     tick,
 )
@@ -121,10 +121,8 @@ def _evaluate(
     context: dg.ScheduleEvaluationContext,
 ) -> Iterator[dg.RunRequest | dg.SkipReason]:
     at = tick(context)
-    if context.instance.get_run_records(
-        filters=dg.RunsFilter(job_name=JOB_NAME, statuses=ACTIVE), limit=1
-    ):
-        yield dg.SkipReason(f"A {JOB_NAME} run is queued, running or canceling")
+    if (skip := busy(context, JOB_NAME)) is not None:
+        yield skip
         return
     # Loads and builds waiting in the work lane go first.
     yield dg.RunRequest(

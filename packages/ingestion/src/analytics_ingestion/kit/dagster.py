@@ -204,10 +204,8 @@ def refresh_schedule(
         context: dg.ScheduleEvaluationContext,
     ) -> Iterator[dg.RunRequest | dg.SkipReason]:
         at = tick(context)
-        if context.instance.get_run_records(
-            filters=dg.RunsFilter(job_name=job, statuses=ACTIVE), limit=1
-        ):
-            yield dg.SkipReason(f"A {job} run is queued, running or canceling")
+        if (skip := busy(context, job)) is not None:
+            yield skip
             return
         yield dg.RunRequest(run_key=f"{job}:{at.isoformat()}", tags=REFRESH_PRIORITY)
 
@@ -255,6 +253,16 @@ ACTIVE = [
 ]
 REFRESH_PRIORITY = {"dagster/priority": "10"}
 BACKGROUND_PRIORITY = {"dagster/priority": "-5"}
+
+
+def busy(context: dg.ScheduleEvaluationContext, job: str) -> dg.SkipReason | None:
+    """Why a tick starts no run of ``job``: one is queued, running or
+    canceling. None when none is."""
+    if context.instance.get_run_records(
+        filters=dg.RunsFilter(job_name=job, statuses=ACTIVE), limit=1
+    ):
+        return dg.SkipReason(f"A {job} run is queued, running or canceling")
+    return None
 
 
 def tick(context: dg.ScheduleEvaluationContext) -> datetime:

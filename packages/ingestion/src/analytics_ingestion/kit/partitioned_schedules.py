@@ -14,12 +14,13 @@ from dagster._core.definitions.unresolved_asset_job_definition import (
 )
 
 from analytics_ingestion.kit.dagster import (
-    ACTIVE,
     BACKGROUND_PRIORITY,
     NIGHTLY_HOUR,
     REFRESH_HOUR,
     REFRESH_PRIORITY,
+    ScheduleSpec,
     audit_schedule_tags,
+    busy,
     cadence_tags,
     cron,
     load_job,
@@ -27,6 +28,7 @@ from analytics_ingestion.kit.dagster import (
     schedule_tags,
     tick,
 )
+from analytics_ingestion.kit.dagster import refresh_schedule as job_refresh_schedule
 from analytics_ingestion.kit.incremental import READ_FROM, read_on_from
 from analytics_ingestion.kit.plan import (
     WEEKLY_RERUN_DAYS,
@@ -156,10 +158,8 @@ def refresh_schedule(
     def evaluate(
         context: dg.ScheduleEvaluationContext,
     ) -> Iterator[dg.RunRequest | dg.SkipReason]:
-        if context.instance.get_run_records(
-            filters=dg.RunsFilter(job_name=job, statuses=ACTIVE), limit=1
-        ):
-            yield dg.SkipReason(f"A {job} run is queued, running or canceling")
+        if (skip := busy(context, job)) is not None:
+            yield skip
             return
         if narrow:
             assert daily is not None
@@ -315,30 +315,10 @@ def table_refresh_schedule(
     if cadence is None:
         return None
     job = f"{plan.job.name.removesuffix('_load')}_{table}_load"
-
-    def evaluate(
-        context: dg.ScheduleEvaluationContext,
-    ) -> Iterator[dg.RunRequest | dg.SkipReason]:
-        now = tick(context)
-        if context.instance.get_run_records(
-            filters=dg.RunsFilter(job_name=job, statuses=ACTIVE), limit=1
-        ):
-            yield dg.SkipReason(f"A {job} run is queued, running or canceling")
-            return
-        yield dg.RunRequest(run_key=f"{job}:{now.isoformat()}", tags=REFRESH_PRIORITY)
-
-    name = f"{job.removesuffix('_load')}_refresh_schedule"
     block = f"sources.{source.name}" + (f".tables.{table}" if own else "")
-    return dg.ScheduleDefinition(
-        name=name,
-        job_name=job,
-        description=table_refresh_description(source, table),
-        cron_schedule=refresh_cron(cadence, name),
-        execution_timezone=time_zone,
-        execution_fn=evaluate,
-        tags=schedule_tags(block, allowed(source.name.split(".")[0])),
-        default_status=dg.DefaultScheduleStatus.STOPPED,
-    )
+    tags = schedule_tags(block, allowed(source.name.split(".")[0]))
+    spec = ScheduleSpec(job, tags, table_refresh_description(source, table))
+    return job_refresh_schedule(spec, cadence, time_zone)
 
 
 def table_definitions(
