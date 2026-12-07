@@ -20,6 +20,8 @@ analytics:
       schema: main
       threads: 1
       extensions: [ducklake, postgres]
+      plugins:
+        - module: analytics_transformations.ducklake_storage
       # Builds, checks and loads that run together race for the catalog's next
       # snapshot, and the loser retries. DuckLake's default of 10 tries at 1.5x
       # gives up after about 11 s; these retry for at most about 4.4 minutes,

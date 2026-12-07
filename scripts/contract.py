@@ -41,6 +41,9 @@ from generated import main
 
 CONTRACT = Path("contract.json")
 RECORDS = {
+    "ducklake_storage": Path(
+        "packages/client-config/tests/fixtures/ducklake_storage.json"
+    ),
     "client_config": Path("packages/client-config/tests/fixtures/contract.json"),
     "ingestion": Path("packages/ingestion/tests/fixtures/contract.json"),
     "staging": Path("packages/transformations/tests/fixtures/contract/staging.json"),
@@ -68,6 +71,7 @@ def build(root: Path) -> str:
     ingestion = _read(root / RECORDS["ingestion"])
     contract = {
         "format": FORMAT,
+        "ducklake_storage": _read(root / RECORDS["ducklake_storage"]),
         "staging": _read(root / RECORDS["staging"]),
         "coverage": ingestion["coverage"],
         "startable_jobs": ingestion["startable_jobs"],

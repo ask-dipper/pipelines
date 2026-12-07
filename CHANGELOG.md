@@ -14,6 +14,10 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- DuckLake can store its Parquet files under a dedicated S3-compatible bucket
+  prefix. Set `DUCKLAKE_DATA_PATH` and mount the writer settings file. The
+  default remains the local lake volume. See [ADR 0084](docs/adrs/0084-store-ducklake-data-in-a-bucket.md).
+
 ## 5.2.0
 
 - History trim publishes each source’s reporting consequences and reports calendar mismatches with the stable failure field `refusal_kind: time_zone_mismatch`. Upgrade step: none.

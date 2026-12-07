@@ -1,5 +1,6 @@
 """Serve Pipelines' deterministic Shopify fixture only on the synthetic stack."""
 
+import os
 import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import override
@@ -10,6 +11,13 @@ SHOP = FakeShop()
 SHOP.add(order(1, created="2026-01-01T04:30:00Z", updated="2026-01-01T10:00:00Z"))
 SHOP.add(order(2, created="2026-01-01T05:00:00Z", updated="2026-01-01T11:00:00Z"))
 SHOP.add(order(3, created="2026-01-02T05:00:00Z", updated="2026-01-02T11:00:00Z"))
+
+for number in range(int(os.environ.get("REHEARSAL_EXTRA_ORDERS", "0"))):
+    SHOP.add(
+        order(
+            4 + number, created="2026-01-01T05:00:00Z", updated="2026-01-01T11:00:00Z"
+        )
+    )
 
 
 class ShopifyFixture(BaseHTTPRequestHandler):

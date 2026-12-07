@@ -48,6 +48,7 @@ upgrade_stack() {
         DAGSTER_POSTGRES_PASSWORD="$upgrade_password" DAGSTER_PORT=0 DOCS_PORT=0 \
         DUCKLAKE_CATALOG_PASSWORD_HOST_PATH="$upgrade_work/catalog-password" \
         DUCKLAKE_READER_PASSWORD_HOST_PATH="$upgrade_work/reader-password" \
+        DUCKLAKE_DATA_PATH=/var/lib/analytics/lake DUCKLAKE_S3_SETTINGS_HOST_PATH=/dev/null \
         TOOLKIT_VERSION="$upgrade_version" TOOLKIT_REVISION=rehearsal \
         INGESTION_IMAGE="analytics-ingestion:$upgrade_version" \
         TRANSFORMATIONS_IMAGE="$upgrade_project-transformations:$upgrade_version" \
