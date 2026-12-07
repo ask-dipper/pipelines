@@ -31,7 +31,7 @@ from analytics_ingestion.registry import (
 )
 from tests.source_environment import write_environment
 
-_INFRASTRUCTURE_PACKAGES = frozenset({"client_pipes", "defs", "kit"})
+_INFRASTRUCTURE_PACKAGES = frozenset({"backup", "client_pipes", "defs", "kit"})
 # The one shared module that imports a connector: the job that lists a
 # spreadsheet's tabs before client.yaml names any (ADR 0068).
 _ALLOWED_CONNECTOR_IMPORTS = {"defs/google_sheets_tabs.py": {"google_sheets"}}
