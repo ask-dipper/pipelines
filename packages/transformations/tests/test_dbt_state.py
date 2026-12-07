@@ -44,6 +44,18 @@ STAGING = "local_staging"
 MARKER = "left in place"
 
 
+@pytest.fixture(autouse=True)
+def _one_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every build here reads the same reporting date unless a test moves it,
+    so none depends on when it runs."""
+
+    def today(_: object) -> str:
+        return "2026-07-04"
+
+    for module in (dbt_build, dbt_state):
+        monkeypatch.setattr(module, "today", today)
+
+
 def _mark(database: Path, *views: str) -> None:
     """Comment each view, so a view that is re-created loses the comment."""
     with duckdb.connect(str(database)) as con:
@@ -365,6 +377,69 @@ def test_a_new_load_rebuilds_only_the_tables_that_read_its_dataset(
     ]
     # The build kept the load it read, so the next one leaves both.
     assert third.kept_tables == 2
+
+
+def _children(database: Path) -> list[str]:
+    """The raw tables that hold an order's nested rows."""
+    found = rows(
+        database,
+        "select table_name from information_schema.columns where "
+        "table_schema = 'raw_shopify_orders' and column_name = 'order_id' "
+        "and table_name <> 'orders'",
+    )
+    return [str(name) for (name,) in found]
+
+
+def test_rows_deleted_with_no_new_load_rebuild_the_tables_that_read_them(
+    tmp_path: Path,
+) -> None:
+    database, env = _with_tables(tmp_path)
+    _ = dbt_build.build(env, by_sensor=True)
+    _mark_tables(database)
+    # A load deletes the orders its source no longer lists after dlt records
+    # it, so a build may already have read its mark.
+    gone = GOOD_ORDERS[0]["order_id"]
+    tables = ("orders", *_children(database))
+    with duckdb.connect(str(database)) as con:
+        for table in tables:
+            _ = con.execute(
+                f"delete from raw_shopify_orders.{table} where order_id = ?", [gone]
+            )
+
+    built = dbt_build.build(env, by_sensor=True)
+
+    assert built.kept_tables == 1
+    assert _marked_tables(database) == {FROM_NOTHING}
+    assert rows(database, f"select orders from {MARTS}.{FROM_ORDERS}") == [
+        (len(GOOD_ORDERS) - 1,)
+    ]
+
+
+def _unit_test(expected: int) -> str:
+    rows = f"{{rows: [{{id: {expected}}}]}}"
+    return (
+        "unit_tests:\n"
+        f"  - name: constant_is_one\n    model: {FROM_NOTHING}\n"
+        f"    given: []\n    expect: {rows}\n"
+    )
+
+
+def test_a_changed_unit_test_runs_though_its_table_has_no_new_load(
+    tmp_path: Path,
+) -> None:
+    database, env = _with_tables(tmp_path)
+    repo = tmp_path / "client"
+    tests = "transform/models/unit_tests.yml"
+    _ = commit_file(repo, tests, _unit_test(1))
+    _ = dbt_build.build(env, by_sensor=True)
+    _mark_tables(database)
+
+    unchanged = dbt_build.build(env, by_sensor=True)
+    _ = commit_file(repo, tests, _unit_test(999))
+
+    assert unchanged.kept_tables == 2
+    with pytest.raises(dg.Failure, match="constant_is_one"):
+        _ = dbt_build.build(env, by_sensor=True)
 
 
 def test_a_build_started_by_hand_rebuilds_every_table(tmp_path: Path) -> None:

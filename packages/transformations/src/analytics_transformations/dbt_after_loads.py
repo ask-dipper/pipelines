@@ -9,6 +9,7 @@ source has the load it had then holds the rows a rebuild would write, unless
 something no load mark shows can change them; such a table is built.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -20,6 +21,7 @@ from analytics_transformations.dbt_state import (
     UNION_CONNECTIONS,
     KeptBuild,
     calling,
+    changed_unit_tests,
     depends_on,
     descendants,
     moved,
@@ -34,6 +36,12 @@ from analytics_transformations.manifest_values import mapping
 QUERIES = ("macro.dbt.run_query", "macro.dbt.statement")
 # The models whose relation is a table that holds rows until it is rebuilt.
 TABLES = ("table", "incremental")
+# dbt's materializations, whose writes are known. What another one writes on
+# each build is not.
+KNOWN = ("view", "ephemeral", *TABLES)
+# What a model's SQL names when it may query the warehouse as it renders. dbt
+# parses without running an ``execute`` branch, so lists no macro called there.
+UNSEEN = re.compile(r"\b(execute|run_query|statement|adapter)\b")
 
 
 @dataclass(frozen=True)
@@ -112,10 +120,12 @@ def _left(manifest: object, kept: KeptBuild, skipped: Unloaded) -> list[str]:
     """The tables to leave in place: in the warehouse, built by the kept
     build, and downstream of nothing that can change with no change to the
     project: a source whose load mark is unknown or differs from the kept
-    one, a seed dbt compares by its path alone, or a model that ``_varies``."""
+    one, a seed dbt compares by its path alone, a node that ``_varies``, or
+    one that reads another node than in the kept build. A table whose unit
+    test is new or changed is built, so the test runs."""
     found = mapping(mapping(manifest)["nodes"])
     left = set(skipped.present_tables) - set(skipped.models) - set(kept.skipped)
-    left -= moved(manifest, kept)
+    left -= tested(manifest, changed_unit_tests(manifest, kept))
     loads = skipped.loads
     changing = {
         id_
@@ -123,6 +133,7 @@ def _left(manifest: object, kept: KeptBuild, skipped: Unloaded) -> list[str]:
         if loads.get(id_) is None or loads[id_] != kept.loads.get(id_)
     }
     readers = calling(manifest, UNION_CONNECTIONS, *QUERIES)
+    changing |= moved(manifest, kept)
     changing |= {
         id_ for id_, node in found.items() if _path_seed(node) or _varies(node, readers)
     }
@@ -136,14 +147,19 @@ def _left(manifest: object, kept: KeptBuild, skipped: Unloaded) -> list[str]:
 
 
 def _varies(node: object, readers: set[str]) -> bool:
-    """Whether a model's rows can change with no new load and no change to
-    the project: its SQL queries the warehouse as it renders or lists a
-    source's connections, or a hook of a client's runs with it."""
+    """Whether a node's rows can change with no new load and no change to
+    the project: a hook of a client's runs with the model, seed or snapshot,
+    or the model's materialization is not dbt's, or its SQL lists a source's
+    connections or may query the warehouse as it renders."""
     entry = mapping(node)
+    config = mapping(entry.get("config") or {})
+    if entry["resource_type"] in ("seed", "snapshot"):
+        return not toolkit_hooks(config)
     if entry["resource_type"] != "model":
         return False
-    hooked = not toolkit_hooks(mapping(entry["config"]))
-    return hooked or bool(readers & set(depends_on(entry, "macros")))
+    unknown = not toolkit_hooks(config) or config.get("materialized") not in KNOWN
+    queries = UNSEEN.search(str(entry.get("raw_code") or "")) is not None
+    return unknown or queries or bool(readers & set(depends_on(entry, "macros")))
 
 
 def _path_seed(node: object) -> bool:

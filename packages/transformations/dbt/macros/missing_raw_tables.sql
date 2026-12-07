@@ -132,12 +132,17 @@
 
 {#- Print each source's load mark: for each raw dataset it reads, the last
     load dlt recorded in the dataset's _dlt_loads and how many it has
-    recorded. dlt records a load when all of it is written, so a dataset whose
-    mark is unchanged holds the rows it held. A source with a dataset that
-    keeps no such log, as one dlt does not write, prints nothing: a build
-    counts it as changed (ADR 0085). Each dataset is read once. -#}
+    recorded, then how many rows the source's raw tables hold. dlt records a
+    load when its rows are written, and a load may delete rows afterwards, as
+    when it prunes the records its source no longer lists; the row count
+    shows that. So a source whose mark is unchanged holds the rows it held.
+    A source with a dataset that keeps no such log, as one dlt does not
+    write, prints nothing: a build counts it as changed (ADR 0085). Each
+    dataset's log is read once, and every table is counted in one query. -#}
 {% macro analytics_raw_loads() %}
     {%- set marks = {} -%}
+    {%- set loaded = {} -%}
+    {%- set counted = [] -%}
     {%- for source in graph.sources.values() -%}
         {%- set base = api.Relation.create(database=source.database, schema=source.schema, identifier=source.identifier) -%}
         {%- set relations = [base] -%}
@@ -158,8 +163,23 @@
             {%- endif -%}
         {%- endfor -%}
         {%- if found and found | length == relations | length -%}
-            {{- print('analytics-raw-loaded ' ~ source.unique_id ~ ' ' ~ found | join(',')) -}}
+            {%- do loaded.update({source.unique_id: found | join(',')}) -%}
+            {%- for relation in relations -%}
+                {%- if adapter.get_relation(database=relation.database, schema=relation.schema, identifier=relation.identifier) is not none -%}
+                    {%- do counted.append("select '" ~ source.unique_id ~ "' as id, count(*) as n from " ~ relation) -%}
+                {%- endif -%}
+            {%- endfor -%}
         {%- endif -%}
+    {%- endfor -%}
+    {%- set rows = {} -%}
+    {%- if counted -%}
+        {%- set query = 'select id, sum(n) from (' ~ counted | join(' union all ') ~ ') as counted group by id' -%}
+        {%- for row in run_query(query).rows -%}
+            {%- do rows.update({row[0]: row[1] | int}) -%}
+        {%- endfor -%}
+    {%- endif -%}
+    {%- for id, mark in loaded.items() -%}
+        {{- print('analytics-raw-loaded ' ~ id ~ ' ' ~ mark ~ ';rows=' ~ rows.get(id, '')) -}}
     {%- endfor -%}
 {% endmacro %}
 

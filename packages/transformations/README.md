@@ -555,17 +555,20 @@ A build the `dbt_build_after_loads` sensor starts also leaves tables in place
 ([ADR 0085](../../docs/adrs/0085-build-only-the-tables-a-load-affects.md)).
 The `analytics_missing_raw_tables` operation reads, for each dbt source, the
 last load and the number of loads that dlt recorded in the `_dlt_loads` table
-of each raw dataset the source reads, and a successful build keeps them with
-the day in the reporting time zone. The next build the sensor starts leaves
+of each raw dataset the source reads, and how many rows the source's raw
+tables hold, since a load may delete rows after dlt records it. A successful
+build keeps them with the day in the reporting time zone. The next build the sensor starts leaves
 in place each table or incremental model that is in the warehouse, that the
 kept build built, and whose every upstream source has the same loads as
 then. So a load rebuilds the tables downstream of its raw dataset, through
 any number of views and tables, and no others. A table is built every time
 when a source upstream of it has a dataset with no `_dlt_loads`, or when it
-or a model upstream of it queries the warehouse as its SQL renders
-(`run_query`, `statement`), unions a source's connections, has a hook
-besides the toolkit's own, or is a seed over 1 MiB. Every data test still
-runs. The first build the sensor starts each day builds every table, and so
+or a node upstream of it queries the warehouse as its SQL renders
+(its SQL names `run_query`, `statement`, `execute` or `adapter`), unions a
+source's connections, has a hook besides the toolkit's own, has a
+materialization that is not dbt's, reads another node than before, or is a
+seed over 1 MiB. Every data test still runs, and a table whose unit test is
+new or changed is built so the test runs. The first build the sensor starts each day builds every table, and so
 does every build started by hand or by Dipper, a build of a `ref`, and the
 build after a history trim: start `dbt_build` by hand to rebuild everything.
 A table that reads raw data without `source()`, or whose rows depend on the

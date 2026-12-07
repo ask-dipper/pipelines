@@ -76,8 +76,9 @@ class KeptBuild:
     """A copy of the last successful build's manifest, for dbt's ``--state``,
     the toolkit models that build left out, and what dbt does not compare:
     the nodes each node read and its tags, and each macro's SQL. ``loads``
-    is the load mark that build read for each source and ``day`` the date
-    in the reporting time zone when it read them (ADR 0085)."""
+    is the load mark that build read for each source, ``day`` the date
+    in the reporting time zone when it read them, and ``unit_tests`` what
+    each of its unit tests said (ADR 0085)."""
 
     folder: Path
     skipped: tuple[str, ...]
@@ -86,6 +87,7 @@ class KeptBuild:
     macros: Mapping[str, object] = field(default_factory=dict[str, object])
     loads: Mapping[str, str] = field(default_factory=dict[str, str])
     day: str = ""
+    unit_tests: Mapping[str, object] = field(default_factory=dict[str, object])
 
 
 def _folder(env: Mapping[str, str], namespace: str) -> Path | None:
@@ -198,7 +200,10 @@ def last_build(
     marks = mapping(built.get("loads") or {})
     loads = {id_: text(mark) for id_, mark in marks.items()}
     day = str(built.get("day") or "")
-    return KeptBuild(into, skipped, invocation, uncompared, macros, loads, day)
+    unit_tests = _unit_tests(manifest)
+    return KeptBuild(
+        into, skipped, invocation, uncompared, macros, loads, day, unit_tests
+    )
 
 
 def still_kept(env: Mapping[str, str], namespace: str, kept: KeptBuild) -> bool:
@@ -406,6 +411,23 @@ def tested(manifest: object, unit_tests: Iterable[str] | None = None) -> set[str
         text(node)
         for id_ in wanted
         for node in sequence(mapping(mapping(found[id_])["depends_on"])["nodes"])
+    }
+
+
+def _unit_tests(manifest: object) -> dict[str, object]:
+    """What each unit test says, without when dbt parsed it."""
+    found = mapping(mapping(manifest).get("unit_tests") or {})
+    return {
+        id_: {key: value for key, value in mapping(test).items() if key != "created_at"}
+        for id_, test in found.items()
+    }
+
+
+def changed_unit_tests(manifest: object, kept: KeptBuild) -> set[str]:
+    """The unit tests that are new or say something else than in ``kept``."""
+    before = kept.unit_tests
+    return {
+        id_ for id_, test in _unit_tests(manifest).items() if before.get(id_) != test
     }
 
 
