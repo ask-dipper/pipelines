@@ -1,0 +1,10 @@
+{
+  "backup_job": "lake_backup",
+  "freshness_job": "lake_backup_freshness",
+  "archive_uri_env": "DUCKLAKE_BACKUP_URI",
+  "archive_credentials_host_env": "DUCKLAKE_BACKUP_SETTINGS_HOST_PATH",
+  "archive_credentials_env": "DUCKLAKE_BACKUP_SETTINGS_PATH",
+  "schedule_utc_env": "DUCKLAKE_BACKUP_CRON",
+  "retention_days_env": "DUCKLAKE_BACKUP_RETENTION_DAYS",
+  "freshness_hours_env": "DUCKLAKE_BACKUP_MAX_AGE_HOURS"
+}

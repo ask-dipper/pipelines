@@ -677,3 +677,5 @@ secrets, and mount credential files read-only for UID 10001. Follow
 [ADR 0028](../../docs/adrs/0028-develop-locally-before-shared-snowflake-release.md):
 validate changes locally first, then run the opt-in Snowflake acceptance tests
 in each package before a shared release.
+
+DuckLake backup credentials, scheduling, hold recovery and warehouse cutover are documented in the [backup runbook](../../docs/lake-backup.md).

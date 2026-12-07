@@ -1,6 +1,12 @@
 # The one Python base image of every stage that runs Python.
 ARG PYTHON_IMAGE=python:3.12.13-slim-bookworm@sha256:4766d8b510c428e595d74b9cc5bbb2fae8e26316fffb4adc89908d79aacd58a2
 
+FROM postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297 AS catalog-tools
+ARG PROJECT_DIR
+COPY deploy/compose/catalog-tools.sh /tmp/catalog-tools.sh
+RUN mkdir -p /opt/catalog-tools && \
+    if [ "$PROJECT_DIR" = packages/ingestion ]; then sh /tmp/catalog-tools.sh; fi
+
 FROM ghcr.io/astral-sh/uv:0.12.23@sha256:61d393e44e249f2e4b526b6c7ddcecce245946826e608e11c93ad4f5bba55b21 AS uv
 
 FROM ${PYTHON_IMAGE} AS dependencies
@@ -59,6 +65,7 @@ RUN if python -c 'import duckdb' 2>/dev/null; then \
 ENTRYPOINT ["sh", "/workspace/scripts/check-python.sh"]
 
 FROM ${PYTHON_IMAGE} AS runtime
+COPY --from=catalog-tools /opt/catalog-tools /opt/catalog-tools
 RUN useradd --uid 10001 --create-home analytics && \
     mkdir -p /opt/dagster /var/lib/analytics && chown -R analytics /opt/dagster /var/lib/analytics
 COPY --from=build /opt/venv /opt/venv
@@ -71,7 +78,7 @@ COPY deploy/dagster/workspace.yaml /opt/dagster/
 COPY deploy/dagster/check-concurrency.py deploy/dagster/smoke-dagster.py /opt/dagster/
 COPY --chmod=755 scripts/container-entrypoint.sh /usr/local/bin/container-entrypoint
 # What users of this toolkit version may rely on (scripts/contract.py).
-COPY contract.json /opt/analytics/contract.json
+COPY VERSION contract.json /opt/analytics/
 # Transformations: the toolkit's dbt package (ANALYTICS_TOOLKIT_DBT), which a
 # client project installs, and the toolkit-owned dbt targets (DBT_PROFILES_DIR).
 # A client image adds its dbt project at DBT_PROJECT_DIR; this image alone has
