@@ -4,8 +4,8 @@
 
 case "${1:-small}" in
     small) MOVE_DRILL_BYTES=33554432 ;;
-    --lola-size) MOVE_DRILL_BYTES=48700000000 ;;
-    *) echo 'Usage: scripts/platform local lake-move [--lola-size]' >&2; exit 2 ;;
+    --large) MOVE_DRILL_BYTES=48700000000 ;;
+    *) echo 'Usage: scripts/platform local lake-move [--large]' >&2; exit 2 ;;
 esac
 [ "$#" -le 1 ] || exit 2
 export MOVE_DRILL_BYTES

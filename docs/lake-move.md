@@ -97,7 +97,7 @@ allow over 100 GB free there, plus Docker space for images and working files.
 
 ```sh
 DIPPER_DIR=../dipper scripts/platform local lake-move
-DIPPER_DIR=../dipper scripts/platform local lake-move --lola-size
+DIPPER_DIR=../dipper scripts/platform local lake-move --large
 ```
 
 The large run generates at least 48,700,000,000 retained bytes in roughly
