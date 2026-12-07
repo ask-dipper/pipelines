@@ -29,6 +29,11 @@ imports no orchestrator (`tests/test_source_boundary.py`) and keeps no
 cursors, lookbacks, reconciliation, checkpoints, backfills, jobs, schedules
 or client-specific code; client settings arrive as arguments.
 
+A source whose API reads whole calendar days returns
+`kit.windowed.read_days(...)`, a `WindowRead`, so coverage stops at the last
+day that has ended in the API's time zone; do not convert a window to days
+by hand.
+
 `kit.partitioned` and `defs/sources.py` are the reference Dagster consumer,
 discovering each connector's `<connector>/source_declaration.py` (ADR 0070)
 and building one asset per table, daily partitions for windowed tables,

@@ -8,8 +8,11 @@ end)`` reads every day it touches in the shop's time zone, each complete.
 The load then replaces those days of the shop in the table: rows Shopify no
 longer reports for them go, and a day with no rows is left empty. Reading a
 window twice is harmless. Shopify can still revise a day after it ends, so a
-caller rereads recent days. A retention floor excludes earlier shop days
-from both the read and the write. ``day`` stays the shop's calendar date; each row
+caller rereads recent days. Coverage stops at the end of the last shop day
+that had finished when it was read (``kit.windowed.WindowRead``), so a window
+that ends inside a shop day does not claim that day. A retention floor
+excludes earlier shop days from both the read and the write. ``day`` stays
+the shop's calendar date; each row
 also carries the shop's time zone, the day's bounds as UTC instants, and
 whether the day had ended when it was read.
 
@@ -29,7 +32,13 @@ import dlt
 from dlt.extract.source import DltSource
 
 from analytics_ingestion.kit.history_trim import TrimTimeZoneMismatch
-from analytics_ingestion.kit.windowed import Table, WindowedSource
+from analytics_ingestion.kit.windowed import (
+    Table,
+    WindowedSource,
+    WindowRead,
+    complete_day_end,
+    local_days,
+)
 from analytics_ingestion.shopify import finance_model, report_model
 from analytics_ingestion.shopify.client import ExecutionLimits, Transport
 from analytics_ingestion.shopify.extract import Shop
@@ -90,7 +99,7 @@ def windowed(
     ``transport``."""
     source = f"shopify_{kind}"
 
-    def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+    def read(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
         shop = Shop(
             credentials_from_env(env, source),
             REQUIRED_SCOPES,
@@ -104,7 +113,10 @@ def windowed(
         extra: Row = {"shop_id": shop_id}
         if kind == "costs":
             extra["currency_code"] = shop_currency(shop.client)
-        first, last = days(start, end, zone)
+        first, last = local_days(start, end, zone.key)
+        # A shop day still open when read is partial, so coverage stops at
+        # the end of the last one that has finished.
+        ceiling = complete_day_end(first, last, zone.key, min(end, datetime.now(UTC)))
         if retain_from is not None:
             first = max(first, retain_from)
 
@@ -138,7 +150,7 @@ def windowed(
             columns=column_hints(COLUMNS[kind]),
             schema_contract=SCHEMA_CONTRACT,
         )
-        return DltSource(dlt.Schema(source), source, [resource])
+        return WindowRead(DltSource(dlt.Schema(source), source, [resource]), ceiling)
 
     return WindowedSource(source, (table(kind),), read)
 
@@ -157,9 +169,3 @@ def verify_shop_zone(env: Mapping[str, str], source: str, expected: ZoneInfo) ->
 def midnight(day: date, zone: ZoneInfo) -> datetime:
     """The UTC instant ``day`` starts in ``zone``."""
     return datetime.combine(day, day_time(), zone).astimezone(UTC)
-
-
-def days(start: datetime, end: datetime, zone: ZoneInfo) -> tuple[date, date]:
-    """The first and last shop-local day ``[start, end)`` touches."""
-    last = end - timedelta(microseconds=1)
-    return start.astimezone(zone).date(), last.astimezone(zone).date()

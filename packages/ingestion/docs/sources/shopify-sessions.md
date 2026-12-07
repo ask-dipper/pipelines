@@ -157,8 +157,12 @@ In this repository, the reference Dagster consumer (`kit.partitioned`,
   At `daily` or `weekly`, `shopify_<report>_refresh_schedule` reads yesterday
   and today with no daily audit schedule. Every tick draws from a shared
   ShopifyQL budget.
-- Coverage (`shopify_<report>` in `pipelines.coverage`) moves to a window's end
-  once every day through it has loaded.
+- Coverage (`shopify_<report>` in `pipelines.coverage`) moves to the end of
+  the last shop day that had finished when a window read it, once every day
+  through it has loaded. The shop's calendar decides this, not the reporting
+  time zone: a reporting day that ends at 21:00 in the shop reads the shop's
+  day three hours short and does not claim it. `is_day_closed` says the same
+  for one row, so a reader that trusts coverage needs no filter on it.
 
 Backfill every day from `history_start` before turning on the schedule, and
 reload older days when Shopify revises them.
