@@ -31,10 +31,9 @@ from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import RESTAPIConfig
 from requests import Request, Response
 
-from analytics_ingestion.kit.parse import declared, json_object
-from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
+from analytics_ingestion.kit.rest import TableSpec, resource
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource
+from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.okendo.source_declaration import SETTINGS
 
 SOURCE = "okendo"
@@ -95,17 +94,17 @@ FIELDS: dict[str, tuple[TDataType, str]] = {
     "reward__integration": ("text", "Integration that issued the reward."),
     "reward__is_coupon_upgrade": ("bool", "Whether the reward upgraded a coupon."),
 }
-COLUMNS = columns(FIELDS, ("review_id",))
-# The manifest: what this source can load, for any orchestrator.
-TABLES = (
-    Table(
-        REVIEWS,
-        ("review_id",),
-        None,
-        "Every Okendo review, approved, pending and rejected, at its current "
-        "state; each read replaces the table.",
-    ),
+SPEC = TableSpec(
+    REVIEWS,
+    "reviews",
+    FIELDS,
+    ("review_id",),
+    "Every Okendo review, approved, pending and rejected, at its current "
+    "state; each read replaces the table.",
+    selector="reviews",
 )
+# The manifest: what this source can load, for any orchestrator.
+TABLES = (SPEC.manifest,)
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
@@ -126,23 +125,14 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         },
         "resources": [
             statuses(),
-            {
-                "name": REVIEWS,
-                "primary_key": "review_id",
-                "write_disposition": "replace",
-                "columns": COLUMNS,
-                "schema_contract": DECLARED_ONLY,
-                "processing_steps": [{"map": keep}],
-                "endpoint": {
-                    "path": "reviews",
-                    "data_selector": "reviews",
-                    "params": {
-                        "status": "{resources.statuses.status}",
-                        "limit": PAGE_SIZE,
-                        "orderBy": "date asc",
-                    },
+            resource(
+                SPEC,
+                {
+                    "status": "{resources.statuses.status}",
+                    "limit": PAGE_SIZE,
+                    "orderBy": "date asc",
                 },
-            },
+            ),
         ],
     }
     return rest_api_source(config, name=SOURCE)
@@ -152,14 +142,6 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
 def statuses() -> Iterator[list[dict[str, str]]]:
     """The moderation statuses, one list read each."""
     yield [{"status": status} for status in STATUSES]
-
-
-def keep(item: object) -> dict[str, object]:
-    """The declared columns of one review, its objects flattened as dlt would."""
-    review = json_object(item)
-    if review is None or not review.get("reviewId"):
-        raise ValueError("Okendo /reviews returned a review without reviewId")
-    return declared(review, FIELDS)
 
 
 class NextUrl(JSONLinkPaginator):

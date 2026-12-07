@@ -16,7 +16,8 @@ windows it touches; merge keeps one.
 Every row carries ``_synced_at``, when the read that last returned it began.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import cast
 
@@ -32,10 +33,10 @@ from requests import Request, Response
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.schema import DECLARED_ONLY
+from analytics_ingestion.kit.rest import resource
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.roster.source_declaration import SETTINGS
-from analytics_ingestion.roster.tables import TABLES, Table
+from analytics_ingestion.roster.tables import LISTINGS, Listing, row
 
 SOURCE = "roster"
 BASE_URL = "https://api.getroster.com"
@@ -68,40 +69,38 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
             ).session,
         },
         "resources": [
-            resource(table, start, end, synced_at) for table in TABLES.values()
+            _resource(listing, start, end, synced_at) for listing in LISTINGS.values()
         ],
     }
     return rest_api_source(config, name=SOURCE, max_table_nesting=0)
 
 
-def resource(
-    table: Table, start: datetime, end: datetime, synced_at: datetime
+def _resource(
+    listing: Listing, start: datetime, end: datetime, synced_at: datetime
 ) -> EndpointResource:
-    params: dict[str, object] = {"pageSize": table.page_size, **dict(table.params)}
-    if table.filter is not None:
-        params[f"{table.filter}Min"] = iso(start)
-        params[f"{table.filter}Max"] = iso(end)
-    return {
-        "name": table.name,
-        "primary_key": table.key_column,
-        "write_disposition": "replace" if table.filter is None else "merge",
-        "columns": table.columns(),
-        "schema_contract": DECLARED_ONLY,
-        "endpoint": {
-            "path": table.path,
-            "data_selector": table.selector,
-            "paginator": paginator(table),
-            "params": params,
-        },
-        "processing_steps": [{"map": _shape(table, synced_at)}],
-    }
+    spec = listing.spec
+    params: dict[str, object] = {"pageSize": listing.page_size, **dict(listing.params)}
+    if spec.window is not None:
+        params[f"{_filter(spec.window)}Min"] = iso(start)
+        params[f"{_filter(spec.window)}Max"] = iso(end)
+    # A dlt map step takes one argument, since dlt passes ``meta`` to two.
+    paged = replace(spec, paginator=paginator(listing))
+    return resource(paged, params, lambda item: row(spec, item, synced_at))
 
 
-def paginator(table: Table) -> BasePaginator:
-    if table.walks_back and table.filter is not None:
-        return WalkBack(table.name, table.filter, table.page_size)
+def _filter(window: str) -> str:
+    """The window column as Roster names the time it filters by:
+    ``updated_at`` is ``updatedAt``."""
+    first, *rest = window.split("_")
+    return first + "".join(part.capitalize() for part in rest)
+
+
+def paginator(listing: Listing) -> BasePaginator:
+    spec = listing.spec
+    if listing.walks_back and spec.window is not None:
+        return WalkBack(spec.name, _filter(spec.window), listing.page_size)
     return PageNumberPaginator(
-        base_page=1, page_param="pageIndex", total_path=table.total_path
+        base_page=1, page_param="pageIndex", total_path=listing.total_path
     )
 
 
@@ -145,13 +144,8 @@ class WalkBack(BasePaginator):
         request.params = params
 
 
-def _shape(table: Table, synced_at: datetime) -> Callable[[object], dict[str, object]]:
-    """A dlt map step: one argument, since dlt passes ``meta`` to two."""
-    return lambda item: table.row(item, synced_at)
-
-
 ROSTER = windowed.WindowedSource(
     SOURCE,
-    tuple(table.manifest for table in TABLES.values()),
+    tuple(listing.spec.manifest for listing in LISTINGS.values()),
     read,
 )

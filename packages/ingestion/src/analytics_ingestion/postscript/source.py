@@ -41,7 +41,7 @@ Postscript's times carry no offset; they are UTC.
 ``postscript.json`` holds the shop's private API key.
 """
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
@@ -53,10 +53,11 @@ from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 from requests import Request, Response
 
-from analytics_ingestion.kit.parse import declared, json_object
-from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
+from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.rest import TableSpec, resource
+from analytics_ingestion.kit.schema import Fields
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
+from analytics_ingestion.kit.windowed import WindowedSource, utc_text
 from analytics_ingestion.postscript.source_declaration import SETTINGS
 
 SOURCE = "postscript"
@@ -101,30 +102,39 @@ KEYWORD_FIELDS: Fields = {
     "updated_at": ("timestamp", "When the keyword last changed."),
 }
 
-# The manifest: what this source can load, for any orchestrator.
-TABLES = (
-    Table(
-        SUBSCRIBERS,
-        KEY,
-        window_field="updated_at",
-        description="Postscript SMS subscribers by update time, each at its "
-        "latest state, opted out ones included.",
-    ),
-    Table(
-        SUBSCRIBER_IDS,
-        KEY,
-        None,
-        "Every subscriber Postscript has now; subscribers it no longer lists "
-        "are deleted.",
-        prunes=SUBSCRIBERS,
-    ),
-    Table(
-        KEYWORDS,
-        KEY,
-        None,
-        "The shop's Postscript keywords as they are now.",
-    ),
+SUBSCRIBER_SPEC = TableSpec(
+    SUBSCRIBERS,
+    "subscribers",
+    SUBSCRIBER_FIELDS,
+    KEY,
+    "Postscript SMS subscribers by update time, each at its "
+    "latest state, opted out ones included.",
+    window="updated_at",
+    selector="subscribers",
+    parallelized=True,
 )
+SUBSCRIBER_ID_SPEC = TableSpec(
+    SUBSCRIBER_IDS,
+    "subscribers",
+    SUBSCRIBER_ID_FIELDS,
+    KEY,
+    "Every subscriber Postscript has now; subscribers it no longer lists are deleted.",
+    selector="subscribers",
+    prunes=SUBSCRIBERS,
+    parallelized=True,
+)
+KEYWORD_SPEC = TableSpec(
+    KEYWORDS,
+    "keywords",
+    KEYWORD_FIELDS,
+    KEY,
+    "The shop's Postscript keywords as they are now.",
+    selector="keywords",
+    paginator="single_page",
+)
+SPECS = (SUBSCRIBER_SPEC, SUBSCRIBER_ID_SPEC, KEYWORD_SPEC)
+# The manifest: what this source can load, for any orchestrator.
+TABLES = tuple(spec.manifest for spec in SPECS)
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
@@ -142,21 +152,9 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         "resources": [
             _slices("updates", start, end, UPDATE_SLICE),
             _slices("joins", FIRST_JOIN, _tomorrow(), JOIN_SLICE),
-            _subscribers(SUBSCRIBERS, SUBSCRIBER_FIELDS, "updates", "updated_at"),
-            _subscribers(SUBSCRIBER_IDS, SUBSCRIBER_ID_FIELDS, "joins", "created_at"),
-            {
-                "name": KEYWORDS,
-                "primary_key": list(KEY),
-                "write_disposition": "replace",
-                "columns": columns(KEYWORD_FIELDS, KEY),
-                "schema_contract": DECLARED_ONLY,
-                "endpoint": {
-                    "path": "keywords",
-                    "data_selector": "keywords",
-                    "paginator": "single_page",
-                },
-                "processing_steps": [{"map": _keep(KEYWORDS, KEYWORD_FIELDS)}],
-            },
+            _subscribers(SUBSCRIBER_SPEC, "updates", "updated_at"),
+            _subscribers(SUBSCRIBER_ID_SPEC, "joins", "created_at"),
+            resource(KEYWORD_SPEC, {}),
         ],
     }
     return rest_api_source(config, name=SOURCE)
@@ -188,41 +186,14 @@ def _tomorrow() -> datetime:
     return today + timedelta(days=1)
 
 
-def _subscribers(
-    name: str, fields: Fields, slices: str, field: str
-) -> EndpointResource:
+def _subscribers(spec: TableSpec, slices: str, field: str) -> EndpointResource:
     """Subscribers whose ``field`` falls in each of ``slices``, page by
     page, several slices at once."""
-    return {
-        "name": name,
-        "primary_key": list(KEY),
-        "write_disposition": "merge" if name == SUBSCRIBERS else "replace",
-        "columns": columns(fields, KEY),
-        "schema_contract": DECLARED_ONLY,
-        "parallelized": True,
-        "endpoint": {
-            "path": "subscribers",
-            "data_selector": "subscribers",
-            "params": {
-                f"{field}__gte": f"{{resources.{slices}.gte}}",
-                f"{field}__lt": f"{{resources.{slices}.lt}}",
-            },
-        },
-        "processing_steps": [{"map": _keep(name, fields)}],
+    params = {
+        f"{field}__gte": f"{{resources.{slices}.gte}}",
+        f"{field}__lt": f"{{resources.{slices}.lt}}",
     }
-
-
-def _keep(name: str, fields: Fields) -> Callable[[object], dict[str, object]]:
-    """A dlt map step: the declared columns of one record, its objects
-    flattened as dlt would."""
-
-    def keep(item: object) -> dict[str, object]:
-        record = json_object(item)
-        if record is None or not record.get("id"):
-            raise ValueError(f"Postscript {name} returned a record without an id")
-        return declared(record, fields)
-
-    return keep
+    return resource(spec, params)
 
 
 class PsIdPages(BasePaginator):

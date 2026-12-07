@@ -11,11 +11,9 @@ customer's id is kept. Times are UTC. A day Rivo writes in words
 (``October 06, 2027``) loads as a date.
 """
 
-from dataclasses import dataclass
-
 from dlt.common.data_types import TDataType
 
-from analytics_ingestion.kit import windowed
+from analytics_ingestion.kit.rest import TableSpec
 from analytics_ingestion.kit.schema import Fields
 
 KEY = ("id",)
@@ -27,21 +25,6 @@ _BOOL: TDataType = "bool"
 _JSON: TDataType = "json"
 _NUMBER: TDataType = "decimal"
 _DAY: TDataType = "date"
-
-
-@dataclass(frozen=True)
-class Spec:
-    """One Rivo list and the table it loads; ``window`` None is a snapshot."""
-
-    name: str
-    path: str
-    fields: Fields
-    description: str
-    window: str | None = None
-
-    @property
-    def manifest(self) -> windowed.Table:
-        return windowed.Table(self.name, KEY, self.window, self.description)
 
 
 POINTS_EVENT_FIELDS: Fields = {
@@ -263,72 +246,88 @@ METRIC_FIELDS: Fields = {
 }
 
 SPECS = (
-    Spec(
+    TableSpec(
         "points_events",
         "points_events",
         POINTS_EVENT_FIELDS,
+        KEY,
         "Rivo's points ledger by time applied: every earn, spend, expiry and "
         "revocation, one row an event.",
         window="applied_at",
     ),
-    Spec(
+    TableSpec(
         "widget_events",
         "widget_events",
         WIDGET_EVENT_FIELDS,
+        KEY,
         "Views, clicks and dismissals of Rivo's referral widgets, by time.",
         window="time_at",
     ),
-    Spec(
+    TableSpec(
         "metrics",
         "analytics/metrics",
         METRIC_FIELDS,
+        KEY,
         "Rivo's program analytics by period start, such as participation "
         "rate and member AOV, at their latest computation.",
         window="started_at",
     ),
-    Spec(
+    TableSpec(
         "customers",
         "customers",
         CUSTOMER_FIELDS,
+        KEY,
         "Every Rivo customer now, members and guests, with points balance "
         "and VIP tier.",
     ),
-    Spec(
+    TableSpec(
         "points_redemptions",
         "points_redemptions",
         REDEMPTION_FIELDS,
+        KEY,
         "Every reward redeemed with points, with its code and whether it was "
         "used, refunded or revoked, as it is now.",
     ),
-    Spec(
+    TableSpec(
         "referrals",
         "referrals",
         REFERRAL_FIELDS,
+        KEY,
         "Every referral, with its status and codes, as it is now.",
     ),
-    Spec(
+    TableSpec(
         "vip_tier_memberships",
         "vip_tier_memberships",
         VIP_TIER_MEMBERSHIP_FIELDS,
+        KEY,
         "Every customer's VIP tier memberships, current and ended.",
     ),
-    Spec("rewards", "rewards", REWARD_FIELDS, "The program's rewards as they are now."),
-    Spec(
+    TableSpec(
+        "rewards",
+        "rewards",
+        REWARD_FIELDS,
+        KEY,
+        "The program's rewards as they are now.",
+    ),
+    TableSpec(
         "vip_tiers",
         "vip_tiers",
         VIP_TIER_FIELDS,
+        KEY,
         "The program's VIP tiers as they are now.",
     ),
-    Spec(
+    TableSpec(
         "earning_rules",
         "earning_rules",
         EARNING_RULE_FIELDS,
+        KEY,
         "The program's ways to earn points as they are now.",
     ),
-    Spec(
+    TableSpec(
         "referral_campaigns",
         "referral_campaigns",
         REFERRAL_CAMPAIGN_FIELDS,
+        KEY,
         "The program's referral campaigns as they are now.",
     ),
 )

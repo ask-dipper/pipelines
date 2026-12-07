@@ -262,5 +262,5 @@ def test_a_record_without_its_key_fails_the_window(
     roster = FakeRoster().install(throttled_adapter)
     del roster.contacts[0]["contactId"]
 
-    with pytest.raises(PipelineStepFailed, match="without contactId"):
+    with pytest.raises(PipelineStepFailed, match="without contact_id"):
         _ = load(ROSTER, environment(tmp_path), (START, END))

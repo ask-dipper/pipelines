@@ -5,7 +5,6 @@ from datetime import timedelta
 
 from analytics_client_config import ClientConfig
 
-from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
@@ -29,9 +28,7 @@ SETTINGS = SettingsFile(
 def _declared() -> Declared:
     from analytics_ingestion.rivo import tables as rivo_tables
 
-    return {
-        spec.name: columns(spec.fields, rivo_tables.KEY) for spec in rivo_tables.SPECS
-    }
+    return {spec.name: spec.columns() for spec in rivo_tables.SPECS}
 
 
 def _loader(
