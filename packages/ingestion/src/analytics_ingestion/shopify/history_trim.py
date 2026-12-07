@@ -11,7 +11,13 @@ from zoneinfo import ZoneInfo
 
 from dlt.destinations.sql_client import SqlClientBase
 
-from analytics_ingestion.kit.history_trim import HistoryTrim, Predicate, Trim, tables
+from analytics_ingestion.kit.history_trim import (
+    HistoryTrim,
+    Predicate,
+    Trim,
+    TrimTimeZoneMismatch,
+    tables,
+)
 from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.order_source import TABLES
 from analytics_ingestion.shopify.report_source import table, verify_shop_zone
@@ -49,7 +55,20 @@ def _orders(sql: SqlClientBase[object], trim: Trim) -> dict[str, Predicate]:
     return chosen
 
 
-ORDERS = HistoryTrim(_orders)
+ORDERS = HistoryTrim(
+    _orders,
+    warnings=(
+        (
+            "An earlier order and its details go even if the order was refunded "
+            "in the retained period."
+        ),
+        (
+            "Some returning customers will count as new. Order counts restart with "
+            "retained history, and comparisons against removed years are no longer "
+            "supported."
+        ),
+    ),
+)
 
 
 def _check_zone(sql: SqlClientBase[object], relation: str, zone: ZoneInfo) -> None:
@@ -58,7 +77,9 @@ def _check_zone(sql: SqlClientBase[object], relation: str, zone: ZoneInfo) -> No
         zone.key,
     )
     if mismatch:
-        raise ValueError(f"The report's shop time zone does not match {zone.key}")
+        raise TrimTimeZoneMismatch(
+            f"The report's shop time zone does not match {zone.key}"
+        )
 
 
 def report(kind: ReportKind) -> HistoryTrim:

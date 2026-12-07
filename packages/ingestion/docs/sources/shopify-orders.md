@@ -89,7 +89,9 @@ window. Any caller loads it with `kit.windowed.load(windowed(), env,
 version or evidence.
 
 A history trim (`shopify.history_trim`) deletes by date in the warehouse and
-asks Shopify nothing. It removes `orders` rows placed before the cutoff, their
+asks Shopify nothing. The trim contract lists the reporting consequences under
+`drop_jobs.jobs.source_history_trim.warnings` for callers to show before confirmation.
+It removes `orders` rows placed before the cutoff, their
 nested rows, and those orders' `order_ids` rows. An `order_ids` row whose
 order never loaded into `orders` stays until the next load replaces the list.
 That is safe: pruning deletes only `orders` rows missing from `order_ids`, so

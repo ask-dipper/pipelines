@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 import dlt
 from dlt.extract.source import DltSource
 
+from analytics_ingestion.kit.history_trim import TrimTimeZoneMismatch
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.shopify import finance_model, report_model
 from analytics_ingestion.shopify.client import ExecutionLimits, Transport
@@ -148,7 +149,9 @@ def verify_shop_zone(env: Mapping[str, str], source: str, expected: ZoneInfo) ->
     shop = Shop(credentials, REQUIRED_SCOPES, LIMITS, None, time.sleep)
     _, found = report_shop(shop.client)
     if found.key != expected.key:
-        raise ValueError(f"The report's shop time zone does not match {expected.key}")
+        raise TrimTimeZoneMismatch(
+            f"The report's shop time zone does not match {expected.key}"
+        )
 
 
 def midnight(day: date, zone: ZoneInfo) -> datetime:

@@ -204,6 +204,7 @@ def test_a_report_trim_checks_the_shop_time_zone(
     tags = {**TAGS, EXCLUSIVE_RESOURCE: resource_tag("shopify_sessions")}
     with (
         dg.instance_for_test() as instance,
-        pytest.raises(dg.Failure, match="shop time zone does not match"),
+        pytest.raises(dg.Failure, match="shop time zone does not match") as refused,
     ):
         _ = module.job.execute_in_process(instance=instance, tags=tags, run_config=ask)
+    assert refused.value.metadata["refusal_kind"].value == "time_zone_mismatch"
