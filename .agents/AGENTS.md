@@ -51,7 +51,7 @@ Dipper. Its `pnpm e2e` verifies compatibility and does not gate Pipelines merges
   tooling. Use the repository ADR skill for architectural decisions.
 - For nontrivial behavior changes, start with a meaningful failing test. Run relevant checks in the
   owning component's container and update its docs. `scripts/check-python.sh` holds the Python gates.
-- No check runs on a branch or pull request, only on main after the merge: never wait for CI there.
+- A branch or pull request starts no check; main does after the merge. Don't wait for CI unasked.
   While fixing, rerun only the failing test; run `scripts/platform local check` once at most.
 - For documentation-only changes, verify paths, links, and instruction symlinks.
   Report checks actually run and distinguish local validation from deployment.
