@@ -478,16 +478,25 @@ All source settings files mount from the same host folder. See
 [Getting source credentials](../../packages/ingestion/docs/credentials/README.md)
 for file names, including those scoped to a connection, and required keys.
 
-Keep the folder outside the checkout, readable only by you. Put each file in
-place yourself: write it by hand, or render it from your own password manager
-outside the checkout. The repository holds no secret templates or secret-manager
-commands ([ADR 0032](../../docs/adrs/0032-read-secrets-from-environment-files.md)).
-Create the files with `umask 077`:
+Keep the folder outside the checkout and private to the credential owner and
+Pipelines’ ingestion process. Put each file in place yourself: write it by hand,
+or render it from your own password manager outside the checkout. The repository
+holds no secret templates or secret-manager commands
+([ADR 0032](../../docs/adrs/0032-read-secrets-from-environment-files.md)).
+Start by creating the files with `umask 077`:
 
 ```sh
 mkdir -p ~/.config/analytics-platform/local/sources && chmod 700 ~/.config/analytics-platform/local/sources
 (umask 077; ${EDITOR:-vi} ~/.config/analytics-platform/local/sources/shopify.json)
 ```
+
+On a Linux Docker host where ingestion and the credential owner run as different
+users, assign the folder and each settings file to the dedicated ingestion group
+(usually host GID `10001`; use the mapped GID if Docker remaps users). Set the
+folder to `2750` and the settings files to `0640`. The folder’s leading `2` makes
+new files inherit its group; it does not grant group read access by itself.
+Use `test -r` inside the ingestion container to verify the mounted file is readable
+without opening it. Do not grant access to other users or mount the folder writable.
 
 Copy `.env.local.example` to the ignored `deploy/compose/.env.local` and add
 the folder; the `local` target reads that file automatically. List the sources
