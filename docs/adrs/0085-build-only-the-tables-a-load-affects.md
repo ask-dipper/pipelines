@@ -42,9 +42,10 @@ Both now have an answer that needs no new bookkeeping in Dagster:
   has no mark. The operation also prints the project's tables that are in the
   warehouse.
 - **A successful build keeps the marks it read**, and the date in the
-  client's reporting time zone, beside the manifest 0079 keeps. The marks are
-  read before the build, so a load that lands during a build changes the mark
-  and the next build builds its tables again.
+  client's reporting time zone when it read them, beside the manifest 0079
+  keeps. Both are read before the build. So a load that lands during a build
+  changes the mark and the next build builds its tables again, and a build
+  that ends after midnight is still the earlier day's.
 - **A build the sensor starts leaves a table in place** when the table is in
   the warehouse, the kept build built it, and nothing upstream of it can have
   changed: every source upstream of it, through dbt's graph, has a mark equal

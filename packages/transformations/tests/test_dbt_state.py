@@ -426,3 +426,25 @@ def test_only_a_run_with_the_sensors_tag_leaves_tables(
     ]
     kept = output.step_output_data.metadata["kept_tables"]
     assert kept == dg.MetadataValue.int(left)
+
+
+def test_a_build_that_ends_on_the_next_day_is_kept_as_of_its_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database, env = _with_tables(tmp_path)
+    _ = dbt_build.build(env, by_sensor=True)
+    # The day changes while the second build runs: after it first asks.
+    days = iter(["2026-07-04"])
+
+    def today(_: object) -> str:
+        return next(days, "2026-07-05")
+
+    for module in (dbt_build, dbt_state):
+        monkeypatch.setattr(module, "today", today)
+    _ = dbt_build.build(env, by_sensor=True)
+    _mark_tables(database)
+
+    built = dbt_build.build(env, by_sensor=True)
+
+    assert built.kept_tables == 0
+    assert _marked_tables(database) == set()

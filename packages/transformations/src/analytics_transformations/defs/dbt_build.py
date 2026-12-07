@@ -34,7 +34,7 @@ the startable tag that Dagster's API reports to tools such as Dipper.
 import os
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -266,7 +266,7 @@ def _after_loads(env: Mapping[str, str], read: Read, by_sensor: bool) -> AfterLo
     kept = last_build(env, where, where.namespace)
     if kept is None or not narrowable(manifest) or not same_macros(manifest, kept):
         return AfterLoads(EVERYTHING)
-    if by_sensor and kept.day == today(env):
+    if by_sensor and kept.day == read.skipped.day:
         return unchanged(manifest, kept, read.skipped)
     return unchanged_views(manifest, kept, read.skipped)
 
@@ -288,7 +288,9 @@ def build(
         plan = AfterLoads(EVERYTHING)
         try:
             parse_build(dbt_env, where)
+            # The day is read once, before the build: see ``dbt_state.keep``.
             skipped = unloaded(dbt_env, where, views=ref is None)
+            skipped = replace(skipped, day=today(dbt_env))
             manifest = read_json(where.target / "manifest.json")
             reject_skipped_dependents(manifest, skipped)
             if ref is None:

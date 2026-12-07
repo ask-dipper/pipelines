@@ -176,13 +176,15 @@ class Unloaded:
     such as ``source:klaviyo.events``, and the toolkit models built on them.
     ``views`` are the project's views already in the warehouse, when asked for.
     With them come ``present_tables``, its tables there, and ``loads``, the
-    load mark of each source whose raw datasets keep a load log (ADR 0085)."""
+    load mark of each source whose raw datasets keep a load log. A build
+    adds ``day``, the reporting date when it read them (ADR 0085)."""
 
     tables: tuple[str, ...] = ()
     models: tuple[str, ...] = ()
     views: tuple[str, ...] = ()
     present_tables: tuple[str, ...] = ()
     loads: Mapping[str, str] = field(default_factory=dict[str, str])
+    day: str = ""
 
     def exclude(self) -> list[str]:
         """dbt selectors that leave out each table's toolkit descendants,

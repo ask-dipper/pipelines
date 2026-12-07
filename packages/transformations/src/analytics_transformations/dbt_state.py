@@ -76,8 +76,8 @@ class KeptBuild:
     """A copy of the last successful build's manifest, for dbt's ``--state``,
     the toolkit models that build left out, and what dbt does not compare:
     the nodes each node read and its tags, and each macro's SQL. ``loads``
-    is the load mark that build read for each source and ``day`` its date in
-    the reporting time zone (ADR 0085)."""
+    is the load mark that build read for each source and ``day`` the date
+    in the reporting time zone when it read them (ADR 0085)."""
 
     folder: Path
     skipped: tuple[str, ...]
@@ -145,7 +145,9 @@ def keep(
         "settings": settings(env, where),
         "skipped_models": list(skipped.models),
         "loads": dict(skipped.loads),
-        "day": today(env),
+        # When the build read the marks: one that ends on the next day is
+        # still that day's, so the next day's first build builds every table.
+        "day": skipped.day,
     }
     _replace(parsed, folder / MANIFEST)
     record = where.target / BUILD
@@ -195,7 +197,7 @@ def last_build(
     # A build kept before ADR 0085 has neither: it leaves no table in place.
     marks = mapping(built.get("loads") or {})
     loads = {id_: text(mark) for id_, mark in marks.items()}
-    day = text(built.get("day") or "")
+    day = str(built.get("day") or "")
     return KeptBuild(into, skipped, invocation, uncompared, macros, loads, day)
 
 
