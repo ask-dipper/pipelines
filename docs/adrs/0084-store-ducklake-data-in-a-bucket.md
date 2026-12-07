@@ -50,14 +50,16 @@ file count. Provider mode leaves the generated benchmark prefix for inspection.
 
 ### Synthetic measurements
 
-One Cloud rehearsal used a fresh Postgres catalog for each mode, the same
+Each rehearsal used a fresh Postgres catalog for each mode, the same
 2,002 Shopify orders, a single Dagster run at a time and the sample client's
 dbt project. Elapsed times include the run launch and status polling.
 
-| Parquet location | Load | dbt build |
-| --- | ---: | ---: |
-| Local Docker volume | 36 s | 68 s |
-| rclone S3 fixture on the same Docker network | 37 s | 65 s |
+| Test host | Parquet location | Load | dbt build |
+| --- | --- | ---: | ---: |
+| Cloud | Local Docker volume | 36 s | 68 s |
+| Cloud | rclone S3 fixture on the Docker network | 37 s | 65 s |
+| Operator workstation | Local Docker volume | 15 s | 20 s |
+| Operator workstation | rclone S3 fixture on the Docker network | 22 s | 23 s |
 
 The stand-in exercises protocol compatibility. Regional provider timings
 and enforcement of the provider's read-only policy await the operator run.

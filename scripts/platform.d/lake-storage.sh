@@ -147,3 +147,4 @@ for lake_mode in disk bucket; do
     lake_down
     lake_active=
 done
+echo "DuckLake storage rehearsal passed on disk and in the bucket."

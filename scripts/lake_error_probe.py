@@ -28,6 +28,7 @@ def query_errors(env: dict[str, str], work: Path) -> str:
         ["analytics-dbt", "show", "--inline", query],
         env=env
         | {
+            "DBT_NAMESPACE": "storage_probe",
             "DBT_LOG_PATH": str(work / "logs"),
             "DBT_TARGET_PATH": str(work / "target"),
             "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
@@ -67,7 +68,7 @@ def main() -> None:
             assert "Object storage request failed" in output or "HTTP" in output, (
                 "Expected an object-store error"
             )
-    print("Failed bucket reads kept credentials out of errors and dbt artifacts.")
+    print("Verified that bucket errors and dbt artifacts omit S3 settings.")
 
 
 if __name__ == "__main__":
