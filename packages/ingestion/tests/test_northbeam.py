@@ -17,7 +17,7 @@ from requests.adapters import HTTPAdapter
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.northbeam import source as northbeam
 from analytics_ingestion.northbeam.source import CSV_FIELDS, windowed
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import NORTHBEAM_CLIENT, NORTHBEAM_KEY, write_settings
 
 API = "api.northbeam.io"
@@ -26,7 +26,6 @@ ZONE = "America/Los_Angeles"
 # 2026-11-01 and 2026-11-02 in Los Angeles.
 START = datetime(2026, 11, 1, 7, tzinfo=UTC)
 END = datetime(2026, 11, 3, 8, tzinfo=UTC)
-DATABASE = "state/northbeam/local/northbeam.duckdb"
 MODELS = [
     {"id": "last_touch", "name": "Last touch"},
     {"id": "northbeam_custom__va", "name": "Clicks + Modeled Views"},
@@ -168,7 +167,7 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> Fake:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql)
+    return source_rows(root, "northbeam", sql)
 
 
 SOURCE = windowed(ZONE)

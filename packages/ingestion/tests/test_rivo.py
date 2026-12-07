@@ -13,14 +13,13 @@ from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.rivo.source import RIVO
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import RIVO_KEY, write_settings
 
 HOST = "developer-api.rivo.io"
 PREFIX = "/merchant_api/v1/"
 START = datetime(2026, 11, 18, 7, tzinfo=UTC)
 END = datetime(2026, 11, 19, 7, tzinfo=UTC)
-DATABASE = "state/rivo/local/rivo.duckdb"
 WINDOWS = {
     "points_events": "applied_at",
     "widget_events": "time_at",
@@ -126,7 +125,7 @@ def customer(key: int, points: int = 120) -> Record:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql)
+    return source_rows(root, "rivo", sql)
 
 
 @pytest.fixture(autouse=True)

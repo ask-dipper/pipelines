@@ -8,7 +8,7 @@ import pytest
 from analytics_ingestion.meta_ads.fields import OBJECTS_SOURCE, SOURCE_TABLES
 from analytics_ingestion.meta_ads.source import tables_for
 from tests import test_meta_ads as meta
-from tests.duckdb_reads import raw_count, raw_rows
+from tests.duckdb_reads import raw_count, raw_file, raw_rows
 from tests.meta_fakes import freeze_meta_clock
 
 
@@ -32,7 +32,7 @@ def test_an_empty_meta_ad_account_has_every_table(
     for source_name, top_level in SOURCE_TABLES.items():
         _ = meta.load(tmp_path, meta.Meta(), source_name=source_name)
         found = tables(
-            tmp_path / f"state/{source_name}/local/{source_name}.duckdb",
+            raw_file(tmp_path, source_name),
             f"raw_{source_name}",
         )
         nested = [name for table in tables_for(source_name) for name in table.nested]

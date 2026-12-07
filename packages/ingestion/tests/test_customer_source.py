@@ -20,14 +20,13 @@ from tests.customer_fakes import (
     customer,
     metafield,
 )
-from tests.duckdb_reads import raw_count, raw_rows
+from tests.duckdb_reads import raw_count, raw_file, source_rows
 from tests.no_sleep import no_sleep
 from tests.shopify_fakes import at
 from tests.source_environment import write_settings
 
 START = at("2026-10-01T00:00:00Z")
 END = at("2026-10-01T01:00:00Z")
-DATABASE = "state/shopify_customers/local/shopify_customers.duckdb"
 FIRST = "gid://shopify/Customer/1"
 APPROVED = frozenset(
     {("custom", "birthday"), *(("custom", f"k{n}") for n in range(1, 131))}
@@ -46,7 +45,7 @@ def run(
 
 
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql, *args)
+    return source_rows(root, "shopify_customers", sql, *args)
 
 
 def ids(root: Path) -> list[tuple[object, ...]]:
@@ -54,7 +53,9 @@ def ids(root: Path) -> list[tuple[object, ...]]:
 
 
 def count(root: Path, table: str) -> int:
-    return raw_count(root / DATABASE, f"raw_shopify_customers.{table}")
+    return raw_count(
+        raw_file(root, "shopify_customers"), f"raw_shopify_customers.{table}"
+    )
 
 
 def test_a_load_keeps_each_profile_with_every_child(tmp_path: Path) -> None:

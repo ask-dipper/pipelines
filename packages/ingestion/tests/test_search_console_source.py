@@ -13,14 +13,13 @@ from analytics_ingestion.google_search_console import source as gsc
 from analytics_ingestion.kit.windowed import Metadata, local_days
 from analytics_ingestion.kit.windowed import load as load_window
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.search_console_fakes import SITE_URL, TOKEN, FakeSearchConsole
 from tests.source_environment import write_settings
 
 # One Pacific day: 2026-07-22 00:00 to 24:00 in Los Angeles.
 START = datetime(2026, 7, 22, 7, tzinfo=UTC)
 END = datetime(2026, 7, 23, 7, tzinfo=UTC)
-DATABASE = "state/google_search_console/local/google_search_console.duckdb"
 DATASET = "raw_google_search_console"
 
 
@@ -44,7 +43,7 @@ def token(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql)
+    return source_rows(root, "google_search_console", sql)
 
 
 def test_a_window_reads_every_report_page_for_its_pacific_days(

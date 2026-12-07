@@ -11,7 +11,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import Metadata, load
 from analytics_ingestion.shopify.inventory_source import TABLES, windowed
-from tests.duckdb_reads import raw_count, raw_rows
+from tests.duckdb_reads import raw_count, raw_file, source_rows
 from tests.inventory_fakes import (
     FakeInventoryShop,
     item,
@@ -25,7 +25,6 @@ from tests.shopify_fakes import SHOP, at
 from tests.source_environment import write_settings
 
 WINDOW = (datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 2, tzinfo=UTC))
-DATABASE = "state/shopify_inventory/local/shopify_inventory.duckdb"
 LEVEL = "gid://shopify/InventoryLevel/1?inventory_item_id=1"
 
 
@@ -37,11 +36,13 @@ def run(
 
 
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql, *args)
+    return source_rows(root, "shopify_inventory", sql, *args)
 
 
 def count(root: Path, table: str) -> int:
-    return raw_count(root / DATABASE, f"raw_shopify_inventory.{table}")
+    return raw_count(
+        raw_file(root, "shopify_inventory"), f"raw_shopify_inventory.{table}"
+    )
 
 
 def shop() -> FakeInventoryShop:

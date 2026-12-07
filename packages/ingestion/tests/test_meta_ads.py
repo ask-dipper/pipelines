@@ -19,7 +19,7 @@ from analytics_ingestion.meta_ads.fields import (
     OBJECTS_SOURCE,
 )
 from analytics_ingestion.meta_ads.source import MetaApiError, windowed_source
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.meta_fakes import Meta, Row, decoded, freeze_meta_clock, meta_error
 from tests.source_environment import write_settings
 
@@ -150,7 +150,7 @@ def load(
 def rows(
     root: Path, sql: str, source_name: str = OBJECTS_SOURCE
 ) -> list[tuple[object, ...]]:
-    return raw_rows(root / f"state/{source_name}/local/{source_name}.duckdb", sql)
+    return source_rows(root, source_name, sql)
 
 
 def test_reads_every_page_of_the_objects_changed_in_the_window(

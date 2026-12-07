@@ -23,7 +23,7 @@ from analytics_ingestion.kit.settings_file import SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource, load
 from tests.client_files import client
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import SETTINGS, SHEETS_CONNECTION, write_settings
 
 HOST = "sheets.googleapis.com"
@@ -135,9 +135,7 @@ def rows(
     root: Path, sql: str, name: str = SHEETS_CONNECTION
 ) -> list[tuple[object, ...]]:
     """``sql`` against connection ``name``'s local raw file, ``raw_<name>``."""
-    return raw_rows(
-        root / f"state/google_sheets_{name}/local/google_sheets_{name}.duckdb", sql
-    )
+    return source_rows(root, f"google_sheets.{name}", sql)
 
 
 def snapshot(tabs: tuple[SheetTab, ...]) -> WindowedSource:

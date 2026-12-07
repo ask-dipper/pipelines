@@ -13,7 +13,7 @@ from analytics_ingestion.kit.windowed import Metadata, load
 from analytics_ingestion.shopify import extract
 from analytics_ingestion.shopify.product_source import TABLES, windowed
 from tests.customer_fakes import metafield
-from tests.duckdb_reads import raw_count, raw_rows
+from tests.duckdb_reads import raw_count, raw_file, source_rows
 from tests.no_sleep import no_sleep
 from tests.product_fakes import (
     FakeCatalogShop,
@@ -27,7 +27,6 @@ from tests.shopify_fakes import SHOP
 from tests.source_environment import write_settings
 
 WINDOW = (datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 2, tzinfo=UTC))
-DATABASE = "state/shopify_products/local/shopify_products.duckdb"
 PRODUCT_1 = "gid://shopify/Product/1"
 
 
@@ -37,11 +36,13 @@ def run(root: Path, shop: FakeCatalogShop, tables: list[str] | None = None) -> M
 
 
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql, *args)
+    return source_rows(root, "shopify_products", sql, *args)
 
 
 def count(root: Path, table: str) -> int:
-    return raw_count(root / DATABASE, f"raw_shopify_products.{table}")
+    return raw_count(
+        raw_file(root, "shopify_products"), f"raw_shopify_products.{table}"
+    )
 
 
 def test_a_load_keeps_every_record_with_every_child(tmp_path: Path) -> None:

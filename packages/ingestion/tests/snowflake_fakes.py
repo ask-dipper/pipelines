@@ -10,6 +10,7 @@ from analytics_client_config import SnowflakeConnection, SqlTable
 
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.snowflake import source as module
+from tests import duckdb_reads
 from tests.source_environment import SETTINGS
 
 TABLES = {
@@ -41,7 +42,7 @@ def environment(root: Path) -> dict[str, str]:
 
 def raw_file(root: Path) -> Path:
     """The local raw file local dbt attaches (ADR 0029)."""
-    return root / "state" / "snowflake_heap" / "local" / "snowflake_heap.duckdb"
+    return duckdb_reads.raw_file(root, "snowflake.heap")
 
 
 class FakeSnowflake:

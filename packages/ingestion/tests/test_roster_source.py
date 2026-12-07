@@ -10,6 +10,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.roster.source import ROSTER
 from tests.conftest import ThrottledAdapter
+from tests.duckdb_reads import raw_file
 from tests.roster_fakes import (
     END,
     START,
@@ -177,7 +178,7 @@ def test_a_dataset_from_before_the_move_still_loads(
     """Before the source moved to windows, a reread kept confirmed deletions in
     a ``deletions`` table of its own shape; it stays, and nothing writes it."""
     env = environment(tmp_path)
-    database = tmp_path / "state/roster/local/roster.duckdb"
+    database = raw_file(tmp_path, "roster")
     database.parent.mkdir(parents=True)
     with duckdb.connect(str(database)) as db:
         _ = db.execute(

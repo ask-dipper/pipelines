@@ -12,13 +12,12 @@ import requests
 from analytics_ingestion.fairing.source import FAIRING
 from analytics_ingestion.kit.windowed import load
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import FAIRING_KEY, write_settings
 
 HOST = "app.fairing.co"
 START = datetime(2026, 11, 1, tzinfo=UTC)
 END = datetime(2026, 11, 2, tzinfo=UTC)
-DATABASE = "state/fairing/local/fairing.duckdb"
 Record = dict[str, object]
 
 
@@ -99,7 +98,7 @@ def question(question_id: int) -> Record:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql)
+    return source_rows(root, "fairing", sql)
 
 
 def test_a_window_reads_responses_updated_in_it_page_by_page(

@@ -20,7 +20,7 @@ from analytics_ingestion.shopify.jsonvalue import JsonObject, objects
 from analytics_ingestion.shopify.model import NESTED_TABLES
 from analytics_ingestion.shopify.order_source import windowed
 from analytics_ingestion.shopify.queries import ID_PAGE_SIZE, PAGE_SIZE
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.no_sleep import no_sleep
 from tests.shopify_fakes import SHOP, FakeShop, line, money, order, refund
 from tests.source_environment import write_settings
@@ -28,7 +28,6 @@ from tests.test_shopify_economics import rich_shop, sale, shipping
 
 WINDOW = (datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 1, 1, tzinfo=UTC))
 NARROW = (datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 1, 0, 10, tzinfo=UTC))
-DATABASE = "state/shopify_orders/local/shopify_orders.duckdb"
 
 
 def run(
@@ -42,7 +41,7 @@ def run(
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql.replace("{s}", "raw_shopify_orders"))
+    return source_rows(root, "shopify_orders", sql.replace("{s}", "raw_shopify_orders"))
 
 
 def minute(n: int) -> str:
