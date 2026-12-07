@@ -32,6 +32,7 @@ from typing import NoReturn
 
 from analytics_client_config import ENVIRONMENTS, ConfigError, load
 from analytics_client_config.ducklake_storage import (
+    DATA_PATH,
     Bucket,
     read_settings,
     storage_location,
@@ -88,7 +89,9 @@ def dbt_env(env: Mapping[str, str]) -> dict[str, str]:
     }
     if target == "ducklake":
         generated[CATALOG_PASSWORD] = _catalog_password(env)
-        location = storage_location(env)
+        # Parse-only tools render projects without opening the lake. The
+        # connection plugin always validates the root before a live attach.
+        location = storage_location(env) if env.get(DATA_PATH) else None
         if isinstance(location, Bucket):
             settings = read_settings(location)
             # dbt applies this prefix to its exceptions, events and log files.

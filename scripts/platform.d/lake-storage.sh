@@ -76,10 +76,12 @@ trap lake_cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-mkdir -p "$SOURCE_SETTINGS_HOST_DIR" "$REHEARSAL_TLS_DIR"
-cp -R examples/sample-client "$CLIENT_DIR"
+mkdir -p "$SOURCE_SETTINGS_HOST_DIR" "$REHEARSAL_TLS_DIR" "$CLIENT_DIR"
+git archive HEAD:examples/sample-client > "$lake_work/client.tar"
+tar -xf "$lake_work/client.tar" -C "$CLIENT_DIR"
 # Explicit runs make measured loads and builds comparable across fresh catalogs.
-sed 's/build_after_loads: true/build_after_loads: false/' examples/sample-client/client.yaml > "$CLIENT_DIR/client.yaml"
+sed 's/build_after_loads: true/build_after_loads: false/' "$CLIENT_DIR/client.yaml" > "$lake_work/benchmark.yaml"
+mv "$lake_work/benchmark.yaml" "$CLIENT_DIR/client.yaml"
 git -C "$CLIENT_DIR" init -q
 git -C "$CLIENT_DIR" add .
 git -C "$CLIENT_DIR" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture
