@@ -2,6 +2,7 @@
 
 import os
 import time
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from analytics_ingestion.kit.lake_maintenance import maintain
@@ -19,10 +20,10 @@ def main() -> None:
             "where table_name='stg_shopify_orders__orders'"
         )
         assert counts == [(2002,)] and models
-        for (schema,) in models:
+        for model in models:
             assert (
                 writer.execute_sql(
-                    f'select count(*) from "{schema}".stg_shopify_orders__orders'
+                    f'select count(*) from "{model[0]}".stg_shopify_orders__orders'
                 )
                 == counts
             )
@@ -44,7 +45,9 @@ def main() -> None:
             "order by snapshot_id desc limit 1"
         )
         assert retained
-        snapshot_id, snapshot_time = retained[0]
+        latest: Sequence[object] = retained[0]
+        snapshot_id, snapshot_time = latest
+        assert isinstance(snapshot_id, int) and isinstance(snapshot_time, datetime)
         writer.execute_sql("delete from main.storage_drill")
         writer.execute_sql("insert into main.storage_drill values (-1)")
         expired = maintain(
@@ -53,7 +56,7 @@ def main() -> None:
         assert expired.snapshots and expired.files
         assert writer.execute_sql(
             f"select count(*), min(id) from main.storage_drill "
-            f"at (version => {int(snapshot_id)})"
+            f"at (version => {snapshot_id})"
         ) == [(8000, 9000)]
         old = root + "/main/storage_drill/interrupted.parquet"
         young = root + "/main/storage_drill/in-flight.parquet"

@@ -5,7 +5,7 @@
 # check-concurrency.py imports Dagster and the lake_*_probe.py scripts import
 # the packages of the containers they run in, which this host environment
 # lacks, so only Ruff checks them here (scripts/pyrightconfig.json lists the
-# typed files).
+# typed files). The ingestion check type-checks the probes in its image.
 set -eu
 
 # shellcheck source=scripts/pinned-tools.sh
