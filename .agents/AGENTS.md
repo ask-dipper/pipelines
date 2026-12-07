@@ -49,10 +49,10 @@ Dipper. Its `pnpm e2e` verifies compatibility and does not gate Pipelines merges
   another package's public API, not its internals.
 - Follow `engineering-standards.md` and the owning package's guide for data
   tooling. Use the repository ADR skill for architectural decisions.
-- For nontrivial behavior changes, start with a meaningful failing test. Run
-  relevant checks in the owning component's container and update its documentation.
-  `scripts/check-python.sh` contains the Python validation gates.
-- Locally run `scripts/platform local check`: only what the change needs. The full check runs only in CI.
+- For nontrivial behavior changes, start with a meaningful failing test. Run relevant checks in the
+  owning component's container and update its docs. `scripts/check-python.sh` holds the Python gates.
+- A branch or pull request starts no check; main does after the merge. Don't wait for CI unasked.
+  While fixing, rerun only the failing test; run `scripts/platform local check` once at most.
 - For documentation-only changes, verify paths, links, and instruction symlinks.
   Report checks actually run and distinguish local validation from deployment.
 - Keep secrets out of source and output. Live integration and deployment commands

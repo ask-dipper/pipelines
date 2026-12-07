@@ -239,8 +239,9 @@ The `route` job scans the full history for secrets with gitleaks, using
 machine of its own, side by side: a package (`ci check <package>`), the stack
 (`ci verify --stack-only`: the configuration checks, `ci up` and
 `ci smoke`), or the upgrade rehearsal (`ci upgrade`). Only a push to `main`
-starts the workflow; a pushed branch does not, to save runner minutes, and is
-checked locally before it merges. A push to `main` compares with the last
+starts the workflow; a pushed branch or a pull request does not, to save
+runner minutes, so a change is checked on `main` after it merges, and a local
+check before that is optional. A push to `main` compares with the last
 push that passed on `main`, so the next run also checks the changes of a
 cancelled or failed run, and runs the lanes the change router selects with
 `--base`. Integration does not rerun unrelated package checks. A run started

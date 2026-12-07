@@ -1,6 +1,8 @@
 # Runs the platform checks on every push to main, each night, and on any
-# branch when started by hand. Other branches are checked locally before they
-# merge (`scripts/platform local check`), so a pushed branch spends no minutes.
+# branch when started by hand. No run starts for a pushed branch or a pull
+# request, so a pull request shows no checks: main is where a change is
+# checked, and a commit that fails there neither moves `nightly` nor becomes
+# a stable version.
 #
 # Pipelines has two channels (ADR 0083):
 #
