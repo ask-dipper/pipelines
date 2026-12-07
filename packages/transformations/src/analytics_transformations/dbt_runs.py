@@ -22,7 +22,7 @@ import sys
 import threading
 from collections import deque
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import IO
 
@@ -174,11 +174,15 @@ def _run(args: list[str], env: Mapping[str, str], verb: str, where: Where) -> st
 class Unloaded:
     """The toolkit's raw tables that have not loaded yet, as dbt selectors
     such as ``source:klaviyo.events``, and the toolkit models built on them.
-    ``views`` are the project's views already in the warehouse, when asked for."""
+    ``views`` are the project's views already in the warehouse, when asked for.
+    With them come ``present_tables``, its tables there, and ``loads``, the
+    load mark of each source whose raw datasets keep a load log (ADR 0085)."""
 
     tables: tuple[str, ...] = ()
     models: tuple[str, ...] = ()
     views: tuple[str, ...] = ()
+    present_tables: tuple[str, ...] = ()
+    loads: Mapping[str, str] = field(default_factory=dict[str, str])
 
     def exclude(self) -> list[str]:
         """dbt selectors that leave out each table's toolkit descendants,
@@ -192,6 +196,8 @@ MISSING_RAW = "analytics-missing-raw "
 SKIPPED_MODEL = "analytics-skipped-model "
 PENDING_MIGRATION = "analytics-pending-migration "
 PRESENT_VIEW = "analytics-present-view "
+PRESENT_TABLE = "analytics-present-table "
+RAW_LOADED = "analytics-raw-loaded "
 
 
 class PendingMigrationError(RuntimeError):
@@ -246,7 +252,8 @@ def _check_pending_packages(
 
 def unloaded(env: Mapping[str, str], where: Where, *, views: bool = False) -> Unloaded:
     """Fail fast on unmigrated legacy schemas or pending packages, else return
-    missing toolkit raw tables and, with ``views``, the views already built."""
+    missing toolkit raw tables and, with ``views``, the views and tables
+    already built and each source's load mark."""
     config = load(env)
     declared = renames_for_config(config)
     _check_pending_packages(env, config, {rename.source for rename in declared})
@@ -267,6 +274,8 @@ def unloaded(env: Mapping[str, str], where: Where, *, views: bool = False) -> Un
         _marked(output, MISSING_RAW),
         _marked(output, SKIPPED_MODEL),
         _marked(output, PRESENT_VIEW),
+        _marked(output, PRESENT_TABLE),
+        dict(line.split(" ", 1) for line in _marked(output, RAW_LOADED)),
     )
 
 

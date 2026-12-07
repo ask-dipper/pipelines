@@ -551,6 +551,27 @@ of dbt's version, and when no build
 is kept. The step's `kept_views` output metadata
 counts the views left in place.
 
+A build the `dbt_build_after_loads` sensor starts also leaves tables in place
+([ADR 0085](../../docs/adrs/0085-build-only-the-tables-a-load-affects.md)).
+The `analytics_missing_raw_tables` operation reads, for each dbt source, the
+last load and the number of loads that dlt recorded in the `_dlt_loads` table
+of each raw dataset the source reads, and a successful build keeps them with
+the day in the reporting time zone. The next build the sensor starts leaves
+in place each table or incremental model that is in the warehouse, that the
+kept build built, and whose every upstream source has the same loads as
+then. So a load rebuilds the tables downstream of its raw dataset, through
+any number of views and tables, and no others. A table is built every time
+when a source upstream of it has a dataset with no `_dlt_loads`, or when it
+or a model upstream of it queries the warehouse as its SQL renders
+(`run_query`, `statement`), unions a source's connections, has a hook
+besides the toolkit's own, or is a seed over 1 MiB. Every data test still
+runs. The first build the sensor starts each day builds every table, and so
+does every build started by hand or by Dipper, a build of a `ref`, and the
+build after a history trim: start `dbt_build` by hand to rebuild everything.
+A table that reads raw data without `source()`, or whose rows depend on the
+time, is rebuilt only then or when its definition changes. The step's
+`kept_tables` output metadata counts the tables left in place.
+
 The `dbt_build_after_loads` sensor starts that job when loads change raw data
 ([ADR 0044](../../docs/adrs/0044-build-a-clients-dbt-project-after-its-loads.md)).
 Every minute it looks for successful runs in the `ingestion` code location.
