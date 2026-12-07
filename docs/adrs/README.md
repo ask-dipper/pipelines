@@ -95,6 +95,7 @@ rules for implementing those choices.
 | 0082 | [Release every passing push to main](0082-release-every-passing-push-to-main.md) | Accepted by the owner on 2026-12-06; push releases amended by 0083 |
 | 0083 | [Ship nightly on each push, and stable each night](0083-ship-nightly-on-each-push-and-stable-each-night.md) | Accepted by the owner on 2026-12-06 |
 | 0084 | [Store DuckLake data in a bucket](0084-store-ducklake-data-in-a-bucket.md) | Accepted for Pipelines #293 |
+| 0085 | [Fence DuckLake writes while backing up the warehouse](0085-fence-ducklake-writes-during-backup.md) | Accepted for Pipelines #294 |
 
 ## Convention
 

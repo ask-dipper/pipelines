@@ -1,0 +1,57 @@
+# One isolated project per source, with a separate archive server and volume.
+services:
+  catalog:
+    image: postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297
+    environment:
+      POSTGRES_USER: dagster
+      POSTGRES_PASSWORD_FILE: /run/secrets/ducklake_catalog_password
+    volumes:
+      - ${FIXTURE}/password:/run/secrets/ducklake_catalog_password:ro
+      - ${FIXTURE}/reader-password:/run/secrets/ducklake_reader_password:ro
+      - ${FIXTURE}/bootstrap.sql:/docker-entrypoint-initdb.d/lake.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1"]
+      interval: 1s
+      timeout: 2s
+      retries: 45
+  object-store:
+    image: &rclone rclone/rclone:1.70.3@sha256:34c729127386abec1c610b2aa024e39b4498dc2b4a72a0798ae21fbdc1b0493b
+    command: [serve, s3, /storage, --addr, ":9000", --auth-key, "fixturelive,fixturelivepassword"]
+    volumes: ["${FIXTURE}/objects:/storage"]
+  archive:
+    image: *rclone
+    network_mode: service:object-store
+    command: [serve, s3, /storage, --addr, ":9001", --auth-key, "fixturebackup,fixturebackuppassword"]
+    volumes: ["${FIXTURE}/archives:/storage"]
+  reader:
+    image: *rclone
+    network_mode: service:object-store
+    command: [serve, s3, /storage, --addr, ":9002", --auth-key, "fixturereader,fixturereaderpassword", --read-only, --dir-cache-time, 0s]
+    volumes: ["${FIXTURE}/objects:/storage:ro"]
+  drill:
+    image: ${BACKUP_DRILL_IMAGE}
+    entrypoint: [python, /backup-drill.py]
+    cpus: 2
+    environment:
+      NO_PROXY: "*"
+      no_proxy: "*"
+      ANALYTICS_ENVIRONMENT: development
+      DUCKLAKE_CATALOG_HOST: catalog
+      DUCKLAKE_CATALOG_PORT: "5432"
+      DUCKLAKE_CATALOG_USER: ducklake
+      DUCKLAKE_CATALOG_DATABASE: ducklake
+      DUCKLAKE_CATALOG_PASSWORD_PATH: /fixture/password
+      DUCKLAKE_DATA_PATH: ${DUCKLAKE_DATA_PATH}
+      DRILL_RECOVERY_PARENT: ${DRILL_RECOVERY_PARENT}
+      DUCKLAKE_S3_SETTINGS_PATH: /fixture/live.json
+      DUCKLAKE_BACKUP_SETTINGS_PATH: /fixture/backup.json
+      DUCKLAKE_BACKUP_URI: s3://archive/generations/
+      DUCKLAKE_BACKUP_RETENTION_DAYS: "7"
+      DAGSTER_POSTGRES_PASSWORD: ${DRILL_PASSWORD}
+    volumes:
+      - ${FIXTURE}/work:/fixture
+      - ${FIXTURE}/client.yaml:/etc/analytics/client.yaml:ro
+      - ../../packages/ingestion/rehearsals/backup.py:/backup-drill.py:ro
+networks:
+  default:
+    internal: true

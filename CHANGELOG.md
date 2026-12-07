@@ -14,6 +14,10 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- DuckLake operators can schedule verified catalog and data backups from disk
+  or object storage, monitor their age, and restore a generation into an
+  isolated database and data root. [Configuration and restore drill](docs/lake-backup.md)
+
 - DuckLake can store its Parquet files under a dedicated S3-compatible bucket
   prefix. Set `DUCKLAKE_DATA_PATH` and mount the writer settings file. The
   default remains the local lake volume. See [ADR 0084](docs/adrs/0084-store-ducklake-data-in-a-bucket.md).
