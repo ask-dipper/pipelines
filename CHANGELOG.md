@@ -14,6 +14,9 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- DuckLake clients can prepare a verified disk-to-bucket move from Dipper and
+  return to disk after new bucket writes. [Cutover and rollback](docs/lake-move.md)
+
 - A `dbt_build` that the after-loads sensor starts rebuilds only the tables
   downstream of a raw dataset with a new dlt load, and those whose definition
   changed. It leaves the other tables in place and counts them in the new
