@@ -63,3 +63,16 @@ def test_verifies_the_bytes_visible_to_the_reader(tmp_path: Path) -> None:
         store.path("part").write_bytes(data)
     with pytest.raises(ValueError, match="destination file conflict"):
         copy_inventory(source, writer, {"part": 4}, reader)
+
+
+def test_a_copied_file_is_as_readable_as_one_the_writer_made(tmp_path: Path) -> None:
+    # A reader outside the stack, such as Cube, reads the lake volume as
+    # another user: a file rolled back to disk must not be private to ours.
+    origin, target = Disk(tmp_path / "source"), Disk(tmp_path / "target")
+    origin.folder.mkdir()
+    target.folder.mkdir()
+    origin.path("part").write_bytes(b"data")
+    copy_inventory(origin, target, {"part": 4})
+    written = origin.path("part").stat().st_mode & 0o777
+    assert target.path("part").stat().st_mode & 0o777 == written
+    assert [path.name for path in target.folder.iterdir()] == ["part"]

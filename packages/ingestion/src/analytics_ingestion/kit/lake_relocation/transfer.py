@@ -8,8 +8,9 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from tempfile import NamedTemporaryFile, TemporaryDirectory
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 from botocore.exceptions import ClientError
 
@@ -64,12 +65,19 @@ def local(store: Location, key: str, scratch: Path) -> Generator[Path, None, Non
 def put_disk(store: Disk, key: str, data: Path) -> None:
     target = store.path(key)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=target.parent, prefix=".relocate-") as part:
-        with data.open("rb") as content:
-            shutil.copyfileobj(content, part, length=1024 * 1024)
-        part.flush()
-        os.fsync(part.fileno())
-        os.link(part.name, target)
+    # Created as the lake's writer creates a file, with the process's umask:
+    # a temporary file is private to its owner, and a reader outside the
+    # stack reads the volume as another user.
+    part = target.parent / f".relocate-{uuid4().hex}"
+    try:
+        with part.open("xb") as copy:
+            with data.open("rb") as content:
+                shutil.copyfileobj(content, copy, length=1024 * 1024)
+            copy.flush()
+            os.fsync(copy.fileno())
+        os.link(part, target)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def put_bucket(store: Objects, key: str, data: Path) -> None:

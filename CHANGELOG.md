@@ -16,6 +16,9 @@ first whether an upgrade needs any step.
 
 - DuckLake clients can prepare a verified disk-to-bucket move from Dipper and
   return to disk after new bucket writes. [Cutover and rollback](docs/lake-move.md)
+- A DuckLake file copied back to disk by a rollback is as readable as one the
+  writer created, not private to the ingestion user, so a reader outside the
+  stack can still read the lake volume. Upgrade step: none.
 
 - A `dbt_build` that the after-loads sensor starts rebuilds only the tables
   downstream of a raw dataset with a new dlt load, and those whose definition
