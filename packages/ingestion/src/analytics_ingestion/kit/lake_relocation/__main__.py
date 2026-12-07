@@ -2,6 +2,7 @@
 cluster."""
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -44,8 +45,16 @@ def await_runs() -> None:
             time.sleep(2)
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    logging.basicConfig(level=logging.INFO)
+def disk_files(settings: Settings, owner: UUID) -> list[str]:
+    with control(settings) as (admin, _):
+        move = require(admin, settings, owner)
+        if move.desired != "disk" or move.stage not in ("deploying", "testing"):
+            raise ValueError("disk reader verification requires a pending disk cutover")
+        _, paths = settings.catalog.inventory(settings.disk.root)
+        return list(paths)
+
+
+def arguments(argv: Sequence[str] | None) -> dict[str, object]:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("status")
@@ -53,6 +62,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     stage = commands.add_parser("prepare")
     stage.add_argument("side", choices=["disk", "bucket"])
     stage.add_argument("deployment", nargs="?")
+    commands.add_parser("disk-files").add_argument("owner", type=UUID)
     for command in ("switch", "finish", "pause", "complete"):
         sub = commands.add_parser(command)
         sub.add_argument("owner", type=UUID)
@@ -60,11 +70,20 @@ def main(argv: Sequence[str] | None = None) -> None:
             sub.add_argument("running", choices=["yes", "no"])
             sub.add_argument("web", choices=["yes", "no"], nargs="?", default="yes")
             sub.add_argument("deployment", nargs="?", default="fixture")
-    args = cast(dict[str, object], vars(parser.parse_args(argv)))
+    return cast(dict[str, object], vars(parser.parse_args(argv)))
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(level=logging.INFO)
+    args = arguments(argv)
     action = args["action"]
     env = os.environ
     if action == "drain-runs":
         await_runs()
+        return
+    if action == "disk-files":
+        paths = disk_files(Settings(env), UUID(str(args["owner"])))
+        sys.stdout.write(json.dumps(paths) + "\n")
         return
     if action == "prepare":
         result = prepare(

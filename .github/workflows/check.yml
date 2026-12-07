@@ -186,6 +186,9 @@ jobs:
           # The upgrade rehearsal builds the last release from its commit.
           fetch-depth: 0
       - uses: ./.github/actions/setup-stack
+      - name: Check disk reader permissions
+        if: matrix.lane == 'stack'
+        run: node --test scripts/lake_disk_reader.test.cjs
       - name: Run ${{ matrix.lane }}
         env:
           ANALYTICS_GHA_CACHE: ${{ runner.environment == 'github-hosted' && '1' || '0' }}

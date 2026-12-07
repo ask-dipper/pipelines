@@ -85,6 +85,11 @@ After a write, the very same command inventories the current retained catalog
 and copies missing files back to disk. It checks free disk for those files
 before switching. Keep temporary space available in ingestion for the largest
 retained file. An interrupted final copy keeps the active root and writer hold.
+Before releasing the writer, the host opens every retained file as the running
+Cube reader. If a reused file is private to the writer, the check reports its
+path and keeps launches paused. Grant the reader access to the reported file
+and its parent directories according to the volume's existing ownership or
+ACL policy, then repeat the disk cutover.
 Resolve capacity or conflicting file contents, then retry. A deployment never
 deletes the previous root. Retiring that volume is a separate operator decision.
 
@@ -97,7 +102,7 @@ allow over 100 GB free there, plus Docker space for images and working files.
 
 ```sh
 DIPPER_DIR=../dipper scripts/platform local lake-move
-DIPPER_DIR=../dipper scripts/platform local lake-move --lola-size
+DIPPER_DIR=../dipper scripts/platform local lake-move --large
 ```
 
 The large run generates at least 48,700,000,000 retained bytes in roughly
