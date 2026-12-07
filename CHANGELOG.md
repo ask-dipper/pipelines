@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 5.3.0
+
 - Fix: the eight Shopify report sources (`shopify_sessions`,
   `shopify_landing_pages`, `shopify_costs`, `shopify_inventory_history`,
   `shopify_gift_cards`, `shopify_store_credit_summaries`,
