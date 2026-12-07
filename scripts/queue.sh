@@ -6,7 +6,8 @@
 # The command gets 30 minutes. When it ends, is stopped, or runs out of time, every process it
 # started and left behind is stopped too, so none keeps running and holding memory afterwards.
 # Dipper has the same script, and both use one lock file, so the two repositories share the
-# queue. HEAVY_CHECKS_LOCK names another lock file, which this script's own test uses.
+# queue. HEAVY_CHECKS_LOCK names another lock file and HEAVY_CHECKS_LIMIT_SECONDS another time
+# limit, which this script's own test uses.
 #
 # The command runs at low CPU and IO priority, so the machine's real work, such as a client's
 # loads and builds, goes first: nice, with ionice on Linux and taskpolicy on macOS.
@@ -15,7 +16,7 @@
 # Usage: scripts/queue.sh <command> [arguments]
 set -eu
 lock=${HEAVY_CHECKS_LOCK:-/tmp/heavy-checks.lock}
-limit_seconds=1800
+limit_seconds=${HEAVY_CHECKS_LIMIT_SECONDS:-1800}
 
 if [ -n "${HEAVY_CHECKS_QUEUED:-}" ]; then
   exec "$@"
