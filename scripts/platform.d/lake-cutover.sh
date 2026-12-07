@@ -92,6 +92,10 @@ if [ "$stage" != released ]; then
         [ "$(docker exec "$cube" cat /run/dipper-lake-root)" = "$root" ] || exit 1
     else
         [ "$(lc_mount "$cube" /lake/data Name)" = "$volume" ] || exit 1
+        disk_keys=$(lc_tool disk-files "$owner")
+        reader_check=$(cat scripts/lake_disk_reader.cjs)
+        [ -n "$reader_check" ] || { echo 'Disk reader check is empty.' >&2; exit 1; }
+        printf '%s\n' "$disk_keys" | docker exec -i "$cube" node -e "$reader_check" /lake/data
     fi
     lc_tool finish "$owner"
 fi
