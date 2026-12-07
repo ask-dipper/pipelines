@@ -249,3 +249,32 @@ def test_a_failed_read_keeps_the_rows_already_loaded(
     assert query(tmp_path, "select sessions from raw_shopify_sessions.sessions") == [
         (3,)
     ]
+
+
+def test_coverage_stops_at_the_end_of_the_last_finished_shop_day(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A New York reporting day ends at 21:00 in the Los Angeles shop, so its
+    last shop day is read three hours short."""
+    reports = Reports()
+    reports.install(monkeypatch)
+    new_york_day = (
+        datetime(2026, 12, 1, 5, tzinfo=UTC),
+        datetime(2026, 12, 2, 5, tzinfo=UTC),
+    )
+
+    metadata = load_window(windowed("sessions"), write_settings(tmp_path), new_york_day)
+
+    assert reports.reads == [date(2026, 11, 30), date(2026, 12, 1)]
+    # The end of the shop's 30 November, not of New York's 1 December.
+    assert metadata["coverage_end"] == datetime(2026, 12, 1, 8, tzinfo=UTC).isoformat()
+
+
+def test_a_window_of_whole_shop_days_is_covered_to_its_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Reports().install(monkeypatch)
+
+    metadata = load(tmp_path)
+
+    assert metadata["coverage_end"] == midnight(DAY + timedelta(days=1)).isoformat()
