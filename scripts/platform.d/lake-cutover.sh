@@ -29,7 +29,8 @@ volume=$(lc_mount "$id" /var/lib/analytics/lake Name)
 reader=$(compose config --format json | python3 -c 'import json,sys
 print(next(v["source"] for v in json.load(sys.stdin)["services"]["ingestion"]["volumes"]
            if v["target"]=="/run/secrets/ducklake_move_reader"))')
-[ -n "$volume" ] && [ -f "$reader" ] || { echo 'Configure the disk volume and bucket reader settings.' >&2; exit 1; }
+if [ -z "$volume" ] || [ ! -f "$reader" ]; then echo 'Configure the disk volume and bucket reader settings.' >&2; exit 1; fi
+# shellcheck disable=SC2016 # Dipper's client shell expands it.
 network=$(lc_dipper sh -c 'printf "%s" "${DIPPER_LAKE_NETWORK:?}"')
 catalog_id=$(compose ps -q postgres)
 catalog_ip=$(docker inspect "$catalog_id" | python3 -c 'import json,sys
