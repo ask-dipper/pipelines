@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from analytics_transformations import dbt_state
+from analytics_transformations import dbt_after_loads, dbt_state
 from analytics_transformations.dbt_runs import Narrowing, Unloaded
 from analytics_transformations.manifest_values import mapping
 
@@ -39,9 +39,9 @@ def test_unchanged_views_selects_all_but_the_views_the_kept_build_built() -> Non
         views=("model.p.a", "model.p.c", "model.p.d"),
     )
 
-    found = dbt_state.unchanged_views(manifest, kept, present)
+    found = dbt_after_loads.unchanged_views(manifest, kept, present)
 
-    assert found == dbt_state.AfterLoads(
+    assert found == dbt_after_loads.AfterLoads(
         Narrowing(
             select=(
                 "state:modified+",
@@ -79,7 +79,7 @@ def test_unchanged_views_leaves_out_views_that_read_every_connection(
     kept = dbt_state.KeptBuild(Path("state"), ())
     present = Unloaded(views=("model.p.a", "model.p.b"))
 
-    found = dbt_state.unchanged_views(manifest, kept, present)
+    found = dbt_after_loads.unchanged_views(manifest, kept, present)
 
     assert found.views == ("model.p.a",)
 
@@ -102,7 +102,7 @@ def test_unchanged_views_leaves_out_views_with_a_clients_hook() -> None:
     kept = dbt_state.KeptBuild(Path("state"), ())
     present = Unloaded(views=("model.p.a", "model.p.b"))
 
-    found = dbt_state.unchanged_views(manifest, kept, present)
+    found = dbt_after_loads.unchanged_views(manifest, kept, present)
 
     assert found.views == ("model.p.a",)
     assert "--no-defer" in found.narrowing.options()
@@ -130,9 +130,9 @@ def test_unchanged_views_selects_everything_with_no_view_to_leave(
     kept = dbt_state.KeptBuild(Path("state"), ())
     present = Unloaded(views=("model.p.a",) if adapter == "snowflake" else ())
 
-    found = dbt_state.unchanged_views(manifest, kept, present)
+    found = dbt_after_loads.unchanged_views(manifest, kept, present)
 
-    assert found == dbt_state.AfterLoads(Narrowing())
+    assert found == dbt_after_loads.AfterLoads(Narrowing())
 
 
 def test_draft_changes_also_builds_staging_loaded_since_the_kept_build() -> None:
@@ -234,7 +234,7 @@ def test_unchanged_views_selects_a_clients_views() -> None:
     kept = dbt_state.KeptBuild(Path("state"), ())
     present = Unloaded(views=("model.p.a", "model.p.b"))
 
-    found = dbt_state.unchanged_views(manifest, kept, present)
+    found = dbt_after_loads.unchanged_views(manifest, kept, present)
 
     assert found.views == ("model.p.a",)
 
@@ -299,7 +299,7 @@ def test_unchanged_views_selects_a_view_a_unit_test_tests() -> None:
     kept = dbt_state.KeptBuild(Path("state"), ())
     present = Unloaded(views=("model.p.a", "model.p.b"))
 
-    found = dbt_state.unchanged_views(manifest, kept, present)
+    found = dbt_after_loads.unchanged_views(manifest, kept, present)
 
     assert found.views == ("model.p.a",)
     assert "fqn:p.b" in found.narrowing.select

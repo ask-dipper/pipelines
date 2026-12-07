@@ -1,4 +1,4 @@
-# 0086: Relocate DuckLake files under a writer hold
+# 0087: Relocate DuckLake files under a writer hold
 
 Date: 2026-12-06
 

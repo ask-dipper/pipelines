@@ -44,6 +44,18 @@ STAGING = "local_staging"
 MARKER = "left in place"
 
 
+@pytest.fixture(autouse=True)
+def _one_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every build here reads the same reporting date unless a test moves it,
+    so none depends on when it runs."""
+
+    def today(_: object) -> str:
+        return "2026-07-04"
+
+    for module in (dbt_build, dbt_state):
+        monkeypatch.setattr(module, "today", today)
+
+
 def _mark(database: Path, *views: str) -> None:
     """Comment each view, so a view that is re-created loses the comment."""
     with duckdb.connect(str(database)) as con:
@@ -279,3 +291,235 @@ def test_a_forgotten_build_is_no_longer_kept(tmp_path: Path) -> None:
 
     assert not dbt_state.still_kept(env, "local", kept)
     assert dbt_state.last_build(env, where, "local") is None
+
+
+# Tables a build the sensor starts may leave in place (ADR 0086): one reads
+# raw orders through staging, the other reads no raw dataset.
+FROM_ORDERS, FROM_NOTHING = "orders_counted", "constant"
+MARTS = "local_marts"
+
+
+def _with_tables(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    """A database with loaded raw orders and a project with both tables."""
+    repo = toolkit_repository(tmp_path)
+    config = "{{ config(schema='marts', materialized='table') }}\n"
+    counted = f"select count(*) as orders from {{{{ ref('{TESTED}') }}}}\n"
+    _ = commit_file(repo, f"transform/models/{FROM_ORDERS}.sql", config + counted)
+    _ = commit_file(
+        repo, f"transform/models/{FROM_NOTHING}.sql", config + "select 1 as id\n"
+    )
+    database = tmp_path / "warehouse.duckdb"
+    write_raw(database, GOOD_ORDERS, GOOD_LINES)
+    with duckdb.connect(str(database)) as con:
+        _ = con.execute(
+            "create table raw_shopify_orders._dlt_loads "
+            "(load_id varchar, schema_name varchar, status bigint)"
+        )
+    _load(database, "1")
+    return database, kept_env(tmp_path, repo)
+
+
+def _load(database: Path, load_id: str) -> None:
+    """Record a finished load of raw orders, as dlt does."""
+    with duckdb.connect(str(database)) as con:
+        _ = con.execute(
+            "insert into raw_shopify_orders._dlt_loads values (?, 'orders', 0)",
+            [load_id],
+        )
+
+
+def _mark_tables(database: Path) -> None:
+    """Comment each table, so a table that is rebuilt loses the comment."""
+    with duckdb.connect(str(database)) as con:
+        for table in (FROM_ORDERS, FROM_NOTHING):
+            _ = con.execute(f"comment on table {MARTS}.{table} is '{MARKER}'")
+
+
+def _marked_tables(database: Path) -> set[str]:
+    found = rows(
+        database,
+        "select table_name from duckdb_tables() "
+        f"where schema_name = '{MARTS}' and comment = '{MARKER}'",
+    )
+    return {str(name) for (name,) in found}
+
+
+def test_a_build_the_sensor_starts_leaves_tables_with_no_new_load(
+    tmp_path: Path,
+) -> None:
+    database, env = _with_tables(tmp_path)
+    first = dbt_build.build(env, by_sensor=True)
+    _mark_tables(database)
+
+    second = dbt_build.build(env, by_sensor=True)
+
+    assert first.kept_tables == 0
+    assert second.kept_tables == 2
+    assert _marked_tables(database) == {FROM_ORDERS, FROM_NOTHING}
+
+
+def test_a_new_load_rebuilds_only_the_tables_that_read_its_dataset(
+    tmp_path: Path,
+) -> None:
+    database, env = _with_tables(tmp_path)
+    _ = dbt_build.build(env, by_sensor=True)
+    _mark_tables(database)
+    _add_order(database)
+    _load(database, "2")
+
+    second = dbt_build.build(env, by_sensor=True)
+    third = dbt_build.build(env, by_sensor=True)
+
+    assert second.kept_tables == 1
+    assert _marked_tables(database) == {FROM_NOTHING}
+    assert rows(database, f"select orders from {MARTS}.{FROM_ORDERS}") == [
+        (len(GOOD_ORDERS) + 1,)
+    ]
+    # The build kept the load it read, so the next one leaves both.
+    assert third.kept_tables == 2
+
+
+def _children(database: Path) -> list[str]:
+    """The raw tables that hold an order's nested rows."""
+    found = rows(
+        database,
+        "select table_name from information_schema.columns where "
+        "table_schema = 'raw_shopify_orders' and column_name = 'order_id' "
+        "and table_name <> 'orders'",
+    )
+    return [str(name) for (name,) in found]
+
+
+def test_rows_deleted_with_no_new_load_rebuild_the_tables_that_read_them(
+    tmp_path: Path,
+) -> None:
+    database, env = _with_tables(tmp_path)
+    _ = dbt_build.build(env, by_sensor=True)
+    _mark_tables(database)
+    # A load deletes the orders its source no longer lists after dlt records
+    # it, so a build may already have read its mark.
+    gone = GOOD_ORDERS[0]["order_id"]
+    tables = ("orders", *_children(database))
+    with duckdb.connect(str(database)) as con:
+        for table in tables:
+            _ = con.execute(
+                f"delete from raw_shopify_orders.{table} where order_id = ?", [gone]
+            )
+
+    built = dbt_build.build(env, by_sensor=True)
+
+    assert built.kept_tables == 1
+    assert _marked_tables(database) == {FROM_NOTHING}
+    assert rows(database, f"select orders from {MARTS}.{FROM_ORDERS}") == [
+        (len(GOOD_ORDERS) - 1,)
+    ]
+
+
+def _unit_test(expected: int) -> str:
+    rows = f"{{rows: [{{id: {expected}}}]}}"
+    return (
+        "unit_tests:\n"
+        f"  - name: constant_is_one\n    model: {FROM_NOTHING}\n"
+        f"    given: []\n    expect: {rows}\n"
+    )
+
+
+def test_a_changed_unit_test_runs_though_its_table_has_no_new_load(
+    tmp_path: Path,
+) -> None:
+    database, env = _with_tables(tmp_path)
+    repo = tmp_path / "client"
+    tests = "transform/models/unit_tests.yml"
+    _ = commit_file(repo, tests, _unit_test(1))
+    _ = dbt_build.build(env, by_sensor=True)
+    _mark_tables(database)
+
+    unchanged = dbt_build.build(env, by_sensor=True)
+    _ = commit_file(repo, tests, _unit_test(999))
+
+    assert unchanged.kept_tables == 2
+    with pytest.raises(dg.Failure, match="constant_is_one"):
+        _ = dbt_build.build(env, by_sensor=True)
+
+
+def test_a_build_started_by_hand_rebuilds_every_table(tmp_path: Path) -> None:
+    database, env = _with_tables(tmp_path)
+    _ = dbt_build.build(env, by_sensor=True)
+    _mark_tables(database)
+
+    built = dbt_build.build(env)
+
+    assert built.kept_tables == 0
+    assert _marked_tables(database) == set()
+
+
+def test_the_first_build_of_a_day_rebuilds_every_table(tmp_path: Path) -> None:
+    database, env = _with_tables(tmp_path)
+    _ = dbt_build.build(env, by_sensor=True)
+    _mark_tables(database)
+    record = tmp_path / "state/local" / dbt_state.BUILD
+    kept = mapping(read_json(record))
+    _ = record.write_text(json.dumps({**kept, "day": "2020-01-01"}))
+
+    built = dbt_build.build(env, by_sensor=True)
+
+    assert built.kept_tables == 0
+    assert _marked_tables(database) == set()
+
+
+def test_a_dataset_without_a_load_log_rebuilds_its_tables(tmp_path: Path) -> None:
+    database, env = _with_tables(tmp_path)
+    with duckdb.connect(str(database)) as con:
+        _ = con.execute("drop table raw_shopify_orders._dlt_loads")
+    _ = dbt_build.build(env, by_sensor=True)
+    _mark_tables(database)
+
+    built = dbt_build.build(env, by_sensor=True)
+
+    assert built.kept_tables == 1
+    assert _marked_tables(database) == {FROM_NOTHING}
+
+
+@pytest.mark.parametrize(
+    ("tags", "left"), [({dbt_build.AFTER_LOADS: "a_load"}, 2), ({}, 0)]
+)
+def test_only_a_run_with_the_sensors_tag_leaves_tables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tags: dict[str, str], left: int
+) -> None:
+    _, env = _with_tables(tmp_path)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    job = dbt_build.build_definitions(False).resolve_job_def(dbt_build.JOB_NAME)
+    assert job.execute_in_process().success
+
+    result = job.execute_in_process(tags=tags)
+
+    [output] = [
+        event
+        for event in result.all_node_events
+        if event.event_type == dg.DagsterEventType.STEP_OUTPUT
+    ]
+    kept = output.step_output_data.metadata["kept_tables"]
+    assert kept == dg.MetadataValue.int(left)
+
+
+def test_a_build_that_ends_on_the_next_day_is_kept_as_of_its_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database, env = _with_tables(tmp_path)
+    _ = dbt_build.build(env, by_sensor=True)
+    # The day changes while the second build runs: after it first asks.
+    days = iter(["2026-07-04"])
+
+    def today(_: object) -> str:
+        return next(days, "2026-07-05")
+
+    for module in (dbt_build, dbt_state):
+        monkeypatch.setattr(module, "today", today)
+    _ = dbt_build.build(env, by_sensor=True)
+    _mark_tables(database)
+
+    built = dbt_build.build(env, by_sensor=True)
+
+    assert built.kept_tables == 0
+    assert _marked_tables(database) == set()
