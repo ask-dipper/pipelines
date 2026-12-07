@@ -2,8 +2,10 @@
 # Lint, format-check and strictly type-check the shared Python scripts and the
 # control plane's check scripts with the same pinned tools as the packages, and
 # fail on duplicated code blocks in every package's source.
-# check-concurrency.py imports Dagster, which this host environment lacks, so
-# only Ruff checks it here (scripts/pyrightconfig.json lists the typed files).
+# check-concurrency.py imports Dagster and the lake_*_probe.py scripts import
+# the packages of the containers they run in, which this host environment
+# lacks, so only Ruff checks them here (scripts/pyrightconfig.json lists the
+# typed files).
 set -eu
 
 # shellcheck source=scripts/pinned-tools.sh
