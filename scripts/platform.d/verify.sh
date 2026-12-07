@@ -81,7 +81,21 @@ CLIENT_DIR=$verify_snowflake \
     SNOWFLAKE_ROLE=config-check SNOWFLAKE_DATABASE=config_check \
     SNOWFLAKE_WAREHOUSE=config-check \
     SNOWFLAKE_PRIVATE_KEY_HOST_PATH=/nonexistent/snowflake-private-key \
-    ./scripts/platform development config --quiet
+    ./scripts/platform development compose --profile toolkit config --format json > "$verify_snowflake/config.json" && \
+    python3 - "$verify_snowflake/config.json" <<'PYTHON'
+import json
+import sys
+
+with open(sys.argv[1]) as file:
+    services = json.load(file)["services"]
+for name in ("ingestion", "transformations"):
+    env = services[name]["environment"]
+    context = json.loads(env["DAGSTER_CONTAINER_CONTEXT"])["docker"]
+    assert "SNOWFLAKE_PRIVATE_KEY_PATH=/run/secrets/snowflake_private_key" in context["env_vars"]
+    assert "/nonexistent/snowflake-private-key:/run/secrets/snowflake_private_key:ro" in context["container_kwargs"]["volumes"]
+    assert not any(key.startswith("DUCKLAKE_") for key in env)
+    assert not any("ducklake" in value for value in context["container_kwargs"]["volumes"])
+PYTHON
 verify_snowflake_rc=$?
 rm -r "$verify_snowflake"
 [ "$verify_snowflake_rc" -eq 0 ] || exit "$verify_snowflake_rc"
@@ -102,5 +116,7 @@ elif [ "$verify_upgrade" = false ]; then
 else
     ./scripts/platform ci upgrade || exit $?
 fi
+# The stack lane also checks actual bucket-backed runs against a local S3 service.
+./scripts/platform ci lake-storage || exit $?
 ./scripts/platform ci up || exit $?
 ./scripts/platform ci smoke || exit $?

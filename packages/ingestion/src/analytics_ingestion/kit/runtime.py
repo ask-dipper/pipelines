@@ -27,6 +27,11 @@ from analytics_client_config import (
     raw_dataset_name,
     raw_target_name,
 )
+from analytics_client_config.ducklake_storage import (
+    SETTINGS_PATH,
+    Bucket,
+    storage_location,
+)
 from dlt.common.configuration.specs.connection_string_credentials import (
     ConnectionStringCredentials,
 )
@@ -34,6 +39,7 @@ from dlt.destinations.impl.duckdb.configuration import DuckDbCredentials
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.ducklake_storage import BucketDestination, dlt_storage
 from analytics_ingestion.kit.progress import ProgressLog
 
 STATE_ROOT = "/var/lib/analytics/ingestion"
@@ -172,7 +178,7 @@ class DuckLake:
     database: str
     user: str
     password_path: Path
-    data_path: Path
+    data_path: Path | Bucket
 
     def password(self) -> str:
         """The password, read when a load starts; errors never include it."""
@@ -205,7 +211,7 @@ class DuckLake:
             }
         )
         return DuckLakeCredentials(
-            ducklake_name=LAKE, catalog=catalog, storage=self.data_path.as_uri()
+            ducklake_name=LAKE, catalog=catalog, storage=dlt_storage(self.data_path)
         )
 
 
@@ -240,6 +246,8 @@ class Target:
                 return []
             case Snowflake(private_key_path=path):
                 return [("SNOWFLAKE_PRIVATE_KEY_PATH", path)]
+            case DuckLake(password_path=path, data_path=Bucket(settings_path=settings)):
+                return [(CATALOG_PASSWORD_VARIABLE, path), (SETTINGS_PATH, settings)]
             case DuckLake(password_path=path):
                 return [(CATALOG_PASSWORD_VARIABLE, path)]
 
@@ -302,6 +310,8 @@ class Target:
                     **_duckdb_settings(self.root),
                     **DUCKLAKE_RETRIES,
                 }
+                if isinstance(self.warehouse.data_path, Bucket):
+                    return BucketDestination(credentials=lake)
                 return dlt.destinations.ducklake(credentials=lake)
 
 
@@ -340,7 +350,7 @@ def _ducklake(env: Mapping[str, str]) -> DuckLake:
         database=_identifier(env, "DUCKLAKE_CATALOG_DATABASE"),
         user=_required(env, "DUCKLAKE_CATALOG_USER"),
         password_path=_file(env, CATALOG_PASSWORD_VARIABLE),
-        data_path=_file(env, "DUCKLAKE_DATA_PATH"),
+        data_path=storage_location(env),
     )
 
 

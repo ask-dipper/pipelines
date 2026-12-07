@@ -54,7 +54,13 @@ def test_remote_environments_use_snowflake_when_chosen(
     tmp_path: Path, environment: str
 ) -> None:
     client = write_client(tmp_path, warehouse="snowflake")
-    env = dbt_env({"ANALYTICS_ENVIRONMENT": environment, **client})
+    env = dbt_env(
+        {
+            "ANALYTICS_ENVIRONMENT": environment,
+            **client,
+            "DUCKLAKE_DATA_PATH": "invalid-unused-setting",
+        }
+    )
     assert env["DBT_TARGET"] == "snowflake"
     assert "PGPASSWORD" not in env
 
@@ -69,6 +75,7 @@ def test_remote_environments_read_the_ducklake_catalog_password_file(
         {
             "ANALYTICS_ENVIRONMENT": environment,
             "DUCKLAKE_CATALOG_PASSWORD_PATH": str(password),
+            "DUCKLAKE_DATA_PATH": str(tmp_path / "lake"),
             **write_client(tmp_path, warehouse="ducklake"),
         }
     )
@@ -92,6 +99,7 @@ def test_ducklake_password_file_must_hold_a_password(
     env = {
         "ANALYTICS_ENVIRONMENT": "production",
         "DUCKLAKE_CATALOG_PASSWORD_PATH": str(password),
+        "DUCKLAKE_DATA_PATH": str(tmp_path / "lake"),
         **write_client(tmp_path),
     }
     with pytest.raises(ConfigError, match=message):

@@ -1,0 +1,19 @@
+# Synthetic S3 service on the rehearsal network. The local backend supports
+# listing, reading, writing and deleting objects without any cloud account.
+services:
+  ingestion:
+    environment:
+      REQUESTS_CA_BUNDLE: /run/e2e/client-ca.crt
+      SSL_CERT_FILE: /run/e2e/client-ca.crt
+    volumes:
+      - ${REHEARSAL_TLS_DIR:?Generate the fixture CA}/client-ca.crt:/run/e2e/client-ca.crt:ro
+  transformations:
+    # The drill builds its client image separately with the candidate tag.
+    build: !reset null
+  object-store:
+    image: rclone/rclone:1.70.3@sha256:34c729127386abec1c610b2aa024e39b4498dc2b4a72a0798ae21fbdc1b0493b
+    command: [serve, s3, /data, --addr, ":9000", --auth-key, "fixtureuser,fixturepassword"]
+    networks: [platform]
+  shopify-fixture:
+    environment:
+      REHEARSAL_EXTRA_ORDERS: "2000"

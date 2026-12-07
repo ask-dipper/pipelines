@@ -69,7 +69,7 @@ def graphql(query: str, variables: Json = None) -> Json:
     return at(result, "data")
 
 
-def run(job: str, day: str | None) -> None:
+def run(job: str, day: str | None, config: Json = None) -> None:
     """Start one of the release's own jobs and wait for it to succeed."""
     for repository in items(at(graphql(JOBS), "repositoriesOrError", "nodes")):
         if any(
@@ -91,7 +91,7 @@ def run(job: str, day: str | None) -> None:
                         "repositoryName": at(repository, "name"),
                         "jobName": job,
                     },
-                    "runConfigData": {},
+                    "runConfigData": config or {},
                     "executionMetadata": {"tags": tags},
                 }
             },
@@ -165,6 +165,18 @@ def main(arguments: list[str]) -> int:
                 run(job, None)
             case ["run", job, day]:
                 run(job, day)
+            case ["check", ref]:
+                run(
+                    "dbt_check",
+                    None,
+                    {
+                        "ops": {
+                            "check_dbt_draft": {
+                                "config": {"ref": ref, "name": "storage_drill"}
+                            }
+                        }
+                    },
+                )
             case ["settle"]:
                 settle()
             case ["names", candidate]:

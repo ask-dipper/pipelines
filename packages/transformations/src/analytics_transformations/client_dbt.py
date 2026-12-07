@@ -31,6 +31,11 @@ from pathlib import Path
 from typing import NoReturn
 
 from analytics_client_config import ENVIRONMENTS, ConfigError, load
+from analytics_client_config.ducklake_storage import (
+    Bucket,
+    read_settings,
+    storage_location,
+)
 
 ENABLED_SOURCES = "ANALYTICS_ENABLED_SOURCES"
 REPORTING_TIME_ZONE = "ANALYTICS_REPORTING_TIME_ZONE"
@@ -83,6 +88,22 @@ def dbt_env(env: Mapping[str, str]) -> dict[str, str]:
     }
     if target == "ducklake":
         generated[CATALOG_PASSWORD] = _catalog_password(env)
+        location = storage_location(env)
+        if isinstance(location, Bucket):
+            settings = read_settings(location)
+            # dbt applies this prefix to its exceptions, events and log files.
+            # The variables exist only in the dbt subprocess.
+            generated.update(
+                {
+                    "DBT_ENV_SECRET_DUCKLAKE_ENDPOINT": settings.endpoint_url,
+                    "DBT_ENV_SECRET_DUCKLAKE_HOST": settings.endpoint_url.split(
+                        "://", 1
+                    )[1],
+                    "DBT_ENV_SECRET_DUCKLAKE_REGION": settings.region,
+                    "DBT_ENV_SECRET_DUCKLAKE_ACCESS_ID": settings.access_key_id,
+                    "DBT_ENV_SECRET_DUCKLAKE_KEY": settings.secret_access_key,
+                }
+            )
     return {**env, **generated}
 
 

@@ -1,6 +1,7 @@
 """Derive Dagster run configuration from resolved Compose services."""
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -71,7 +72,14 @@ def _forwarded(
             continue
         if not isinstance(raw, str):
             raise ValueError(f"{name}: {key} must have an explicit value")
-        if raw and key.endswith(("_PATH", "_ROOT")) and not _mounted(raw, targets):
+        if key == "DUCKLAKE_DATA_PATH" and raw.startswith("s3://"):
+            # A bucket root is forwarded to the run without a data mount.
+            if not re.fullmatch(
+                r"s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)+",
+                raw,
+            ):
+                raise ValueError(f"{name}: invalid DuckLake bucket root")
+        elif raw and key.endswith(("_PATH", "_ROOT")) and not _mounted(raw, targets):
             raise ValueError(f"{name}: {key} requires a run-container mount")
         forwarded.append(f"{key}={raw}")
     return forwarded

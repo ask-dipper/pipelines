@@ -368,7 +368,7 @@ continue to run in their isolated containers.
 | working | Ingestion/dbt writable DuckDB database | Rebuild from declared source checkpoints and transformations |
 | docs | dbt documentation page for the docs site | Rerun the `dbt_docs` job |
 | docs-state | Caddy's state | Caddy recreates it on start |
-| lake | DuckLake Parquet data files (DuckLake clients on `development`) | Back up with the `postgres` volume, which holds the catalog; one without the other cannot be restored |
+| lake | DuckLake Parquet data files in directory mode | Back up with the `postgres` volume, which holds the catalog. For bucket mode, back up the catalog and all referenced bucket objects together |
 
 Startup initializes volume ownership. dbt creates its working file when needed.
 `down` retains named volumes.
@@ -457,7 +457,8 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 | `SNOWFLAKE_SCHEMA`, `DBT_STATEMENT_TIMEOUT_SECONDS` | `transformations` | See the [transformations guide](../../packages/transformations/README.md) | dbt's Snowflake target |
 | `ANALYTICS_DBT_STATE_PATH` | `transformations` | `/var/lib/analytics/artifacts/dbt-state` | Each namespace's last successful dbt build, which later builds and checks compare with ([ADR 0079](../../docs/adrs/0079-build-only-what-changed-since-the-last-build.md)) |
 | `DUCKDB_PATH` | `transformations` and local `ingestion` | `/var/lib/analytics/working/warehouse.duckdb` | dbt's local warehouse file; set the same path for both services |
-| `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | `ingestion`, `transformations` | Set by `ducklake.yaml` | DuckLake catalog connection and data folder; the password is a mounted file |
+| `DUCKLAKE_S3_SETTINGS_HOST_PATH` | `ingestion`, `transformations`, launched runs | Required for an S3 root | Absolute host path of the prefix-scoped writer JSON. See [ADR 0084](../../docs/adrs/0084-store-ducklake-data-in-a-bucket.md) |
+| `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | `ingestion`, `transformations` | Set by `ducklake.yaml` | DuckLake catalog connection and absolute data folder or S3 prefix; the password is a mounted file |
 
 The toolkit sets the remaining values itself, such as
 `ANALYTICS_REPORTING_TIME_ZONE` and `ANALYTICS_ENABLED_SOURCES`, which it
@@ -629,7 +630,7 @@ have run this way against a real Snowflake database; the acceptance tests of
 [ADR 0028](../../docs/adrs/0028-develop-locally-before-shared-snowflake-release.md)
 have not.
 
-`ducklake.yaml` keeps the whole lake inside the stack:
+`ducklake.yaml` configures a local Postgres catalog and the selected data location.
 
 - The catalog is a `ducklake` database, owned by a `ducklake` login role, in the
   stack's Postgres. `ducklake-catalog.sql` creates both the first time Postgres
@@ -640,12 +641,14 @@ have not.
   table the `ducklake` role creates in the `lake` schema, including the ones
   DuckLake adds as the lake grows. A reader outside the stack, such as Cube in
   Dipper's stack, signs in with it: it joins the `<project>_network` network,
-  reaches Postgres at `postgres:5432`, mounts the `<project>_lake` volume
-  read-only, and attaches the lake read-only with metadata schema `lake`.
+  reaches Postgres at `postgres:5432`, attaches the lake read-only with metadata schema `lake`, and reads
+  data from the read-only `<project>_lake` volume or from the same bucket
+  prefix using its own read-only object-store identity.
   `<project>` is the stack's name, such as `analytics-pipelines-development`.
-- The Parquet data files live in the `lake` volume, at the same path in
-  `ingestion`, `transformations` and their runs, because the catalog records it.
-- The images install DuckDB's `ducklake` and `postgres` extensions at build
+- By default, Parquet data lives in the `lake` volume, at the same path in
+  `ingestion`, `transformations` and their runs, because the catalog records it. For a new bucket-backed lake, set
+  `DUCKLAKE_DATA_PATH=s3://bucket/client/prefix/` and mount its writer file.
+- The images install DuckDB's `ducklake`, `postgres` and `httpfs` extensions at build
   time, so runs never download them. `smoke` checks that they load.
 
 ```sh
@@ -654,14 +657,16 @@ cp deploy/compose/.env.development.example deploy/compose/.env.development
 ./scripts/platform development up
 DBT_NAMESPACE=dev ./scripts/platform development dbt build
 ./scripts/platform development down       # keeps the lake
-./scripts/platform development down -v    # deletes the lake, its catalog and run history
 ```
 
 The lake holds real source data, including personal data such as order contact
-details. It stays in this machine's Docker volumes until `down -v` removes
-them. If `ducklake-catalog.sql` fails, Postgres still starts on the next try,
-without the catalog; remove the volumes and start again. Changing either
-password works the same way. `smoke` does not run on `development` yet.
+details. In directory mode, data and catalog live in Docker volumes. In bucket
+mode, the bucket retains the data after containers stop. In both modes,
+`down -v` deletes the catalog and run history. Losing that catalog makes
+the lake unusable even when the bucket still holds every Parquet object.
+Restore the catalog and the matching data together. Rotate the catalog
+password with Postgres and the mounted file. If initialization fails on a
+new, empty stack, fix the cause before recreating its empty volumes.
 
 ## Shared environments
 

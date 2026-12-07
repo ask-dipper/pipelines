@@ -202,6 +202,37 @@ def test_remote_target_loads_ducklake_when_client_yaml_names_it(
     assert credentials.storage.bucket_url == (tmp_path / "lake").as_uri()
 
 
+def test_bucket_target_preserves_catalog_identity_and_mounts(tmp_path: Path) -> None:
+    env = ducklake(tmp_path)
+    disk = target(env, "fixture")
+    settings = tmp_path / "writer.json"
+    _ = settings.write_text(
+        json.dumps(
+            {
+                "endpoint_url": "http://localhost:9000",
+                "region": "us-east-1",
+                "access_key_id": "fixture",
+                "secret_access_key": "fixture-test-only",
+            }
+        )
+    )
+    bucket = target(
+        env
+        | {
+            "DUCKLAKE_DATA_PATH": "s3://test-bucket/client/lake/",
+            "DUCKLAKE_S3_SETTINGS_PATH": str(settings),
+        },
+        "fixture",
+    )
+    assert bucket.identity == disk.identity
+    assert bucket.credential_files() == [
+        *disk.credential_files(),
+        ("DUCKLAKE_S3_SETTINGS_PATH", settings),
+    ]
+    assert isinstance(bucket.warehouse, DuckLake)
+    assert bucket.warehouse.credentials().storage_url == "s3://test-bucket/client/lake/"
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -212,7 +243,7 @@ def test_remote_target_loads_ducklake_when_client_yaml_names_it(
         ({"DUCKLAKE_CATALOG_USER": ""}, "Set DUCKLAKE_CATALOG_USER"),
         ({"DUCKLAKE_CATALOG_PASSWORD_PATH": "pw"}, "PASSWORD_PATH must be an absolute"),
         ({"DUCKLAKE_DATA_PATH": "lake"}, "DUCKLAKE_DATA_PATH must be an absolute"),
-        ({"DUCKLAKE_DATA_PATH": "s3://bucket/lake"}, "DATA_PATH must be an absolute"),
+        ({"DUCKLAKE_DATA_PATH": "s3://bucket/lake"}, "canonical s3://"),
     ],
 )
 def test_ducklake_target_needs_every_catalog_value(

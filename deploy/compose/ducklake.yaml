@@ -1,7 +1,7 @@
 # DuckLake (ADR 0038): a Postgres catalog and a folder of Parquet data files.
 # The catalog is a second database, owned by its own role, in the stack's
-# Postgres; the data files live in the `lake` volume. Both services mount the
-# lake at the same path, because the catalog records it. A read-only login,
+# Postgres; data files live under one canonical root, in the `lake` volume or S3.
+# Both services use that root because the catalog records it. A read-only login,
 # `ducklake_reader`, lets a reader outside the stack, such as Cube, read it.
 # The catalog takes concurrent writers and each load writes its own tables'
 # Parquet files, so loads of different sources, a build and a check of a
@@ -17,7 +17,8 @@ x-lake-settings: &lake-settings
   DUCKLAKE_CATALOG_DATABASE: ducklake
   DUCKLAKE_CATALOG_USER: ducklake
   DUCKLAKE_CATALOG_PASSWORD_PATH: /run/secrets/ducklake_catalog_password
-  DUCKLAKE_DATA_PATH: /var/lib/analytics/lake
+  DUCKLAKE_DATA_PATH: ${DUCKLAKE_DATA_PATH:-/var/lib/analytics/lake}
+  DUCKLAKE_S3_SETTINGS_PATH: /run/secrets/ducklake_s3
 
 x-catalog-password: &catalog-password
   type: bind
@@ -31,6 +32,14 @@ x-reader-password: &reader-password
   source: ${DUCKLAKE_READER_PASSWORD_HOST_PATH:?Set the DuckLake reader password file}
   target: /run/secrets/ducklake_reader_password
   read_only: true
+
+x-s3-settings: &s3-settings
+  type: bind
+  source: ${DUCKLAKE_S3_SETTINGS_HOST_PATH:-/dev/null}
+  target: /run/secrets/ducklake_s3
+  read_only: true
+  bind:
+    create_host_path: false
 
 x-lake: &lake
   type: volume
@@ -54,11 +63,11 @@ services:
 
   ingestion:
     environment: *lake-settings
-    volumes: [*catalog-password, *lake]
+    volumes: [*catalog-password, *s3-settings, *lake]
 
   transformations:
     environment: *lake-settings
-    volumes: [*catalog-password, *lake]
+    volumes: [*catalog-password, *s3-settings, *lake]
 
   webserver:
     environment: *runs-at-once

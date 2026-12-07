@@ -163,6 +163,22 @@ class RunContextTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "STATE_ROOT"):
             add_run_contexts(config)
 
+    def test_only_the_data_root_can_be_a_bucket_uri(self) -> None:
+        config = fixture()
+        env = mapping(mapping(mapping(config["services"])["location"])["environment"])
+        uri = "s3://synthetic/client/"
+        env["DUCKLAKE_DATA_PATH"] = uri
+        add_run_contexts(config)
+        self.assertIn(uri, string(env.pop("DAGSTER_CONTAINER_CONTEXT")))
+        env["DUCKLAKE_S3_SETTINGS_PATH"] = uri
+        with self.assertRaisesRegex(ValueError, "requires a run-container mount"):
+            add_run_contexts(config)
+        del env["DUCKLAKE_S3_SETTINGS_PATH"]
+        env["DUCKLAKE_DATA_PATH"] = "s3://user:sentinel@host/client/"
+        with self.assertRaisesRegex(ValueError, "invalid DuckLake") as error:
+            add_run_contexts(config)
+        self.assertNotIn("sentinel", str(error.exception))
+
     def test_manual_context_is_rejected(self) -> None:
         config: dict[str, object] = {
             "services": {
