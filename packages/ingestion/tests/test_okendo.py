@@ -11,13 +11,12 @@ import requests
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.okendo.source import OKENDO
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import OKENDO_KEY, OKENDO_USER, write_settings
 
 HOST = "api.okendo.io"
 START = datetime(2026, 11, 1, tzinfo=UTC)
 END = datetime(2026, 11, 2, tzinfo=UTC)
-DATABASE = "state/okendo/local/okendo.duckdb"
 Review = dict[str, object]
 
 
@@ -83,7 +82,7 @@ def review(review_id: str, status: str = "approved", **more: object) -> Review:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql)
+    return source_rows(root, "okendo", sql)
 
 
 def test_a_load_reads_every_page_of_every_status(

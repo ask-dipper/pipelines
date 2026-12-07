@@ -11,14 +11,13 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.loop_returns.source import windowed
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.loop_returns_fakes import SHOP_ID, FakeLoop, api_return
 from tests.source_environment import write_settings
 
 START = datetime(2026, 7, 22, tzinfo=UTC)
 END = datetime(2026, 7, 23, tzinfo=UTC)
 CREATED = datetime(2026, 7, 22, 17, 34, 36, tzinfo=UTC)
-DATABASE = "state/loop_returns/local/loop_returns.duckdb"
 
 
 def loaded(
@@ -27,7 +26,9 @@ def loaded(
     """``columns`` of raw returns once a window holding ``record`` loads."""
     _ = FakeLoop([record]).install(adapter)
     _ = load(windowed(SHOP_ID), write_settings(root), (START, END))
-    return raw_rows(root / DATABASE, f"select {columns} from raw_loop_returns.returns")
+    return source_rows(
+        root, "loop_returns", f"select {columns} from raw_loop_returns.returns"
+    )
 
 
 def test_header_keeps_natural_key_provider_order_and_exact_money(

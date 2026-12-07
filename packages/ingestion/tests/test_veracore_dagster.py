@@ -10,6 +10,7 @@ from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.kit import partitioned
 from tests.client_files import client
 from tests.conftest import ThrottledAdapter
+from tests.duckdb_reads import raw_file
 from tests.source_environment import SETTINGS, VERACORE_CONNECTION, write_settings
 from tests.veracore_fakes import FakeVeraCore, rows
 
@@ -99,4 +100,4 @@ def test_a_refused_sign_in_fails_only_that_connection(
         failed.get_step_failure_events()[0].event_specific_data
     )
     assert run(loaded, "a").success
-    assert not (tmp_path / "state/b/local/b.duckdb").exists()
+    assert not raw_file(tmp_path, "veracore.b").exists()

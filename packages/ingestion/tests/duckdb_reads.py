@@ -5,6 +5,15 @@ from pathlib import Path
 
 import duckdb
 
+from analytics_ingestion.kit.runtime import target_name
+
+
+def raw_file(root: Path, source: str) -> Path:
+    """The local raw file of ``source``, named as client.yaml lists it
+    (``fairing``, ``google_sheets.c``), under the test's ``root``."""
+    name = target_name(source)
+    return root / "state" / name / "local" / f"{name}.duckdb"
+
 
 def raw_rows(database: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
     """Run ``sql`` against ``database`` read-only, with timestamps in UTC."""
@@ -13,6 +22,13 @@ def raw_rows(database: Path, sql: str, *args: object) -> list[tuple[object, ...]
     ) as connection:
         _ = connection.execute("SET TimeZone = 'UTC'")
         return connection.execute(sql, args).fetchall()
+
+
+def source_rows(
+    root: Path, source: str, sql: str, *args: object
+) -> list[tuple[object, ...]]:
+    """Run ``sql`` against ``source``'s local raw file under ``root``."""
+    return raw_rows(raw_file(root, source), sql, *args)
 
 
 def raw_count(database: Path, table: str) -> int:

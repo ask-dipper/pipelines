@@ -16,7 +16,7 @@ from analytics_ingestion.meta_ads.fields import (
     INSIGHTS_SOURCE,
 )
 from tests.client_files import client
-from tests.duckdb_reads import coverage
+from tests.duckdb_reads import coverage, raw_file
 from tests.test_meta_ads import environment, fixture
 
 
@@ -74,7 +74,7 @@ def test_hourly_dagster_run_rejects_out_of_retention_window_without_publishing_c
         assert not instance.get_materialized_partitions(hourly_asset)
 
     assert not meta.query("insights")
-    db = tmp_path / f"state/{HOURLY_SOURCE}/local/{HOURLY_SOURCE}.duckdb"
+    db = raw_file(tmp_path, HOURLY_SOURCE)
     assert not db.exists() or coverage(db) == {}
 
 
@@ -108,7 +108,7 @@ def _configured_job(
     )
     defs = build_definitions(cfg, env, sources=(source_name,))
     job = defs.resolve_job_def(f"{source_name}_load")
-    return job, root / f"state/{source_name}/local/{source_name}.duckdb"
+    return job, raw_file(root, source_name)
 
 
 @pytest.mark.parametrize(

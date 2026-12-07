@@ -22,7 +22,7 @@ import requests
 
 from analytics_ingestion.kit.parse import json_object
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import (
     VERACORE_CONNECTION,
     VERACORE_HOST,
@@ -287,4 +287,4 @@ def rows(
     root: Path, sql: str, name: str = VERACORE_CONNECTION
 ) -> list[tuple[object, ...]]:
     """``sql`` against connection ``name``'s local raw file, ``raw_<name>``."""
-    return raw_rows(root / f"state/veracore_{name}/local/veracore_{name}.duckdb", sql)
+    return source_rows(root, f"veracore.{name}", sql)

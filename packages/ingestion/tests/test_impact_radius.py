@@ -10,13 +10,12 @@ import requests
 from analytics_ingestion.impact_radius.source import windowed
 from analytics_ingestion.kit.windowed import load
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import SID, write_settings
 
 HOST = "api.impact.com"
 START = datetime(2026, 11, 1, tzinfo=UTC)
 END = datetime(2026, 11, 2, tzinfo=UTC)
-DATABASE = "state/impact_radius/local/impact_radius.duckdb"
 
 
 class FakeImpact:
@@ -69,7 +68,7 @@ def action(action_id: str, state: str = "PENDING") -> dict[str, object]:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql)
+    return source_rows(root, "impact_radius", sql)
 
 
 def test_a_window_reads_every_page_of_its_action_dates(

@@ -14,14 +14,13 @@ import requests
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.postscript.source import POSTSCRIPT
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import POSTSCRIPT_KEY, write_settings
 
 HOST = "api.postscript.io"
 START = datetime(2026, 11, 1, tzinfo=UTC)
 END = datetime(2026, 11, 2, tzinfo=UTC)
 HOUR = (datetime(2026, 11, 1, 10, tzinfo=UTC), datetime(2026, 11, 1, 11, tzinfo=UTC))
-DATABASE = "state/postscript/local/postscript.duckdb"
 Record = dict[str, object]
 
 
@@ -107,7 +106,7 @@ def keyword(keyword_id: str) -> Record:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql)
+    return source_rows(root, "postscript", sql)
 
 
 def test_a_window_reads_subscribers_updated_in_it_by_ps_id(

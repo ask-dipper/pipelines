@@ -18,14 +18,13 @@ from analytics_ingestion.ga4.model import DATE, REPORTS, Report
 from analytics_ingestion.ga4.source import windowed
 from analytics_ingestion.kit.windowed import Metadata, load
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import PROPERTY, write_settings
 
 HOST = "analyticsdata.googleapis.com"
 START = datetime(2026, 11, 1, tzinfo=UTC)
 END = datetime(2026, 11, 4, tzinfo=UTC)
 DAYS = ["2026-11-01", "2026-11-02", "2026-11-03"]
-DATABASE = "state/ga4/local/ga4.duckdb"
 ACCESS_TOKEN = "fixture-access-token"
 Values = tuple[list[str], list[str]]
 
@@ -151,7 +150,7 @@ def read(
 
 
 def query(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql)
+    return source_rows(root, "ga4", sql)
 
 
 def test_a_window_reads_every_report_day_its_evidence_and_the_catalog(

@@ -13,17 +13,16 @@ from analytics_ingestion.loop_returns.source import (
     windowed,
 )
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.loop_returns_fakes import SHOP_ID, FakeLoop, api_return
 from tests.source_environment import LOOP_KEY, write_settings
 
 START = datetime(2026, 7, 22, tzinfo=UTC)
 END = datetime(2026, 7, 23, tzinfo=UTC)
-DATABASE = "state/loop_returns/local/loop_returns.duckdb"
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql)
+    return source_rows(root, "loop_returns", sql)
 
 
 def test_a_window_reads_every_page_of_its_updates_without_personal_data(

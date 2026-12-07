@@ -10,6 +10,7 @@ from analytics_client_config import BigQueryConnection, SqlTable
 
 from analytics_ingestion.bigquery import source as module
 from analytics_ingestion.kit.windowed import WindowedSource
+from tests import duckdb_reads
 
 ACCOUNT: dict[str, object] = {"type": "service_account"}
 TABLES = {
@@ -43,7 +44,7 @@ def environment(root: Path) -> dict[str, str]:
 
 def raw_file(root: Path) -> Path:
     """The local raw file local dbt attaches (ADR 0029)."""
-    return root / "state" / "bigquery_goodday" / "local" / "bigquery_goodday.duckdb"
+    return duckdb_reads.raw_file(root, "bigquery.goodday")
 
 
 class FakeBigQuery:

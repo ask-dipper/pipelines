@@ -21,7 +21,7 @@ from tests.bigquery_fakes import FakeBigQuery
 from tests.client_files import write_client
 from tests.conftest import ThrottledAdapter
 from tests.dagster_runs import report
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import raw_file, raw_rows
 from tests.test_google_sheets import (
     WINDOW,
     ZONE,
@@ -226,9 +226,7 @@ def test_a_tab_of_a_connection_never_loaded_has_nothing_to_drop(
 
     assert found["dropped"] == []
     # Looking made no warehouse file.
-    assert not (
-        tmp_path / "state/google_sheets_c/local/google_sheets_c.duckdb"
-    ).exists()
+    assert not (raw_file(tmp_path, "google_sheets.c")).exists()
 
 
 @pytest.mark.parametrize(

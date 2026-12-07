@@ -22,14 +22,13 @@ from tests.discount_fakes import (
     code,
     free_shipping_code,
 )
-from tests.duckdb_reads import raw_count, raw_rows
+from tests.duckdb_reads import raw_count, raw_file, source_rows
 from tests.no_sleep import no_sleep
 from tests.shopify_fakes import at
 from tests.source_environment import write_settings
 
 START = at("2026-10-01T00:00:00Z")
 END = at("2026-10-01T01:00:00Z")
-DATABASE = "state/shopify_discounts/local/shopify_discounts.duckdb"
 BASIC = "gid://shopify/DiscountCodeNode/1"
 
 
@@ -44,11 +43,13 @@ def run(
 
 
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql, *args)
+    return source_rows(root, "shopify_discounts", sql, *args)
 
 
 def count(root: Path, table: str) -> int:
-    return raw_count(root / DATABASE, f"raw_shopify_discounts.{table}")
+    return raw_count(
+        raw_file(root, "shopify_discounts"), f"raw_shopify_discounts.{table}"
+    )
 
 
 def codes(root: Path) -> list[object]:

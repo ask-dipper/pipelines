@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 import requests
 
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import GORGIAS_DOMAIN, write_settings
 
 # Every fake row is in the first ten days of January 2026.
@@ -189,4 +189,4 @@ def environment(
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / "state/gorgias/local/gorgias.duckdb", sql)
+    return source_rows(root, "gorgias", sql)

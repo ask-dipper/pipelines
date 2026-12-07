@@ -15,7 +15,7 @@ from analytics_ingestion.shopify.customer_model import ApprovedMetafields
 from analytics_ingestion.shopify.customer_source import windowed
 from tests.client_files import client
 from tests.customer_fakes import FakeCustomerShop, customer, metafield
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import raw_file, raw_rows
 from tests.no_sleep import no_sleep
 from tests.source_environment import write_settings
 
@@ -71,7 +71,7 @@ def test_a_run_of_one_day_loads_that_days_customers_with_approved_metafields(
     }
     assert counts["customers"] == 1
     assert counts["customer_ids"] == 2
-    database = tmp_path / "state/shopify_customers/local/shopify_customers.duckdb"
+    database = raw_file(tmp_path, "shopify_customers")
     assert raw_rows(
         database, "select key from raw_shopify_customers.customers__metafields"
     ) == [("birthday",)]

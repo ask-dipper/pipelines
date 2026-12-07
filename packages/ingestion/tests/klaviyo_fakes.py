@@ -16,7 +16,7 @@ import pytest
 import requests
 from requests.adapters import HTTPAdapter
 
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import write_settings
 
 Resource = dict[str, object]
@@ -181,7 +181,7 @@ def environment(
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / "state/klaviyo/local/klaviyo.duckdb", sql)
+    return source_rows(root, "klaviyo", sql)
 
 
 # One account's pages and reports, for tests that read every table.

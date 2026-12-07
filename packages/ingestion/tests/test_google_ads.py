@@ -23,7 +23,7 @@ from analytics_ingestion.kit.google import (
 from analytics_ingestion.kit.windowed import Metadata, load, local_days
 from tests.client_files import attach_only
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import source_rows
 from tests.source_environment import CUSTOMER, SETTINGS, write_settings
 
 HOST = "googleads.googleapis.com"
@@ -34,7 +34,6 @@ END = datetime(2026, 11, 4, tzinfo=UTC)
 MANAGER = "9876543210"
 ACCESS_TOKEN = "fixture-access-token"
 SEARCH = f"/v26/customers/{CUSTOMER}/googleAds:search"
-DATABASE = "state/google_ads/local/google_ads.duckdb"
 Row = dict[str, object]
 Report = Callable[[str, date, date], list[Row]]
 BETWEEN = re.compile(r"segments\.date BETWEEN '(\S+)' AND '(\S+)'")
@@ -240,7 +239,7 @@ def read(
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql)
+    return source_rows(root, "google_ads", sql)
 
 
 def test_a_window_reads_every_snapshot_table_and_each_reports_days(
