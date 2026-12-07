@@ -54,7 +54,7 @@ rules for implementing those choices.
 | 0041 | [Publish source coverage from ingestion](0041-publish-source-coverage-from-ingestion.md) | Accepted; amended by 0061 |
 | 0042 | [Ship a contract with each release](0042-ship-a-contract-with-each-release.md) | Accepted; major-version rule amended by 0076 |
 | 0043 | [Let an orders lookback compare before it reads](0043-let-an-orders-lookback-compare-before-it-reads.md) | Superseded by 0058 |
-| 0044 | [Build a client's dbt project after its loads](0044-build-a-clients-dbt-project-after-its-loads.md) | Accepted; amended by 0064, 0079, 0080 and 0085 |
+| 0044 | [Build a client's dbt project after its loads](0044-build-a-clients-dbt-project-after-its-loads.md) | Accepted; amended by 0064, 0079, 0080 and 0086 |
 | 0045 | [Let dbt jobs read the client project from its repository](0045-let-dbt-jobs-read-the-client-project-from-its-repository.md) | Accepted; default folder changed by 0052 |
 | 0046 | [Tag the schedules client.yaml times](0046-tag-the-schedules-client-yaml-times.md) | Accepted; extended by 0063 and 0077 |
 | 0047 | [Describe each settings file a person fills in](0047-describe-each-settings-file-a-person-fills-in.md) | Accepted; amended by 0048 |
@@ -89,13 +89,14 @@ rules for implementing those choices.
 | 0076 | [Reserve major versions for shape changes](0076-reserve-major-versions-for-shape-changes.md) | Accepted; fix-only releases amended by 0082 |
 | 0077 | [Pair source refreshes with described audit schedules](0077-pair-source-refreshes-with-described-audit-schedules.md) | Accepted |
 | 0078 | [Keep a week of DuckLake history](0078-keep-a-week-of-ducklake-history.md) | Accepted; settle period amended in place (2026-12-06) |
-| 0079 | [Build only what changed since the last build](0079-build-only-what-changed-since-the-last-build.md) | Accepted by the owner on 2026-12-06; tables amended by 0085 |
+| 0079 | [Build only what changed since the last build](0079-build-only-what-changed-since-the-last-build.md) | Accepted by the owner on 2026-12-06; tables amended by 0086 |
 | 0080 | [Count a run as a load by its tag](0080-count-a-run-as-a-load-by-its-tag.md) | Accepted |
 | 0081 | [Give each Google Sheets tab its own job](0081-give-each-google-sheets-tab-its-own-job.md) | Accepted |
 | 0082 | [Release every passing push to main](0082-release-every-passing-push-to-main.md) | Accepted by the owner on 2026-12-06; push releases amended by 0083 |
 | 0083 | [Ship nightly on each push, and stable each night](0083-ship-nightly-on-each-push-and-stable-each-night.md) | Accepted by the owner on 2026-12-06 |
 | 0084 | [Store DuckLake data in a bucket](0084-store-ducklake-data-in-a-bucket.md) | Accepted for Pipelines #293 |
-| 0085 | [Build only the tables a load affects](0085-build-only-the-tables-a-load-affects.md) | Accepted by the owner on 2026-12-06 |
+| 0085 | [Fence DuckLake writes while backing up the warehouse](0085-fence-ducklake-writes-during-backup.md) | Accepted for Pipelines #294 |
+| 0086 | [Build only the tables a load affects](0086-build-only-the-tables-a-load-affects.md) | Accepted by the owner on 2026-12-06 |
 
 ## Convention
 

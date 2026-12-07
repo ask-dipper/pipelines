@@ -10,7 +10,7 @@ once, by [0079](0079-build-only-what-changed-since-the-last-build.md),
 which leaves unchanged views in place after loads, by
 [0080](0080-count-a-run-as-a-load-by-its-tag.md), which counts only runs
 tagged as loads, and by
-[0085](0085-build-only-the-tables-a-load-affects.md), which builds only the
+[0086](0086-build-only-the-tables-a-load-affects.md), which builds only the
 tables a load affects.
 Accepted by the owner on 2026-11-21.
 Amends the scheduling guidance in

@@ -1,4 +1,4 @@
-"""What a build after loads leaves in place (ADR 0079, ADR 0085).
+"""What a build after loads leaves in place (ADR 0079, ADR 0086).
 
 A view that needs no re-creating since the namespace's last successful build
 (``dbt_state``) is left on a warehouse that binds a view when it is read. A

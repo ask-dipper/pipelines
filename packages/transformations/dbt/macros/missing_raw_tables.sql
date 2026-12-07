@@ -15,7 +15,7 @@
     the project's views already in the warehouse, which a build after loads
     may leave in place (ADR 0079), "analytics-present-table <unique_id>" for
     each table, and "analytics-raw-loaded <unique_id> <mark>" for each source
-    whose raw datasets all keep a load log (ADR 0085). -#}
+    whose raw datasets all keep a load log (ADR 0086). -#}
 
 {% macro analytics_missing_raw_tables(renames=[], views=false) %}
     {%- if not execute -%}{{ return('') }}{%- endif -%}
@@ -137,7 +137,7 @@
     when it prunes the records its source no longer lists; the row count
     shows that. So a source whose mark is unchanged holds the rows it held.
     A source with a dataset that keeps no such log, as one dlt does not
-    write, prints nothing: a build counts it as changed (ADR 0085). Each
+    write, prints nothing: a build counts it as changed (ADR 0086). Each
     dataset's log is read once, and every table is counted in one query. -#}
 {% macro analytics_raw_loads() %}
     {%- set marks = {} -%}

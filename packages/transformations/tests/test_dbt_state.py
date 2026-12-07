@@ -293,7 +293,7 @@ def test_a_forgotten_build_is_no_longer_kept(tmp_path: Path) -> None:
     assert dbt_state.last_build(env, where, "local") is None
 
 
-# Tables a build the sensor starts may leave in place (ADR 0085): one reads
+# Tables a build the sensor starts may leave in place (ADR 0086): one reads
 # raw orders through staging, the other reads no raw dataset.
 FROM_ORDERS, FROM_NOTHING = "orders_counted", "constant"
 MARTS = "local_marts"

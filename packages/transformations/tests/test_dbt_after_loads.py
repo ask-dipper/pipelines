@@ -1,4 +1,4 @@
-"""The tables a build after loads leaves in place (ADR 0085), read from
+"""The tables a build after loads leaves in place (ADR 0086), read from
 manifests alone."""
 
 from pathlib import Path
@@ -13,7 +13,7 @@ TYPES = tuple(f"resource_type:{kind}" for kind in dbt_state.NODE_TYPES)
 WRAPPER = "macro.p.all_shops"
 UNIT_TEST = "unit_test.p.t.counts"
 
-# Tables a build after loads may leave in place (ADR 0085): two raw datasets,
+# Tables a build after loads may leave in place (ADR 0086): two raw datasets,
 # a view on each, and tables that read one, the other, both, and another table.
 ORDERS, ADS = "source.p.orders.o", "source.p.ads.a"
 LOADS = {ORDERS: "raw_orders=5:2", ADS: "raw_ads=7:1"}

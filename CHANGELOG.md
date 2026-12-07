@@ -21,7 +21,11 @@ first whether an upgrade needs any step.
   reporting time zone, and every build started by hand, by Dipper, with a
   `ref` or after a history trim, still builds every table. A table that reads
   raw data without `source()` is no longer rebuilt after each load. Upgrade
-  step: none. See [ADR 0085](docs/adrs/0085-build-only-the-tables-a-load-affects.md).
+  step: none. See [ADR 0086](docs/adrs/0086-build-only-the-tables-a-load-affects.md).
+- DuckLake operators can schedule verified catalog and data backups from disk
+  or object storage, monitor their age, and restore a generation into an
+  isolated database and data root. [Configuration and restore drill](docs/lake-backup.md)
+
 - DuckLake can store its Parquet files under a dedicated S3-compatible bucket
   prefix. Set `DUCKLAKE_DATA_PATH` and mount the writer settings file. The
   default remains the local lake volume. See [ADR 0084](docs/adrs/0084-store-ducklake-data-in-a-bucket.md).

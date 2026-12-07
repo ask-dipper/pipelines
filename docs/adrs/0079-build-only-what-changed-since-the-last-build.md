@@ -10,7 +10,7 @@ replace every model, and
 [0044](0044-build-a-clients-dbt-project-after-its-loads.md), whose every build
 is the whole project.
 
-Amended by [0085](0085-build-only-the-tables-a-load-affects.md): a build the
+Amended by [0086](0086-build-only-the-tables-a-load-affects.md): a build the
 sensor starts also leaves in place the tables no load affects, selecting by
 the loaded sources, which this record rejected.
 

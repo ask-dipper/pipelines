@@ -177,7 +177,7 @@ class Unloaded:
     ``views`` are the project's views already in the warehouse, when asked for.
     With them come ``present_tables``, its tables there, and ``loads``, the
     load mark of each source whose raw datasets keep a load log. A build
-    adds ``day``, the reporting date when it read them (ADR 0085)."""
+    adds ``day``, the reporting date when it read them (ADR 0086)."""
 
     tables: tuple[str, ...] = ()
     models: tuple[str, ...] = ()

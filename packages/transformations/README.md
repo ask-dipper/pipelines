@@ -552,7 +552,7 @@ is kept. The step's `kept_views` output metadata
 counts the views left in place.
 
 A build the `dbt_build_after_loads` sensor starts also leaves tables in place
-([ADR 0085](../../docs/adrs/0085-build-only-the-tables-a-load-affects.md)).
+([ADR 0086](../../docs/adrs/0086-build-only-the-tables-a-load-affects.md)).
 The `analytics_missing_raw_tables` operation reads, for each dbt source, the
 last load and the number of loads that dlt recorded in the `_dlt_loads` table
 of each raw dataset the source reads, and how many rows the source's raw

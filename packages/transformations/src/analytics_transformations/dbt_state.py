@@ -13,7 +13,7 @@ per namespace (ADR 0079). Two runs read them:
   is created, so there every build re-creates every view.
 - A build the sensor starts after loads also leaves in place each table none
   of whose raw datasets has a new load since then, on any warehouse, when
-  the kept build is of the same day (``dbt_after_loads``, ADR 0085).
+  the kept build is of the same day (``dbt_after_loads``, ADR 0086).
 - A check of a draft builds only the nodes the draft changes, what depends on
   them, and the toolkit staging that build left out, reading everything else
   from the namespace the build wrote.
@@ -78,7 +78,7 @@ class KeptBuild:
     the nodes each node read and its tags, and each macro's SQL. ``loads``
     is the load mark that build read for each source, ``day`` the date
     in the reporting time zone when it read them, and ``unit_tests`` what
-    each of its unit tests said (ADR 0085)."""
+    each of its unit tests said (ADR 0086)."""
 
     folder: Path
     skipped: tuple[str, ...]
@@ -196,7 +196,7 @@ def last_build(
         return None
     skipped = tuple(map(text, sequence(built["skipped_models"])))
     uncompared, macros = _uncompared(manifest), _macro_sql(manifest)
-    # A build kept before ADR 0085 has neither: it leaves no table in place.
+    # A build kept before ADR 0086 has neither: it leaves no table in place.
     marks = mapping(built.get("loads") or {})
     loads = {id_: text(mark) for id_, mark in marks.items()}
     day = str(built.get("day") or "")

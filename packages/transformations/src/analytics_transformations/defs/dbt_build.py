@@ -17,7 +17,7 @@ every test in one run (ADR 0037, ADR 0044). A build without a ``ref`` leaves
 in place each DuckDB view that needs no re-creating since the namespace's last
 successful build (``dbt_state``, ADR 0079). A build the sensor starts also
 leaves in place each table that reads no raw dataset with a load since that
-build, and the first one of a day builds every table (ADR 0085). Toolkit
+build, and the first one of a day builds every table (ADR 0086). Toolkit
 staging whose raw tables have not loaded yet, such as a source turned on
 before its first load, is left out with a warning, and the step's
 ``skipped_raw_tables`` and ``skipped_models`` metadata list it; a client's
@@ -261,7 +261,7 @@ def _after_loads(env: Mapping[str, str], read: Read, by_sensor: bool) -> AfterLo
     """Leave in place the views that need no re-creating since the namespace's
     last successful build; with none kept, build everything (ADR 0079). A
     build the sensor starts leaves tables with no new load too, unless the
-    kept build is of an earlier day (ADR 0085)."""
+    kept build is of an earlier day (ADR 0086)."""
     where, manifest = read.where, read.manifest
     kept = last_build(env, where, where.namespace)
     if kept is None or not narrowable(manifest) or not same_macros(manifest, kept):

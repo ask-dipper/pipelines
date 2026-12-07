@@ -14,6 +14,7 @@ dependencies = [
     "duckdb==1.5.6",
     # Verify provider read-only access in the lake-storage rehearsal.
     "boto3==1.43.109",
+    "botocore==1.43.109",
     "pydantic==2.13.5",
     "google-cloud-bigquery==3.40.0",
     "sqlalchemy-bigquery==1.17.3",
@@ -33,13 +34,14 @@ analytics_client_config = { path = "../client-config", editable = false }
 [dependency-groups]
 dev = [
     "basedpyright==1.40.2",
+    "boto3-stubs-lite==1.43.0",
+    "mypy-boto3-s3==1.43.106",
     "dagster-dg-cli==1.13.25",
     "pytest==9.1.1",
     "pytest-socket==0.8.1",
     "pytest-xdist==3.8.0",
     "ruff==0.16.10",
     "types-pyyaml==6.0.12.20250915",
-
 ]
 
 [build-system]
