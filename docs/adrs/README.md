@@ -94,7 +94,7 @@ rules for implementing those choices.
 | 0081 | [Give each Google Sheets tab its own job](0081-give-each-google-sheets-tab-its-own-job.md) | Accepted |
 | 0082 | [Release every passing push to main](0082-release-every-passing-push-to-main.md) | Accepted by the owner on 2026-12-06; push releases amended by 0083 |
 | 0083 | [Ship nightly on each push, and stable each night](0083-ship-nightly-on-each-push-and-stable-each-night.md) | Accepted by the owner on 2026-12-06 |
-| 0084 | [Store DuckLake data in a bucket](0084-store-ducklake-data-in-a-bucket.md) | Proposed for Pipelines #293 |
+| 0084 | [Store DuckLake data in a bucket](0084-store-ducklake-data-in-a-bucket.md) | Accepted for Pipelines #293 |
 
 ## Convention
 

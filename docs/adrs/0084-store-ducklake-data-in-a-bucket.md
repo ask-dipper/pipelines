@@ -4,7 +4,7 @@ Date: 2026-12-06
 
 ## Status
 
-Proposed for Pipelines #293. Resolves the object storage decision left open in
+Accepted for Pipelines #293. Resolves the object storage decision left open in
 [0038](0038-serve-each-client-from-ducklake-or-snowflake.md).
 
 ## Context
@@ -62,4 +62,5 @@ dbt project. Elapsed times include the run launch and status polling.
 | Operator workstation | rclone S3 fixture on the Docker network | 22 s | 23 s |
 
 The stand-in exercises protocol compatibility. Regional provider timings
-and enforcement of the provider's read-only policy await the operator run.
+and enforcement of the provider's read-only policy are tracked in
+[Pipelines #298](https://github.com/ask-dipper/pipelines/issues/298).
