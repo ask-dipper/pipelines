@@ -1,0 +1,13 @@
+services:
+  drill:
+    entrypoint: [python, /move-drill.py]
+    environment:
+      DUCKLAKE_MOVE_DISK: /fixture/lake
+      DUCKLAKE_MOVE_BUCKET: s3://live/relocated/
+      DUCKLAKE_MOVE_READER_SETTINGS_PATH: /fixture/reader.json
+      DUCKLAKE_MOVE_READER_PASSWORD_PATH: /fixture/reader-password
+      DUCKLAKE_MOVE_PROBE_SCHEMA: main
+      DUCKLAKE_MOVE_PROBE_TABLE: orders
+      MOVE_DRILL_BYTES: ${MOVE_DRILL_BYTES}
+    volumes:
+      - ../../packages/ingestion/rehearsals/relocate.py:/move-drill.py:ro

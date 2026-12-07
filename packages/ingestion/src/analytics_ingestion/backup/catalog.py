@@ -187,22 +187,30 @@ def verify_hold(admin: Connection, owner: UUID) -> None:
         raise RuntimeError("backup hold lost during capture")
 
 
-def release(admin: Connection, owner: UUID) -> None:
+def release(admin: Connection, owner: UUID, purpose: str = "backup") -> None:
     admin.rollback()
     with admin.begin():
+        admin.exec_driver_sql(
+            f"ALTER TABLE {HOLD} ADD COLUMN IF NOT EXISTS "
+            "purpose text NOT NULL DEFAULT 'backup'"
+        )
         deleted = admin.execute(
-            sa.text(f"DELETE FROM {HOLD} WHERE owner=:owner"), {"owner": str(owner)}
+            sa.text(f"DELETE FROM {HOLD} WHERE owner=:owner AND purpose=:purpose"),
+            {"owner": str(owner), "purpose": purpose},
         )
         if deleted.rowcount != 1:
             raise RuntimeError("hold owner differs; writer state preserved")
         admin.exec_driver_sql("ALTER ROLE ducklake LOGIN")
 
 
-@contextmanager
-def fenced(admin: Connection, owner: UUID) -> Generator[None, None, None]:
+def acquire(admin: Connection, owner: UUID, purpose: str) -> None:
     admin.exec_driver_sql(
         f"CREATE TABLE IF NOT EXISTS {HOLD} "
         "(singleton boolean PRIMARY KEY CHECK(singleton), owner uuid NOT NULL)"
+    )
+    admin.exec_driver_sql(
+        f"ALTER TABLE {HOLD} ADD COLUMN IF NOT EXISTS "
+        "purpose text NOT NULL DEFAULT 'backup'"
     )
     if not admin.exec_driver_sql(
         "SELECT rolcanlogin FROM pg_roles WHERE rolname='ducklake'"
@@ -214,19 +222,32 @@ def fenced(admin: Connection, owner: UUID) -> Generator[None, None, None]:
             f"writer login already disabled; recorded hold owner {existing}"
         )
     admin.execute(
-        sa.text(f"INSERT INTO {HOLD} VALUES (true, :owner)"), {"owner": str(owner)}
+        sa.text(
+            f"INSERT INTO {HOLD} (singleton,owner,purpose) "
+            "VALUES (true, :owner, :purpose)"
+        ),
+        {"owner": str(owner), "purpose": purpose},
     )
     admin.exec_driver_sql("ALTER ROLE ducklake NOLOGIN")
     admin.commit()
+
+
+def drain(admin: Connection) -> None:
+    until = time.monotonic() + 300
+    while admin.exec_driver_sql(
+        "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE usename='ducklake')"
+    ).scalar_one():
+        admin.commit()
+        if time.monotonic() >= until:
+            raise TimeoutError("writer sessions did not drain within five minutes")
+        time.sleep(1)
+
+
+@contextmanager
+def fenced(admin: Connection, owner: UUID) -> Generator[None, None, None]:
+    acquire(admin, owner, "backup")
     try:
-        until = time.monotonic() + 300
-        while admin.exec_driver_sql(
-            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE usename='ducklake')"
-        ).scalar_one():
-            admin.commit()
-            if time.monotonic() >= until:
-                raise TimeoutError("writer sessions did not drain within five minutes")
-            time.sleep(1)
+        drain(admin)
         yield
     finally:
         if not admin.invalidated:

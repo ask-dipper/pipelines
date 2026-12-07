@@ -14,6 +14,9 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- DuckLake clients can prepare a verified disk-to-bucket move from Dipper and
+  return to disk after new bucket writes. [Cutover and rollback](docs/lake-move.md)
+
 - DuckLake operators can schedule verified catalog and data backups from disk
   or object storage, monitor their age, and restore a generation into an
   isolated database and data root. [Configuration and restore drill](docs/lake-backup.md)

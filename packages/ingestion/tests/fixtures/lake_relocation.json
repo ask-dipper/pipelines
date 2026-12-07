@@ -1,0 +1,7 @@
+{
+  "move_job": "lake_move",
+  "rollback_job": "lake_rollback",
+  "confirmation_setting": "confirm",
+  "bucket_env": "DUCKLAKE_MOVE_BUCKET",
+  "host_command": "lake-cutover"
+}
