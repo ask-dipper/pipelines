@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 5.2.0
+
 - History trim publishes each source’s reporting consequences and reports calendar mismatches with the stable failure field `refusal_kind: time_zone_mismatch`. Upgrade step: none.
 
 ## 5.1.0
