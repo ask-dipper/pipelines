@@ -15,11 +15,14 @@ client's project, through ``analytics-dbt``, so
 it builds the toolkit's staging the client enables, the client's own marts and
 every test in one run (ADR 0037, ADR 0044). A build without a ``ref`` leaves
 in place each DuckDB view that needs no re-creating since the namespace's last
-successful build (``dbt_state``, ADR 0079). Toolkit staging whose raw tables
-have not loaded yet, such as a source turned on before its first load, is left
-out with a warning, and the step's ``skipped_raw_tables`` and
-``skipped_models`` metadata list it; a client's own model built on it still
-fails the build. A failed build names every failed node first in its reason.
+successful build (``dbt_state``, ADR 0079). A build the sensor starts also
+leaves in place each table that reads no raw dataset with a load since that
+build, and the first one of a day builds every table (ADR 0086). Toolkit
+staging whose raw tables have not loaded yet, such as a source turned on
+before its first load, is left out with a warning, and the step's
+``skipped_raw_tables`` and ``skipped_models`` metadata list it; a client's
+own model built on it still fails the build. A failed build names every
+failed node first in its reason.
 The project is the image's copy, or
 the client repository's latest commit when one is mounted. A run with a
 ``ref`` reads the project and client.yaml from that commit (``client_project``).
@@ -31,7 +34,7 @@ the startable tag that Dagster's API reports to tools such as Dipper.
 import os
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -50,6 +53,11 @@ from dagster._core.execution.backfill import BulkActionsFilter, BulkActionStatus
 from pydantic import Field
 
 from analytics_transformations.client_project import client_project
+from analytics_transformations.dbt_after_loads import (
+    AfterLoads,
+    unchanged,
+    unchanged_views,
+)
 from analytics_transformations.dbt_runs import (
     EVERYTHING,
     Unloaded,
@@ -63,19 +71,20 @@ from analytics_transformations.dbt_runs import (
     unloaded,
 )
 from analytics_transformations.dbt_state import (
-    AfterLoads,
     forget,
     keep,
     last_build,
     narrowable,
     same_macros,
-    unchanged_views,
+    today,
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
 from analytics_transformations.manifest_values import read_json
 
 JOB_NAME = "dbt_build"
 SENSOR_NAME = "dbt_build_after_loads"
+# The run tag the sensor gives each build it starts: the loads it saw.
+AFTER_LOADS = "analytics/after-loads"
 # The ingestion code location's name in deploy/dagster/workspace.yaml.
 INGESTION_LOCATION = "ingestion"
 # A build that has been asked for and has not started yet.
@@ -222,7 +231,7 @@ def decide(
     jobs = {run.job for run in loads} | {job for b in ended for job in b.jobs}
     request = dg.RunRequest(
         run_key=_run_key(loads, ended),
-        tags={"analytics/after-loads": ", ".join(sorted(jobs))[:255]},
+        tags={AFTER_LOADS: ", ".join(sorted(jobs))[:255]},
     )
     return Decision(request, latest)
 
@@ -230,29 +239,46 @@ def decide(
 @dataclass(frozen=True)
 class Built:
     """The commit a build read, the toolkit staging it left out, and how many
-    views it left in place."""
+    views and tables it left in place."""
 
     commit: str | None
     skipped: Unloaded
     kept_views: int = 0
+    kept_tables: int = 0
 
 
-def _after_loads(
-    env: Mapping[str, str], where: Where, skipped: Unloaded, manifest: object
-) -> AfterLoads:
+@dataclass(frozen=True)
+class Read:
+    """What a build read before it chose what to build: where it runs, the
+    toolkit staging to leave out, and the project's manifest."""
+
+    where: Where
+    skipped: Unloaded
+    manifest: object
+
+
+def _after_loads(env: Mapping[str, str], read: Read, by_sensor: bool) -> AfterLoads:
     """Leave in place the views that need no re-creating since the namespace's
-    last successful build; with none kept, build everything (ADR 0079)."""
+    last successful build; with none kept, build everything (ADR 0079). A
+    build the sensor starts leaves tables with no new load too, unless the
+    kept build is of an earlier day (ADR 0086)."""
+    where, manifest = read.where, read.manifest
     kept = last_build(env, where, where.namespace)
     if kept is None or not narrowable(manifest) or not same_macros(manifest, kept):
         return AfterLoads(EVERYTHING)
-    return unchanged_views(manifest, kept, skipped)
+    if by_sensor and kept.day == read.skipped.day:
+        return unchanged(manifest, kept, read.skipped)
+    return unchanged_views(manifest, kept, read.skipped)
 
 
-def build(env: Mapping[str, str], ref: str | None = None) -> Built:
+def build(
+    env: Mapping[str, str], ref: str | None = None, *, by_sensor: bool = False
+) -> Built:
     """Build in the environment's namespace and return the commit it built.
     An explicit ref pins the project and client.yaml to the same commit and
     re-creates every view. Toolkit staging whose raw tables have not loaded is
-    left out."""
+    left out. Only a build the sensor started, ``by_sensor``, leaves a table
+    in place: one a person starts builds every table."""
     with (
         client_project(env, ref, config_from_ref=ref is not None) as project,
         tempfile.TemporaryDirectory(prefix="dbt-build-") as target,
@@ -262,11 +288,14 @@ def build(env: Mapping[str, str], ref: str | None = None) -> Built:
         plan = AfterLoads(EVERYTHING)
         try:
             parse_build(dbt_env, where)
+            # The day is read once, before the build: see ``dbt_state.keep``.
             skipped = unloaded(dbt_env, where, views=ref is None)
+            skipped = replace(skipped, day=today(dbt_env))
             manifest = read_json(where.target / "manifest.json")
             reject_skipped_dependents(manifest, skipped)
             if ref is None:
-                plan = _after_loads(dbt_env, where, skipped, manifest)
+                read = Read(where, skipped, manifest)
+                plan = _after_loads(dbt_env, read, by_sensor)
             forget(dbt_env, where.namespace)
             dbt_build(dbt_env, where, skipped, plan.narrowing)
         except RuntimeError as error:
@@ -275,14 +304,16 @@ def build(env: Mapping[str, str], ref: str | None = None) -> Built:
         nodes = results(where.target)
         built = {node.node for node in nodes}
         succeeded = {node.node for node in nodes if node.status == "success"}
-        keep(dbt_env, where, skipped, {*succeeded, *plan.views})
-    left = [view for view in plan.views if view not in built]
-    return Built(project.commit, skipped, len(left))
+        keep(dbt_env, where, skipped, {*succeeded, *plan.views, *plan.tables})
+    views = [view for view in plan.views if view not in built]
+    tables = [table for table in plan.tables if table not in built]
+    return Built(project.commit, skipped, len(views), len(tables))
 
 
 @dg.op(description="Run dbt build on the client's project.")
 def build_dbt_project(context: dg.OpExecutionContext, config: BuildConfig) -> None:
-    built = build(os.environ, config.ref)
+    by_sensor = AFTER_LOADS in context.run.tags
+    built = build(os.environ, config.ref, by_sensor=by_sensor)
     commit, skipped = built.commit, built.skipped
     log_skipped(context.log, skipped)
     context.log.info(
@@ -293,6 +324,7 @@ def build_dbt_project(context: dg.OpExecutionContext, config: BuildConfig) -> No
         "skipped_raw_tables": dg.MetadataValue.json(list(skipped.tables)),
         "skipped_models": dg.MetadataValue.json(list(skipped.models)),
         "kept_views": dg.MetadataValue.int(built.kept_views),
+        "kept_tables": dg.MetadataValue.int(built.kept_tables),
     }
     if config.ref is not None and commit is not None:
         metadata["commit"] = dg.MetadataValue.text(commit)

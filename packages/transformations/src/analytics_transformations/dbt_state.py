@@ -11,6 +11,9 @@ per namespace (ADR 0079). Two runs read them:
   re-created all the same: it lists the connections that had loaded when it
   was built. Snowflake fixes a ``select *`` view's columns when it
   is created, so there every build re-creates every view.
+- A build the sensor starts after loads also leaves in place each table none
+  of whose raw datasets has a new load since then, on any warehouse, when
+  the kept build is of the same day (``dbt_after_loads``, ADR 0086).
 - A check of a draft builds only the nodes the draft changes, what depends on
   them, and the toolkit staging that build left out, reading everything else
   from the namespace the build wrote.
@@ -29,11 +32,14 @@ import shutil
 import tempfile
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import cast
+from zoneinfo import ZoneInfo
+
+from analytics_client_config import load
 
 from analytics_transformations.dbt_runs import (
-    EVERYTHING,
     PARSED_MANIFEST,
     Narrowing,
     Unloaded,
@@ -69,13 +75,19 @@ TOOLKIT_HOOK = "{# toolkit hook #}"
 class KeptBuild:
     """A copy of the last successful build's manifest, for dbt's ``--state``,
     the toolkit models that build left out, and what dbt does not compare:
-    the nodes each node read and its tags, and each macro's SQL."""
+    the nodes each node read and its tags, and each macro's SQL. ``loads``
+    is the load mark that build read for each source, ``day`` the date
+    in the reporting time zone when it read them, and ``unit_tests`` what
+    each of its unit tests said (ADR 0086)."""
 
     folder: Path
     skipped: tuple[str, ...]
     invocation: str = ""
     uncompared: Mapping[str, list[str]] = field(default_factory=dict[str, list[str]])
     macros: Mapping[str, object] = field(default_factory=dict[str, object])
+    loads: Mapping[str, str] = field(default_factory=dict[str, str])
+    day: str = ""
+    unit_tests: Mapping[str, object] = field(default_factory=dict[str, object])
 
 
 def _folder(env: Mapping[str, str], namespace: str) -> Path | None:
@@ -85,6 +97,11 @@ def _folder(env: Mapping[str, str], namespace: str) -> Path | None:
 
 def _invocation(manifest: object) -> str:
     return text(mapping(mapping(manifest)["metadata"])["invocation_id"])
+
+
+def today(env: Mapping[str, str]) -> str:
+    """Today's date in the client's reporting time zone."""
+    return datetime.now(ZoneInfo(load(env).reporting_time_zone)).date().isoformat()
 
 
 def _replace(source: Path, destination: Path) -> None:
@@ -129,6 +146,10 @@ def keep(
         "invocation": _invocation(read_json(parsed)),
         "settings": settings(env, where),
         "skipped_models": list(skipped.models),
+        "loads": dict(skipped.loads),
+        # When the build read the marks: one that ends on the next day is
+        # still that day's, so the next day's first build builds every table.
+        "day": skipped.day,
     }
     _replace(parsed, folder / MANIFEST)
     record = where.target / BUILD
@@ -175,7 +196,14 @@ def last_build(
         return None
     skipped = tuple(map(text, sequence(built["skipped_models"])))
     uncompared, macros = _uncompared(manifest), _macro_sql(manifest)
-    return KeptBuild(into, skipped, invocation, uncompared, macros)
+    # A build kept before ADR 0086 has neither: it leaves no table in place.
+    marks = mapping(built.get("loads") or {})
+    loads = {id_: text(mark) for id_, mark in marks.items()}
+    day = str(built.get("day") or "")
+    unit_tests = _unit_tests(manifest)
+    return KeptBuild(
+        into, skipped, invocation, uncompared, macros, loads, day, unit_tests
+    )
 
 
 def still_kept(env: Mapping[str, str], namespace: str, kept: KeptBuild) -> bool:
@@ -215,7 +243,7 @@ def _nodes(manifest: object) -> dict[str, object]:
     return mapping(mapping(manifest)["nodes"])
 
 
-def _selector(node: object) -> str:
+def selector(node: object) -> str:
     """A selector for exactly this node: its fully qualified name."""
     return "fqn:" + ".".join(map(text, sequence(mapping(node)["fqn"])))
 
@@ -224,7 +252,7 @@ def _uncompared(manifest: object) -> dict[str, list[str]]:
     """What dbt's ``state:modified`` does not compare of each node: the nodes
     it reads and its tags, which its SQL can read."""
     return {
-        id_: [*_depends_on(node, "nodes"), *(f"tag:{tag}" for tag in _tags(node))]
+        id_: [*depends_on(node, "nodes"), *(f"tag:{tag}" for tag in _tags(node))]
         for id_, node in _nodes(manifest).items()
     }
 
@@ -233,7 +261,7 @@ def _tags(node: object) -> list[str]:
     return sorted(map(text, sequence(mapping(node).get("tags") or [])))
 
 
-def _moved(manifest: object, kept: KeptBuild) -> set[str]:
+def moved(manifest: object, kept: KeptBuild) -> set[str]:
     """The nodes whose ``ref`` or ``source`` now resolves to another node than
     in ``kept``, as when a draft removes a model that shadowed a package's,
     or whose tags changed: dbt's ``state:modified`` compares neither."""
@@ -242,7 +270,7 @@ def _moved(manifest: object, kept: KeptBuild) -> set[str]:
     return {id_ for id_, found in now.items() if before.get(id_, found) != found}
 
 
-def _descendants(manifest: object, ids: Iterable[str]) -> set[str]:
+def descendants(manifest: object, ids: Iterable[str]) -> set[str]:
     """``ids`` and every node that depends on one of them."""
     children = mapping(mapping(manifest).get("child_map") or {})
     queue, seen = list(ids), set[str]()
@@ -254,52 +282,35 @@ def _descendants(manifest: object, ids: Iterable[str]) -> set[str]:
     return seen
 
 
-def _depends_on(node: object, kind: str) -> list[str]:
+def depends_on(node: object, kind: str) -> list[str]:
     depends_on = mapping(mapping(node).get("depends_on") or {})
     return list(map(text, sequence(depends_on.get(kind) or [])))
 
 
-def _connection_macros(manifest: object) -> set[str]:
-    """The macros that union a source's connections, directly or through
-    another macro."""
+def calling(manifest: object, *called: str) -> set[str]:
+    """``called`` and the macros that call one, directly or through another."""
     macros = mapping(mapping(manifest).get("macros") or {})
-    found = {UNION_CONNECTIONS}
+    found = set(called)
     grew = True
     while grew:
         more = {
             id_
             for id_, macro in macros.items()
-            if found & set(_depends_on(macro, "macros"))
+            if found & set(depends_on(macro, "macros"))
         }
         grew = bool(more - found)
         found |= more
     return found
 
 
-def _reads_connections(node: object, readers: set[str]) -> bool:
+def reads_connections(node: object, readers: set[str]) -> bool:
     """Whether a node reads every connection of a source, through one of
     ``readers``. Its SQL lists the connections whose raw tables were there
     when it was built, so a connection's first load changes it."""
-    return bool(readers & set(_depends_on(node, "macros")))
+    return bool(readers & set(depends_on(node, "macros")))
 
 
-def _is_view(node: object, readers: set[str]) -> bool:
-    """A toolkit view whose SQL depends on the project's files alone. A
-    client's view may render its SQL from the warehouse, as with
-    ``run_query``, so only the toolkit's, whose macros are known, qualify."""
-    entry = mapping(node)
-    config = mapping(entry["config"])
-    view = entry["resource_type"] == "model" and config["materialized"] == "view"
-    ours = entry.get("package_name") == TOOLKIT_PACKAGE
-    return (
-        view
-        and ours
-        and _toolkit_hooks(config)
-        and not _reads_connections(entry, readers)
-    )
-
-
-def _toolkit_hooks(config: Mapping[str, object]) -> bool:
+def toolkit_hooks(config: Mapping[str, object]) -> bool:
     """Whether a node runs only the toolkit's hooks: a hook a client adds
     runs on each build, so a view with one is re-created."""
     hooks = [
@@ -369,7 +380,7 @@ def _between(manifest: object, modified: Iterable[str]) -> set[str]:
     connection's first load."""
     nodes = _nodes(manifest)
     parents = mapping(mapping(manifest).get("parent_map") or {})
-    readers = _connection_macros(manifest)
+    readers = calling(manifest, UNION_CONNECTIONS)
     reaches: dict[str, bool] = {}
 
     def reads(id_: str) -> bool:
@@ -377,7 +388,7 @@ def _between(manifest: object, modified: Iterable[str]) -> set[str]:
             reaches[id_] = False
             above = map(text, sequence(parents.get(id_) or []))
             node = nodes.get(id_)
-            here = node is not None and _reads_connections(node, readers)
+            here = node is not None and reads_connections(node, readers)
             reaches[id_] = here or any(reads(parent) for parent in above)
         return reaches[id_]
 
@@ -391,7 +402,7 @@ def _between(manifest: object, modified: Iterable[str]) -> set[str]:
     return {id_ for id_ in seen - set(modified) if id_ in nodes and reads(id_)}
 
 
-def _tested(manifest: object, unit_tests: Iterable[str] | None = None) -> set[str]:
+def tested(manifest: object, unit_tests: Iterable[str] | None = None) -> set[str]:
     """The models that ``unit_tests``, or every unit test, test. dbt runs a
     unit test only when it builds the test's model."""
     found = mapping(mapping(manifest).get("unit_tests") or {})
@@ -403,43 +414,21 @@ def _tested(manifest: object, unit_tests: Iterable[str] | None = None) -> set[st
     }
 
 
-@dataclass(frozen=True)
-class AfterLoads:
-    """A build after loads: what it selects, and the views it leaves in place
-    unless they changed since the kept build."""
+def _unit_tests(manifest: object) -> dict[str, object]:
+    """What each unit test says, without when dbt parsed it."""
+    found = mapping(mapping(manifest).get("unit_tests") or {})
+    return {
+        id_: {key: value for key, value in mapping(test).items() if key != "created_at"}
+        for id_, test in found.items()
+    }
 
-    narrowing: Narrowing
-    views: tuple[str, ...] = ()
 
-
-def unchanged_views(manifest: object, kept: KeptBuild, skipped: Unloaded) -> AfterLoads:
-    """Select everything but the views in the warehouse that the kept build
-    built, on a warehouse that binds a view when it is read; of those, select
-    the ones that changed since or read a node that did (``state:modified+``).
-    A view a unit test tests is selected, so the test runs."""
-    metadata = mapping(mapping(manifest)["metadata"])
-    if metadata.get("adapter_type") != "duckdb":
-        return AfterLoads(EVERYTHING)
-    nodes = _nodes(manifest)
-    left = set(skipped.views) - set(skipped.models) - set(kept.skipped)
-    left -= _tested(manifest) | _moved(manifest, kept)
-    readers = _connection_macros(manifest)
-    views = sorted(
-        id_ for id_ in left if id_ in nodes and _is_view(nodes[id_], readers)
-    )
-    if not views:
-        return AfterLoads(EVERYTHING)
-    models = sorted(
-        id_
-        for id_, node in nodes.items()
-        if mapping(node)["resource_type"] == "model" and id_ not in views
-    )
-    selectors = (
-        CHANGED,
-        *(f"resource_type:{kind}" for kind in NODE_TYPES),
-        *(_selector(nodes[id_]) for id_ in models),
-    )
-    return AfterLoads(Narrowing(select=selectors, state=kept.folder), tuple(views))
+def changed_unit_tests(manifest: object, kept: KeptBuild) -> set[str]:
+    """The unit tests that are new or say something else than in ``kept``."""
+    before = kept.unit_tests
+    return {
+        id_ for id_, test in _unit_tests(manifest).items() if before.get(id_) != test
+    }
 
 
 def draft_changes(
@@ -453,15 +442,15 @@ def draft_changes(
     a check writes where the next one reads it; read the rest from the kept
     build's namespace."""
     nodes = _nodes(manifest)
-    moved = sorted(_moved(manifest, kept))
-    built = {*modified, *_descendants(manifest, moved)}
+    other = sorted(moved(manifest, kept))
+    built = {*modified, *descendants(manifest, other)}
     loaded = set(kept.skipped) - set(skipped.models)
-    loaded |= _tested(manifest, modified) | _between(manifest, built)
+    loaded |= tested(manifest, modified) | _between(manifest, built)
     restored = sorted(id_ for id_ in loaded if id_ in nodes)
     selectors = (
         CHANGED,
         "resource_type:function",
-        *(_selector(nodes[id_]) for id_ in restored),
-        *(_selector(nodes[id_]) + "+" for id_ in moved),
+        *(selector(nodes[id_]) for id_ in restored),
+        *(selector(nodes[id_]) + "+" for id_ in other),
     )
     return Narrowing(select=selectors, state=kept.folder, defer=True)

@@ -14,6 +14,14 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- A `dbt_build` that the after-loads sensor starts rebuilds only the tables
+  downstream of a raw dataset with a new dlt load, and those whose definition
+  changed. It leaves the other tables in place and counts them in the new
+  `kept_tables` output metadata. The first such build of each day in the
+  reporting time zone, and every build started by hand, by Dipper, with a
+  `ref` or after a history trim, still builds every table. A table that reads
+  raw data without `source()` is no longer rebuilt after each load. Upgrade
+  step: none. See [ADR 0086](docs/adrs/0086-build-only-the-tables-a-load-affects.md).
 - DuckLake operators can schedule verified catalog and data backups from disk
   or object storage, monitor their age, and restore a generation into an
   isolated database and data root. [Configuration and restore drill](docs/lake-backup.md)
