@@ -22,6 +22,7 @@ from analytics_ingestion.kit.history_trim import (
     HistoryTrim,
     Receipt,
     Trim,
+    TrimTimeZoneMismatch,
     apply_trim,
     committed_trim,
     preview_trim,
@@ -244,6 +245,12 @@ def _operate(
 def trim_history(context: dg.OpExecutionContext, config: TrimConfig) -> dg.Output[None]:
     try:
         return dg.Output(None, metadata=_operate(context, os.environ, config))
+    except TrimTimeZoneMismatch as error:
+        raise dg.Failure(
+            str(error),
+            metadata={"refusal_kind": "time_zone_mismatch"},
+            allow_retries=False,
+        ) from None
     # A source's own failures, such as a missing settings file, are
     # RuntimeErrors whose messages name no secret.
     except (

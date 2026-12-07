@@ -42,6 +42,10 @@ def _no_calendar(_env: Mapping[str, str], _trim: Trim) -> None:
     return None
 
 
+class TrimTimeZoneMismatch(ValueError):
+    """The source calendar differs from the trim calendar."""
+
+
 @dataclass(frozen=True)
 class HistoryTrim:
     """What a source supplies for its history to be trimmed.
@@ -54,6 +58,7 @@ class HistoryTrim:
 
     rows: Callable[[SqlClientBase[object], Trim], dict[str, Predicate]]
     verify_zone: Callable[[Mapping[str, str], Trim], None] = field(default=_no_calendar)
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

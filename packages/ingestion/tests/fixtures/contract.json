@@ -490,7 +490,16 @@
           "shopify_landing_pages",
           "shopify_orders",
           "shopify_sessions"
-        ]
+        ],
+        "warnings": {
+          "shopify_inventory_history": [],
+          "shopify_landing_pages": [],
+          "shopify_orders": [
+            "An earlier order and its details go even if the order was refunded in the retained period.",
+            "Some returning customers will count as new. Order counts restart with retained history, and comparisons against removed years are no longer supported."
+          ],
+          "shopify_sessions": []
+        }
       }
     }
   },
