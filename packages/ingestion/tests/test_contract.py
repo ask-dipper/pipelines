@@ -312,6 +312,7 @@ def drop_jobs() -> dict[str, object]:
     }
     # A run holds the source's exclusive resource itself (kit.dagster.hold).
     jobs[source_history_trim.JOB_NAME]["sources"] = sorted(HISTORY_TRIM_SOURCES)
+    jobs[source_history_trim.JOB_NAME]["failure_metadata"] = ["refusal_kind"]
     jobs[source_history_trim.JOB_NAME]["warnings"] = {
         source: list(source_history_trim.trimmable(source).warnings)
         for source in sorted(HISTORY_TRIM_SOURCES)

@@ -491,6 +491,9 @@
           "shopify_orders",
           "shopify_sessions"
         ],
+        "failure_metadata": [
+          "refusal_kind"
+        ],
         "warnings": {
           "shopify_inventory_history": [],
           "shopify_landing_pages": [],
