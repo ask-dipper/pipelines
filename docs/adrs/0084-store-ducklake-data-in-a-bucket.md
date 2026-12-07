@@ -56,8 +56,10 @@ dbt project. Elapsed times include the run launch and status polling.
 
 | Test host | Parquet location | Load | dbt build |
 | --- | --- | ---: | ---: |
-| Cloud | Local Docker volume | 36 s | 68 s |
-| Cloud | rclone S3 fixture on the Docker network | 37 s | 65 s |
+| Cloud, trial 1 | Local Docker volume | 36 s | 68 s |
+| Cloud, trial 1 | rclone S3 fixture on the Docker network | 37 s | 65 s |
+| Cloud, trial 2 | Local Docker volume | 37 s | 73 s |
+| Cloud, trial 2 | rclone S3 fixture on the Docker network | 38 s | 63 s |
 | Operator workstation | Local Docker volume | 15 s | 20 s |
 | Operator workstation | rclone S3 fixture on the Docker network | 22 s | 23 s |
 
