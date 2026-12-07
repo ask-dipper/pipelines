@@ -3,6 +3,7 @@
 import os
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 import boto3
@@ -11,20 +12,25 @@ from analytics_client_config.ducklake_storage import (
     read_settings,
     storage_location,
 )
-from botocore.client import BaseClient
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
+if TYPE_CHECKING:
+    from mypy_boto3_s3 import S3Client
 
-def client(location: Bucket) -> BaseClient:
+
+def client(location: Bucket) -> "S3Client":
     settings = read_settings(location)
-    return boto3.client(
-        "s3",
-        endpoint_url=settings.endpoint_url,
-        region_name=settings.region,
-        aws_access_key_id=settings.access_key_id,
-        aws_secret_access_key=settings.secret_access_key,
-        config=Config(s3={"addressing_style": "path"}),
+    return cast(
+        "S3Client",
+        boto3.client(
+            "s3",
+            endpoint_url=settings.endpoint_url,
+            region_name=settings.region,
+            aws_access_key_id=settings.access_key_id,
+            aws_secret_access_key=settings.secret_access_key,
+            config=Config(s3={"addressing_style": "path"}),
+        ),
     )
 
 
@@ -32,7 +38,7 @@ def denied(operation: Callable[[], object]) -> None:
     try:
         operation()
     except ClientError as error:
-        if error.response["ResponseMetadata"]["HTTPStatusCode"] == 403:
+        if error.response.get("ResponseMetadata", {}).get("HTTPStatusCode") == 403:
             return
         raise RuntimeError(
             "Unexpected S3 response testing reader permissions"
@@ -51,7 +57,7 @@ def main() -> None:
     writer.put_object(Bucket=url.netloc, Key=key, Body=b"fixture")
     try:
         listed = reader.list_objects_v2(Bucket=url.netloc, Prefix=key)
-        assert any(row["Key"] == key for row in listed["Contents"])
+        assert any(row.get("Key") == key for row in listed.get("Contents", []))
         assert (
             reader.get_object(Bucket=url.netloc, Key=key)["Body"].read() == b"fixture"
         )

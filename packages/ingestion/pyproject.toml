@@ -65,7 +65,8 @@ enabled = false
 extend = "../../ruff.toml"
 
 [tool.basedpyright]
-include = ["src", "tests", "conftest.py"]
+# The lake probes run in this package's container, where their imports resolve.
+include = ["src", "tests", "conftest.py", "../../scripts/lake_*_probe.py"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportAny = "error"

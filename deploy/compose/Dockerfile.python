@@ -52,6 +52,8 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-editable
 COPY contract.json /workspace/contract.json
 COPY ruff.toml /workspace/ruff.toml
 COPY scripts/check-python.sh /workspace/scripts/check-python.sh
+# The lake probes run in the ingestion container; its check type-checks them.
+COPY scripts/lake_*_probe.py /workspace/scripts/
 # The transformations tests run analytics-check-client on the sample client.
 COPY examples/sample-client/ /workspace/examples/sample-client/
 RUN useradd --uid 10001 --create-home analytics && chown -R analytics /workspace
