@@ -19,6 +19,13 @@ keeps the record equal to the code:
   that are safe to start by hand, with their run settings.
 * ``packages/transformations/tests/fixtures/contract/drop_jobs.json``: which
   of those dbt jobs delete, joined with ingestion's under ``drop_jobs``.
+* ``packages/ingestion/tests/fixtures/lake_relocation.json``: the jobs,
+  confirmation setting, bucket variable and host command that move a
+  DuckLake between disk and a bucket.
+* ``packages/ingestion/tests/fixtures/lake_backup.json``: how a DuckLake
+  backup is configured and run.
+* ``packages/client-config/tests/fixtures/ducklake_storage.json``: the
+  settings for DuckLake data in a bucket.
 
 ``contract.json`` at the repository root joins them, so a release ships one
 file. Raw tables are not in it: staging is what users read, and ``raw_look``

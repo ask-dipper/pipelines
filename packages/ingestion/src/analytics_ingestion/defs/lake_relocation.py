@@ -6,6 +6,7 @@ from collections.abc import Mapping
 import dagster as dg
 from analytics_client_config import ClientConfig
 from analytics_client_config.run_tags import DBT_PROJECT, STARTABLE, WORK_LANE
+from pydantic import Field
 
 from analytics_ingestion.client import client_config
 from analytics_ingestion.defs.lake_maintenance import LAKE_ENVIRONMENTS
@@ -13,7 +14,15 @@ from analytics_ingestion.kit.lake_relocation.operations import prepare
 
 
 class Approval(dg.Config):
-    confirm: bool
+    """The developer's go-ahead for one storage operation."""
+
+    confirm: bool = Field(
+        description=(
+            "Set true to confirm that this job should copy and verify the "
+            "lake's files at the other storage location. It changes no "
+            "catalog and moves no reader; the host's lake-cutover does that."
+        )
+    )
 
 
 @dg.op(out=dg.Out(dg.Nothing))
