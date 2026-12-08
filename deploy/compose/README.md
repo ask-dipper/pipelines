@@ -437,7 +437,7 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | --- | --- | --- |
 | `permissions` | None | Every named volume, to give UID 10001 ownership once |
 | `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume. DuckLake adds the catalog and reader password files and `ducklake-catalog.sql` |
-| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `ANALYTICS_MIGRATION_STATUS_FILE`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_PIPES_FOLDER` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local also mounts `working` so `source_drop` can remove staging. Local and development add the settings folder at `/run/secrets/sources`, the webhook file at `/run/secrets/slack_webhook` and the client repository at `/opt/client/repo`, read-only. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
+| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `ANALYTICS_MIGRATION_STATUS_FILE`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_PIPES_FOLDER` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local also mounts `working` so `source_drop` can remove staging. Local and development add the settings folder at `/run/secrets/sources`, the webhook file at `/run/secrets/slack_webhook` and the client repository at `/opt/client/repo`, read-only. DuckLake adds `LOAD__WORKERS=1`, the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
 | `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT`; local and development add `ANALYTICS_CLIENT_REPO`, `ANALYTICS_CLIENT_DBT_FOLDER` and `ANALYTICS_CLIENT_PIPES_FOLDER` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only. Local and development add the client repository at `/opt/client/repo`, read-only. DuckLake adds the same lake settings and mounts as `ingestion` |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
 | `docs` | `DOCS_SITE_ADDRESS`, `DOCS_PASSWORD_HASH` | `Caddyfile`; `docs` volume, read-only; `docs-state` volume |
@@ -544,9 +544,11 @@ Releases before this kept stopped run containers; remove them with
 `docker container prune --filter label=analytics/project=<project>`, which
 leaves running containers, services and volumes alone.
 
-Each run container has 2 GB of memory. Local ingestion sets `LOAD__WORKERS=1`,
-so dlt loads one DuckDB insert job at a time; its parallel default runs out of
-memory on a 12-hour window. DuckDB and DuckLake loads run one DuckDB thread per
+Each run container has 2 GB of memory. Local and DuckLake ingestion set
+`LOAD__WORKERS=1`, so dlt loads one job at a time; its default of 20 parallel
+jobs runs out of memory. On DuckDB that happens on a 12-hour window. On
+DuckLake, each job's connection attaches the lake and holds its catalog, some
+200 MB per connection on a lake with a few months of hourly loads. DuckDB and DuckLake loads run one DuckDB thread per
 CPU of the run container (DuckDB otherwise counts the host's), keep no
 insertion order, and spill to `duckdb.tmp` in the source's ingestion state.
 dlt's merge removes duplicate keys with a window query that cannot spill, so a

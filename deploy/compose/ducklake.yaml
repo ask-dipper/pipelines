@@ -70,6 +70,11 @@ services:
   ingestion:
     environment:
       <<: *lake-settings
+      # dlt attaches the lake on each connection a load job opens, and each
+      # attach holds the catalog in memory, some 200 MB on a lake with a few
+      # months of hourly loads. Its default of 20 parallel jobs then exceeds the
+      # run's memory, so a run loads one job at a time.
+      LOAD__WORKERS: "1"
       DUCKLAKE_MOVE_BUCKET: ${DUCKLAKE_MOVE_BUCKET:-}
       DUCKLAKE_MOVE_DISK: /var/lib/analytics/lake
       DUCKLAKE_MOVE_PROBE_SCHEMA: ${DUCKLAKE_MOVE_PROBE_SCHEMA:-}

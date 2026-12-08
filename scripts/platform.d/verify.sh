@@ -69,6 +69,28 @@ if (
     echo 'development config unexpectedly passed without CLIENT_REPO_HOST_DIR' >&2
     exit 1
 fi
+# A DuckLake load attaches the lake on each connection it opens, and each
+# attach holds the catalog in memory, so its runs load one job at a time.
+verify_ducklake=$(mktemp -d)
+ANALYTICS_ENV_FILE=deploy/compose/.env.development.example \
+    DAGSTER_POSTGRES_PASSWORD=config-check \
+    SOURCE_SETTINGS_HOST_DIR=/nonexistent/sources \
+    CLIENT_REPO_HOST_DIR=/nonexistent/client-repo \
+    DUCKLAKE_CATALOG_PASSWORD_HOST_PATH=/nonexistent/ducklake-catalog-password \
+    DUCKLAKE_READER_PASSWORD_HOST_PATH=/nonexistent/ducklake-reader-password \
+    ./scripts/platform development compose --profile toolkit config --format json > "$verify_ducklake/config.json" && \
+    python3 - "$verify_ducklake/config.json" <<'PYTHON'
+import json
+import sys
+
+with open(sys.argv[1]) as file:
+    env = json.load(file)["services"]["ingestion"]["environment"]
+context = json.loads(env["DAGSTER_CONTAINER_CONTEXT"])["docker"]
+assert "LOAD__WORKERS=1" in context["env_vars"], "DuckLake runs must load one job at a time"
+PYTHON
+verify_ducklake_rc=$?
+rm -r "$verify_ducklake"
+[ "$verify_ducklake_rc" -eq 0 ] || exit "$verify_ducklake_rc"
 # The same for a Snowflake client, which the sample client is not.
 verify_snowflake=$(mktemp -d)
 printf 'version: 1\nclient: config-check\nwarehouse: snowflake\n' > "$verify_snowflake/client.yaml"

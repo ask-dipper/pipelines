@@ -17,6 +17,13 @@ first whether an upgrade needs any step.
 - `lake_move` and `lake_rollback` describe their `confirm` run setting, as
   every other startable job does, so a tool that builds a run form from
   Dagster's API can say what the checkbox confirms. Upgrade step: none.
+- Fix: loads into a DuckLake warehouse write one table at a time
+  (`LOAD__WORKERS=1`, as local loads already do). Each of dlt's 20 parallel
+  write jobs attached the lake on its own connection and held the catalog in
+  memory, some 200 MB each on a lake with a few months of hourly loads, so a
+  large Shopify orders window ran out of the run's 2 GB. The write step of a
+  load may take a little longer. Upgrade step: none.
+
 ## 5.3.0
 
 - Fix: the eight Shopify report sources (`shopify_sessions`,
