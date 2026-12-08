@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
+from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.windowed import load
@@ -247,3 +248,15 @@ def test_metrics_are_windowed_by_period_start(
     assert rows(
         tmp_path, "select id, metric_type, score, started_at from raw_rivo.metrics"
     ) == [(445989430, "participation_rate", "0.21", START)]
+
+
+def test_a_record_without_attributes_fails_the_read(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    """Its row would be nulls but for the id, and a merge on that id would
+    put them over the row already loaded."""
+    bare: Record = {"type": "customer", "id": 5550002, "attributes": None}
+    _ = FakeRivo({"customers": [customer(5550001), bare]}).install(throttled_adapter)
+
+    with pytest.raises(PipelineStepFailed, match="customers .* without attributes"):
+        _ = load(RIVO, write_settings(tmp_path), (START, END), ["customers"])

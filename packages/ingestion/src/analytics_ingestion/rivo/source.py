@@ -112,11 +112,14 @@ def _resource(spec: TableSpec, start: datetime, end: datetime) -> EndpointResour
 
 def _shape(spec: TableSpec) -> Callable[[object], Row]:
     """A dlt map step: one record's attributes, with the record's id, as
-    ``spec``'s row."""
+    ``spec``'s row. A record without attributes fails the read: its row
+    would be nulls under its id."""
 
     def shape(item: object) -> Row:
-        record = json_object(item) or {}
-        attributes = json_object(record.get("attributes")) or {}
+        record = json_object(item)
+        attributes = None if record is None else json_object(record.get("attributes"))
+        if record is None or attributes is None:
+            raise ValueError(f"{spec.path} returned a record without attributes")
         row = spec.row({**attributes, "id": record.get("id")})
         for field, (kind, _) in spec.fields.items():
             if kind == "date" and isinstance(day := row[field], str):

@@ -23,6 +23,9 @@ first whether an upgrade needs any step.
   memory, some 200 MB each on a lake with a few months of hourly loads, so a
   large Shopify orders window ran out of the run's 2 GB. The write step of a
   load may take a little longer. Upgrade step: none.
+- A Rivo record without `attributes` fails the read again. Since 5.3.0 it
+  loaded as a row of nulls under its id, which a merge put over the row
+  already loaded. Upgrade step: none.
 
 ## 5.3.0
 
