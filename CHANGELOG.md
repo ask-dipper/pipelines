@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 5.4.0
+
 - `lake_move` and `lake_rollback` describe their `confirm` run setting, as
   every other startable job does, so a tool that builds a run form from
   Dagster's API can say what the checkbox confirms. Upgrade step: none.
