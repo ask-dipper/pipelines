@@ -67,3 +67,14 @@ a trial is a development tool. They can still be launched in Dagster.
 - The rule about major versions departs from "make breaking changes freely"
   in the agent instructions' current stage. That stage ends with the first
   client; this record says what holds from then.
+
+## Addendum: 2026-12-08
+
+The owner decided that a confirmed preparation job may also carry the tag.
+`lake_move` and `lake_rollback`
+([ADR 0087](0087-relocate-ducklake-files-under-a-writer-hold.md)) copy and verify
+a lake's files at the other storage location. They change nothing a reader or
+a load uses, repeat safely, and refuse to run until their `confirm` setting is
+true. A client has them only when it sets `DUCKLAKE_MOVE_BUCKET`, so the
+contract's fixture client does not load them; a test of their own holds them
+to a description and described run settings.

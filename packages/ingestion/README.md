@@ -101,13 +101,17 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 | --- | --- |
 | Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, `snowflake_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
 | Yes, deletions | `source_drop`, below, `source_table_drop` for one table a connection no longer lists ([ADR 0071](../../docs/adrs/0071-list-and-drop-a-connections-tables-one-way.md)), and `source_history_trim` for a confirmed date cutoff ([ADR 0065](../../docs/adrs/0065-trim-history-through-reviewed-named-jobs.md)) |
+| Yes, preparation | `lake_move` and `lake_rollback`, which a DuckLake client has only when `DUCKLAKE_MOVE_BUCKET` is set: each copies and verifies the lake's files at the other storage location once its `confirm` setting is true ([lake move](../../docs/lake-move.md)) |
 | No | `scaffold_check`, `raw_upgrade` |
 
-A tagged job is a load that is safe to repeat, or a deletion that refuses
-while what it deletes is in use. Every tagged job has a description, and each
+A tagged job is a load that is safe to repeat, a deletion that refuses
+while what it deletes is in use, or a confirmed preparation that changes
+nothing a reader or a load uses. Every tagged job has a description, and each
 of its run settings has one. A source that `client.yaml` does not list
 registers no job. `tests/fixtures/contract.json` records each source's jobs, and
-`tests/test_contract.py` lists the jobs that no source brings.
+`tests/test_contract.py` lists the jobs that no source brings;
+`tests/test_lake_relocation.py` holds the two lake jobs to the same promise,
+since the contract's fixture client sets no move bucket.
 
 ## Trimming a source's older history
 
