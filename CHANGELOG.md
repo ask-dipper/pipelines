@@ -17,6 +17,9 @@ first whether an upgrade needs any step.
 - `lake_move` and `lake_rollback` describe their `confirm` run setting, as
   every other startable job does, so a tool that builds a run form from
   Dagster's API can say what the checkbox confirms. Upgrade step: none.
+- A Rivo record without `attributes` fails the read again. Since 5.3.0 it
+  loaded as a row of nulls under its id, which a merge put over the row
+  already loaded. Upgrade step: none.
 ## 5.3.0
 
 - Fix: the eight Shopify report sources (`shopify_sessions`,

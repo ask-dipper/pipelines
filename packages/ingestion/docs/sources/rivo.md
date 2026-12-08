@@ -21,7 +21,8 @@ Dataset `raw_rivo`:
 
 Each table keeps only the columns declared in `rivo.tables`, with their
 declared types. Rivo answers `{type, id, attributes}` records; a row is
-the attributes with the record's id. Objects are flattened into columns
+the attributes with the record's id, and a record without attributes
+fails the read. Objects are flattened into columns
 (`terms_of_service__show_tos`); lists, and objects keyed by tier names,
 stay JSON. Points events and redemptions embed their whole customer; only
 `customer__id`, the Shopify customer ID, is kept. A field Rivo adds is
