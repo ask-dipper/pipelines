@@ -14,6 +14,11 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Fix: a Roster delete event without `createdAt` fails the window. The feed
+  is paged by that time, and a full page with such a row was counted as a
+  short one, so the read ended there and the window's older deletes were
+  never loaded. Upgrade step: none.
+
 ## 5.4.0
 
 - `lake_move` and `lake_rollback` describe their `confirm` run setting, as

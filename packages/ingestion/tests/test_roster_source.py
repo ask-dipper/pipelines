@@ -172,6 +172,34 @@ def test_more_deletes_at_one_millisecond_than_a_page_holds_fail_the_window(
         _ = load(ROSTER, environment(tmp_path), window, ["delete_events"])
 
 
+def test_a_delete_without_its_time_fails_the_window(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Walking back pages by ``createdAt``; a full page with a row that lacks
+    it once counted as a short page and ended the read with the rest unread."""
+    roster = FakeRoster().install(throttled_adapter)
+    roster.events = [
+        deleted(key, 500 + key, f"2026-01-05T00:00:{key:02d}.000Z") for key in range(60)
+    ]
+    in_window = roster.rows
+
+    def untimed(path: str, params: dict[str, str]) -> list[dict[str, object]]:
+        return [
+            {name: value for name, value in row.items() if name != "createdAt"}
+            if row.get("eventId") == 59
+            else row
+            for row in in_window(path, params)
+        ]
+
+    monkeypatch.setattr(roster, "rows", untimed)
+    window = (START + timedelta(days=4), START + timedelta(days=5))
+
+    with pytest.raises(PipelineStepFailed, match="delete_events.*without createdAt"):
+        _ = load(ROSTER, environment(tmp_path), window, ["delete_events"])
+
+
 def test_a_dataset_from_before_the_move_still_loads(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:

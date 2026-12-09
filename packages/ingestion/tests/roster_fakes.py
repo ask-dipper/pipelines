@@ -166,7 +166,9 @@ class FakeRoster:
         rows = self.rows(path, params)
         if path == "/v2/events":
             assert params["verb"] == "deleted"
-            newest = sorted(rows, key=lambda row: str(row["createdAt"]), reverse=True)
+            newest = sorted(
+                rows, key=lambda row: str(row.get("createdAt")), reverse=True
+            )
             return 200, {"data": newest[:EVENT_PAGE], "pagination": {"totalPages": 1}}
         index = int(params["pageIndex"])
         page: object = rows[(index - 1) * PAGE : index * PAGE]
