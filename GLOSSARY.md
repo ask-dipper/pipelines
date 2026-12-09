@@ -73,8 +73,8 @@ newest record timestamp or the time the last job finished.
 
 **Cadence**:
 How often a scheduled load runs, as a client names it in `client.yaml`:
-`every_5_minutes`, `every_15_minutes`, `hourly`, `daily` or `weekly`. It says
-nothing about how old data may be.
+`every_5_minutes`, `every_15_minutes`, `every_30_minutes`, `hourly`, `daily`
+or `weekly`. It says nothing about how old data may be.
 _Avoid_: Cron, frequency
 
 **Lane**:

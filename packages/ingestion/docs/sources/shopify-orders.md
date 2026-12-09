@@ -135,8 +135,8 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   of days, and is serialized on the `shopify-orders` exclusive-resource tag.
   A failed window is retried twice.
 - A `schedule` block adds `shopify_orders_refresh_schedule`, stopped at
-  first, with an incremental refresh. At `every_5_minutes`,
-  `every_15_minutes`, or `hourly`, it reads only `orders` for today (plus any
+  first, with an incremental refresh. At any cadence faster
+  than daily, it reads only `orders` for today (plus any
   incomplete or missed prior day, a bounded span at a time) from five minutes
   before the end of that day's last read, skipping while a run is active, and
   pairs with `shopify_orders_daily_audit_schedule`, which queues behind active

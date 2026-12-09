@@ -14,6 +14,17 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- A source's `schedule.refresh` takes a new cadence, `every_30_minutes`, on
+  every source whose lane allows `every_5_minutes` or `every_15_minutes`.
+  `contract.json` lists it under `client_yaml.cadences`, and schedules name
+  it in their `analytics/cadences` tag, so a tool that keeps its own list of
+  cadences needs the new one. Upgrade step: none.
+- VeraCore can refresh as often as every 5 minutes; its lane moves from
+  `daily` to `sub_hourly`. A refresh faster than daily reads today's
+  warehouse orders, packages and cancellations, and a new
+  `veracore_<connection>_daily_audit_schedule` reads offers and stock once a
+  day, at `schedule.audits.daily.at` when set. A daily or weekly refresh is
+  unchanged. Upgrade step: none.
 - Fix: a Roster delete event without `createdAt` fails the window. The feed
   is paged by that time, and a full page with such a row was counted as a
   short one, so the read ended there and the window's older deletes were

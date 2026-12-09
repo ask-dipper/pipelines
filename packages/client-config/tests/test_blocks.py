@@ -137,6 +137,20 @@ GOOD: list[tuple[str, Block]] = [
         "sources.veracore.<connection>",
         {"history_start": "2025-01-01", "schedule": {"refresh": "daily"}},
     ),
+    (
+        "sources.veracore.<connection>",
+        {
+            "history_start": "2025-01-01",
+            "schedule": {
+                "refresh": "every_5_minutes",
+                "audits": {"daily": {"at": "04:30"}},
+            },
+        },
+    ),
+    (
+        "sources.veracore.<connection>",
+        {"history_start": "2025-01-01", "schedule": {"refresh": "every_30_minutes"}},
+    ),
     ("sources.bigquery.<connection>", CONNECTION),
     ("sources.snowflake.<connection>", SNOWFLAKE),
     (
@@ -200,7 +214,7 @@ BAD: list[tuple[str, Block]] = [
     ("sources.veracore.<connection>", {"schedule": {"refresh": "daily"}}),
     (
         "sources.veracore.<connection>",
-        {"history_start": "2025-01-01", "schedule": {"refresh": "hourly"}},
+        {"history_start": "2025-01-01", "schedule": {"refresh": "every_minute"}},
     ),
     (SHEETS, None),
     (SHEETS, {"tables": {}}),

@@ -113,7 +113,7 @@ client names how often it wants the load to run in `schedule.refresh`, which a
 
 | `schedule.refresh` | Runs |
 | --- | --- |
-| `every_5_minutes`, `every_15_minutes` | At that interval |
+| `every_5_minutes`, `every_15_minutes`, `every_30_minutes` | At that interval |
 | `hourly` | Once an hour |
 | `daily` | Once a day, at `schedule.at` or between 06:00 and 06:59 |
 | `weekly` | Sunday, at `schedule.at` or between 06:00 and 06:59 |

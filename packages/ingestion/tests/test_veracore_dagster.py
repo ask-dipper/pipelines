@@ -1,6 +1,7 @@
 """VeraCore in the reference Dagster consumer: each connection is one VeraCore
 system, a source of its own with one asset per table."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import dagster as dg
@@ -8,8 +9,10 @@ import pytest
 
 from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.kit import partitioned
+from analytics_ingestion.kit.dagster import CADENCES_ALLOWED
 from tests.client_files import client
 from tests.conftest import ThrottledAdapter
+from tests.dagster_runs import tick
 from tests.duckdb_reads import raw_file
 from tests.source_environment import SETTINGS, VERACORE_CONNECTION, write_settings
 from tests.veracore_fakes import FakeVeraCore, rows
@@ -101,3 +104,34 @@ def test_a_refused_sign_in_fails_only_that_connection(
     )
     assert run(loaded, "a").success
     assert not raw_file(tmp_path, "veracore.b").exists()
+
+
+def test_a_refresh_faster_than_daily_leaves_offers_and_stock_to_the_daily_audit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    body = LISTED.replace(
+        "a:\n      history_start: 2026-01-01",
+        "a:\n      history_start: 2026-01-01\n"
+        "      schedule: {refresh: every_5_minutes}",
+    )
+    loaded = definitions(monkeypatch, tmp_path, body)
+    schedules = {
+        timer.name: timer
+        for timer in loaded.schedules or []
+        if isinstance(timer, dg.ScheduleDefinition)
+    }
+
+    assert set(schedules) == {
+        "veracore_a_refresh_schedule",
+        "veracore_a_daily_audit_schedule",
+    }
+    refresh = schedules["veracore_a_refresh_schedule"]
+    assert refresh.tags[CADENCES_ALLOWED] == (
+        "every_5_minutes every_15_minutes every_30_minutes hourly daily weekly"
+    )
+    at = datetime(2026, 1, 5, 15, tzinfo=UTC)
+    # VeraCore asks that stock be read once a day, after the day's orders.
+    [live] = tick(refresh, at).requests
+    assert live.asset_selection == [key("a", name) for name in DATED]
+    [audit] = tick(schedules["veracore_a_daily_audit_schedule"], at).requests
+    assert audit.asset_selection is None

@@ -73,7 +73,11 @@ TIME_SETTING = "analytics/time-setting"
 # before.
 NIGHTLY_HOUR = 1
 REFRESH_HOUR = 6
-_STEP_MINUTES: Mapping[Cadence, int] = {"every_5_minutes": 5, "every_15_minutes": 15}
+_STEP_MINUTES: Mapping[Cadence, int] = {
+    "every_5_minutes": 5,
+    "every_15_minutes": 15,
+    "every_30_minutes": 30,
+}
 
 
 def cron(
