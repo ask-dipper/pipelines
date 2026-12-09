@@ -366,7 +366,7 @@ def _snowflake(env: Mapping[str, str]) -> Snowflake:
     )
 
 
-def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> Target:
+def target(env: Mapping[str, str], source: str) -> Target:
     """Validate the environment and destination before any source access.
 
     The local target loads a DuckDB file. Development and production load the
@@ -376,11 +376,6 @@ def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> 
         raise ValueError(
             "ANALYTICS_ENVIRONMENT must be local, development or production; "
             "ci uses fixtures"
-        )
-    if local_only and environment != "local":
-        raise ValueError(
-            f"{source} runs only on the local target; remote loads need "
-            "separate authority"
         )
     root = state_root(env)
     root = root / source / environment

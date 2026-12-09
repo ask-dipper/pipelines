@@ -110,16 +110,10 @@ def _tee(args: list[str], env: Mapping[str, str], verb: str) -> tuple[str, int]:
     return "".join(lines), returncode
 
 
-def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
-    """Run ``dbt <verb>``; raise RuntimeError when it fails or runs too long.
-    The artifacts, such as ``run_results.json``, stay even when it fails."""
-    _ = _run(command(env, verb, where), env, verb, where)
-
-
 def docs_generate(env: Mapping[str, str], where: Where) -> None:
     """Write dbt's one-page docs site, ``static_index.html``, with the
-    manifest and warehouse catalog it embeds, to ``where.target``; raise as
-    ``run_dbt`` does."""
+    manifest and warehouse catalog it embeds, to ``where.target``; raise
+    RuntimeError when it fails or runs too long."""
     dbt, verb, *options = command(env, "docs", where)
     args = [dbt, verb, "generate", "--static", *options]
     _ = _run(args, env, "docs generate", where)
@@ -139,7 +133,7 @@ def run_operation(
     env: Mapping[str, str], macro: str, arguments: Mapping[str, object], where: Where
 ) -> str:
     """Run the macro ``macro`` with ``arguments`` through ``dbt
-    run-operation`` and return what it printed; raise as ``run_dbt`` does.
+    run-operation`` and return what it printed; raise as ``docs_generate`` does.
     Its run results are removed, so they never pass for a later command's."""
     verb = "run-operation"
     args = [*command(env, verb, where), macro, "--args", json.dumps(arguments)]
@@ -151,7 +145,7 @@ def run_operation(
 
 def run_output(env: Mapping[str, str], verb: str, where: Where, *options: str) -> str:
     """Run ``dbt <verb> <options>`` and return what it printed; raise as
-    ``run_dbt`` does."""
+    ``docs_generate`` does."""
     return _run([*command(env, verb, where), *options], env, verb, where)
 
 

@@ -29,7 +29,7 @@ from dlt.sources.helpers.rest_client.auth import HttpBasicAuth
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import RESTAPIConfig
-from requests import Request, Response
+from requests import Response
 
 from analytics_ingestion.kit.rest import TableSpec, resource
 from analytics_ingestion.kit.settings_file import text_value
@@ -157,9 +157,6 @@ class NextUrl(JSONLinkPaginator):
         super().update_state(response, data)
         if self._next_reference and not self._next_reference.startswith("http"):
             self._next_reference = urljoin(BASE_URL, self._next_reference.lstrip("/"))
-
-    def update_request(self, request: Request) -> None:
-        super().update_request(request)
 
 
 OKENDO = WindowedSource(SOURCE, TABLES, read)
