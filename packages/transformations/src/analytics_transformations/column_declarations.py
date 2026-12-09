@@ -47,10 +47,6 @@ def normalize_data_type(value: object) -> str:
     return re.sub(r"^decimal\(([0-9]+)\)$", r"decimal(\1,0)", value)
 
 
-def _name(value: object) -> str:
-    return identifier(value)
-
-
 def _columns(node: dict[str, object]) -> dict[str, dict[str, object]]:
     columns = {
         name: mapping(value) for name, value in mapping(node.get("columns")).items()
@@ -131,8 +127,8 @@ def _currency(
             raise ValueError("currency parent requires join keys")
         for child_key, parent_key in join.items():
             if (
-                _name(child_key) not in columns
-                or _name(parent_key) not in target_columns
+                identifier(child_key) not in columns
+                or identifier(parent_key) not in target_columns
             ):
                 raise ValueError(
                     "currency join must reference declared columns on both models"
@@ -140,7 +136,7 @@ def _currency(
         _test(currency.get("test"), {model_id, parent_id}, nodes)
     elif "join" in currency or "test" in currency:
         raise ValueError("local currency association only declares its column")
-    currency_name = _name(currency.get("column"))
+    currency_name = identifier(currency.get("column"))
     if currency_name not in target_columns or not normalize_data_type(
         target_columns[currency_name].get("data_type")
     ).startswith("varchar"):
@@ -162,7 +158,7 @@ def _temporal(
                 "timestamps must declare temporal kind instant and timezone UTC"
             )
     elif kind == "derived_date":
-        instant = _name(temporal.get("instant"))
+        instant = identifier(temporal.get("instant"))
         if instant not in columns or not normalize_data_type(
             columns[instant].get("data_type")
         ).startswith("timestamp"):
@@ -180,7 +176,7 @@ def _temporal(
 
 
 def _check_declaration(name: str, column: dict[str, object]) -> None:
-    _ = _name(name)
+    _ = identifier(name)
     if "name" in column and column["name"] != name:
         raise ValueError("column name must match its declaration key")
     if not str(column.get("description", "")).strip():
@@ -224,7 +220,7 @@ def _check_money_type(data_type: str) -> None:
 def _check_mart_identity(name: str, meta: dict[str, object]) -> None:
     identity = mapping(meta.get("identity", {}))
     if identity.get("kind") == "source":
-        source = _name(identity.get("source"))
+        source = identifier(identity.get("source"))
         if not name.startswith(source + "_") or name == source + "_id":
             raise ValueError(
                 "mart source identities require a source-qualified entity_id"

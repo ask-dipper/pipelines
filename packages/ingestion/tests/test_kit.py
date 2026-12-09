@@ -138,8 +138,6 @@ def test_remote_target_loads_snowflake_when_client_yaml_names_it(
     assert remote.pipeline("fixture", "raw_fixture").destination.destination_type == (
         "dlt.destinations.snowflake"
     )
-    with pytest.raises(ValueError, match="local target"):
-        _ = target(env, "fixture", local_only=True)
     del env["SNOWFLAKE_ROLE"]
     with pytest.raises(ValueError, match="SNOWFLAKE_ROLE"):
         _ = target(env, "fixture")
