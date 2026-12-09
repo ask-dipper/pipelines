@@ -345,6 +345,7 @@ def test_a_schedule_runs_the_job_at_the_client_cadence() -> None:
     [
         ("every_5_minutes", "0-59/5 * * * *"),
         ("every_15_minutes", "5-59/15 * * * *"),
+        ("every_30_minutes", "20-59/30 * * * *"),
         ("hourly", "20 * * * *"),
         ("daily", "20 6 * * *"),
         ("weekly", "20 6 * * 0"),
