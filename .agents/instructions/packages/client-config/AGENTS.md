@@ -9,8 +9,8 @@ depends on it, so a runtime change here runs every CI lane. Start with
 
 - Add a connector's sources in one module under
   `analytics_client_config/sources/` exporting `SOURCE` or `SOURCES` (ADR 0070);
-  `Sources`, `LANES`, `BLOCKS`, and `SOURCE_NAMES` derive from the discovered
-  declarations. `packages/ingestion/docs/adding-a-source.md` lists the rest.
+  `Sources`, `LANES`, the registry's `blocks`, and `SOURCE_NAMES` derive from the
+  discovered declarations. `packages/ingestion/docs/adding-a-source.md` lists the rest.
 - Unknown keys are errors and every error names the file and the setting's path
   (`reader.py`). Keep both: people and Dipper act on these messages.
 - `tests/fixtures/contract.json` records every setting users may rely on. After changing a

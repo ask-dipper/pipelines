@@ -4,8 +4,10 @@
 import pytest
 
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
-from analytics_ingestion.settings_forms import FORMS
+from analytics_ingestion.registry import default_registry
 from tests.source_environment import SETTINGS
+
+FORMS = default_registry().forms
 
 KEY = SettingsFile(
     "fixture",

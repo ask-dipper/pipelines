@@ -1,6 +1,6 @@
-"""Each source's block schema (``blocks.py``) agrees with the parser: it names
-the same settings, and the parser and the schema accept and refuse the same
-blocks."""
+"""Each source's block schema (the registry's ``blocks``) agrees with the parser:
+it names the same settings, and the parser and the schema accept and refuse the
+same blocks."""
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import cast
@@ -12,15 +12,17 @@ from jsonschema import Draft202012Validator, ValidationError, validate
 from analytics_client_config import (
     CADENCES,
     CONNECTION_SOURCES,
+    DEFAULT_REGISTRY,
     FASTEST,
     LANES,
     ConfigError,
     parse,
 )
-from analytics_client_config.blocks import BLOCKS
 from tests.test_config import MINIMAL
 from tests.test_contract import EXAMPLE, settings
 from tests.test_windowed_sources import WINDOWED
+
+BLOCKS = DEFAULT_REGISTRY.blocks
 
 type Json = str | int | float | bool | Mapping[str, Json] | Sequence[Json] | None
 type Block = Mapping[str, Json] | None

@@ -13,6 +13,8 @@ from analytics_client_config import (
     SchemaRename,
     pending_legacy_roots,
     pending_migration_sources,
+    raw_dataset_name,
+    raw_target_name,
     write_pending_status,
 )
 from dlt.common.destination import TDestinationReferenceArg
@@ -22,12 +24,7 @@ from dlt.destinations.impl.ducklake.sql_client import DuckLakeSqlClient
 from dlt.destinations.sql_client import SqlClientBase
 from dlt.pipeline.pipeline import Pipeline
 
-from analytics_ingestion.kit.runtime import (
-    dataset_name,
-    state_root,
-    target,
-    target_name,
-)
+from analytics_ingestion.kit.runtime import state_root, target
 
 
 class PendingMigrationError(RuntimeError):
@@ -60,7 +57,7 @@ def legacy_pending_roots(
     """Legacy state folders with uncompleted dlt packages for ``source``."""
     environment = env.get("ANALYTICS_ENVIRONMENT", "")
     if environment not in RUNTIME_ENVIRONMENTS:
-        _ = target(env, target_name(source))
+        _ = target(env, raw_target_name(source))
     return pending_legacy_roots(
         state_root(env), source, renames, environment=environment
     )
@@ -106,7 +103,7 @@ def _legacy_local_files(
             continue
         old_db = target(env, rename.old_target).duckdb_path
         if old_db.is_file():
-            new_db = target(env, target_name(rename.source)).duckdb_path
+            new_db = target(env, raw_target_name(rename.source)).duckdb_path
             found.append((str(old_db), str(new_db)))
     return found
 
@@ -124,7 +121,7 @@ def _check_env_migrated(
     env: Mapping[str, str], source: str, renames: Sequence[SchemaRename]
 ) -> None:
     pending_roots = [
-        (f"pending load packages in {root}", target_name(source))
+        (f"pending load packages in {root}", raw_target_name(source))
         for root in legacy_pending_roots(env, source, renames)
     ]
     if pending_roots:
@@ -174,8 +171,8 @@ def check_target_migrated(
     if not renames:
         return
     _check_env_migrated(env, source, renames)
-    destination = target(env, target_name(source)).existing()
+    destination = target(env, raw_target_name(source)).existing()
     if destination is None:
         return
-    with sql_client(destination, dataset_name(source)) as client:
+    with sql_client(destination, raw_dataset_name(source)) as client:
         _raise_if_legacy_schema(client, source, renames)

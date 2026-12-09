@@ -17,10 +17,6 @@ from analytics_ingestion.shopify.columns import (
 from analytics_ingestion.shopify.pipeline import Column
 from analytics_ingestion.shopify.report_model import DAY_COLUMNS
 
-DATASET_DESCRIPTION = (
-    "Shopify gift card, store credit and subscription reports, by the shop's "
-    "calendar day."
-)
 TABLE_DESCRIPTIONS = {
     "gift_cards": (
         "Shopify's gift card liability totals by shop, shop-local day and gift "

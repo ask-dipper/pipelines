@@ -20,13 +20,13 @@ from analytics_client_config import (
     CONNECTION_SOURCES,
     CONNECTORS,
     DEFAULT_PATH,
+    DEFAULT_REGISTRY,
     LANES,
     SOURCE_NAMES,
     VERSION,
     WAREHOUSES,
     accepted_settings,
 )
-from analytics_client_config.blocks import BLOCKS
 from tests.test_config import FULL
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
@@ -205,7 +205,7 @@ def test_the_contract_record_matches_the_code() -> None:
         "lanes": dict(sorted(LANES.items())),
         "connectors": dict(sorted(CONNECTORS.items())),
         "settings": settings(),
-        "blocks": BLOCKS,
+        "blocks": DEFAULT_REGISTRY.blocks,
     }
     found = json.dumps(record, indent=2) + "\n"
     if os.environ.get("UPDATE_CONTRACT"):

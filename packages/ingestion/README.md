@@ -215,7 +215,7 @@ DuckDB files have no tested way out.
 `raw_upgrade` adds to the source's existing raw tables the columns
 `analytics_ingestion.declared_columns` lists that they lack, with the types a
 load would give them, all nullable. It creates no table and changes no column.
-A source whose columns are inferred at load time (the registry's `INFERRED`
+A source whose columns are inferred at load time (the registry's `inferred`
 set) has none to add.
 
 A windowed load also puts each table's declared columns in the schema dlt
@@ -288,7 +288,7 @@ python3 ../../scripts/contract.py --write
 
 ## Settings forms
 
-`analytics_ingestion.settings_forms` declares each settings file a person may
+Each connector's `source_declaration.py` declares each settings file a person may
 fill in from a form, such as Dipper's key form
 ([ADR 0047](../../docs/adrs/0047-describe-each-settings-file-a-person-fills-in.md)):
 its fields, which are secret, the pattern a value must match and the hosts

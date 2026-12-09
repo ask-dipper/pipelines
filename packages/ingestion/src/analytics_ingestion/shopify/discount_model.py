@@ -264,11 +264,6 @@ TABLES: Tables = {
     IDS_TABLE: ID_COLUMNS,
 }
 
-DATASET_DESCRIPTION = (
-    "Raw Shopify discounts: each code and automatic discount as Shopify last "
-    "had it when read, their redeem codes, and the IDs of the discounts "
-    "Shopify has now."
-)
 # Physical table -> meaning. Columns are described where they are declared.
 TABLE_DESCRIPTIONS = {
     DISCOUNTS_TABLE: (

@@ -55,7 +55,6 @@ from analytics_ingestion.kit.dagster import (
 )
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.registry import default_registry
-from analytics_ingestion.settings_forms import FORMS
 from tests.source_environment import SHEETS_CONNECTION, SOURCES, VERACORE_CONNECTION
 from tests.test_source_contract import load
 
@@ -384,7 +383,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
             for name in sorted(every - without)
         }
         files[source] = f"{declarations[source].settings.name}.json"
-    assert set(files.values()) <= {f"{name}.json" for name in FORMS}
+    assert set(files.values()) <= {f"{name}.json" for name in default_registry().forms}
     return {
         "coverage": {
             "schema": coverage.SCHEMA,
@@ -414,7 +413,10 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
             "variable": SECRETS_ROOT_VARIABLE,
             "default": SECRETS_ROOT,
             "files": files,
-            "forms": {f"{name}.json": form.record() for name, form in FORMS.items()},
+            "forms": {
+                f"{name}.json": form.record()
+                for name, form in default_registry().forms.items()
+            },
         },
     }
 

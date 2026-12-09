@@ -275,10 +275,6 @@ TABLES: Tables = {
     **nested(PUBLICATIONS_TABLE, PUBLICATION_NESTED_TABLES),
 }
 
-DATASET_DESCRIPTION = (
-    "Raw Shopify product catalog: every product, collection and publication "
-    "Shopify has now, with complete children, replaced by each load."
-)
 # Physical table -> meaning. Columns are described where they are declared.
 TABLE_DESCRIPTIONS = {
     PRODUCTS_TABLE: "One row per (shop_id, product_id): each product Shopify has.",

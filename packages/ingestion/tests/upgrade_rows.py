@@ -16,11 +16,11 @@ import sys
 from collections.abc import Sequence
 from typing import TypedDict, cast
 
-from analytics_client_config import renames_for_source
+from analytics_client_config import raw_dataset_name, renames_for_source
 from dlt.destinations.sql_client import SqlClientBase
 
 from analytics_ingestion.kit.migration_gates import schemata, sql_client
-from analytics_ingestion.kit.runtime import dataset_name, target
+from analytics_ingestion.kit.runtime import target
 
 SOURCE = "shopify_orders"
 
@@ -79,7 +79,7 @@ def read(
 
 
 def main(arguments: list[str]) -> int:
-    current = dataset_name(SOURCE)
+    current = raw_dataset_name(SOURCE)
     where = target(os.environ, SOURCE)
     with sql_client(where.destination(), current) as client:
         match arguments:

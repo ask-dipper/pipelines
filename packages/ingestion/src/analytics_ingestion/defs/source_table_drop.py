@@ -22,14 +22,20 @@ from collections.abc import Mapping
 from typing import cast
 
 import dagster as dg
-from analytics_client_config import ClientConfig, load, renames_for_source
+from analytics_client_config import (
+    ClientConfig,
+    load,
+    raw_dataset_name,
+    raw_target_name,
+    renames_for_source,
+)
 from analytics_client_config.run_tags import STARTABLE, WORK_LANE
 from pydantic import Field
 
 from analytics_ingestion.kit.dagster import hold
 from analytics_ingestion.kit.drop import DropFailed, drop_table, table_hints
 from analytics_ingestion.kit.migrated_schema import restore_migrated_schema
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
+from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.sql import KEYS_OF, KEYS_SUFFIX
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.kit.windowed import pipeline as windowed_pipeline
@@ -113,7 +119,7 @@ def drop(
     tables of those there were."""
     # A connection never loaded has nothing to drop, and its pipeline would
     # create the local DuckDB file.
-    if target(env, target_name(source.name)).existing() is None:
+    if target(env, raw_target_name(source.name)).existing() is None:
         return left(source, table, {}), []
     pipeline = windowed_pipeline(source.name, env)
     restore_migrated_schema(pipeline, renames_for_source(source.name, load(env)))
@@ -153,7 +159,7 @@ def drop_source_table(
     except (DropFailed, OSError, ValueError) as error:
         raise dg.Failure(str(error)) from None
     assets = _wipe(context.instance, source, names)
-    dataset = dataset_name(source.name)
+    dataset = raw_dataset_name(source.name)
     context.log.info(
         "Dropped %s of %s.%s, %d assets", dropped, dataset, table, len(assets)
     )
