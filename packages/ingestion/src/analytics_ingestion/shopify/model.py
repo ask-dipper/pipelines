@@ -834,13 +834,23 @@ DISCOUNT_FIELDS = [
     ),
 ]
 
+
+def _source_id(data: JsonObject) -> str:
+    """Interfaces can use concrete or interface GID types; validate the GID."""
+    value = required_str(data, "id")
+    parts = value.split("/")
+    if len(parts) != 5:
+        raise ContractError("Expected Shopify ID: id")
+    return gid(value, parts[3], "id")
+
+
 AGREEMENT_FIELDS = [
     _value(
         "agreement_id",
         "text",
         False,
         "Shopify global ID of the sales agreement.",
-        lambda data: _source_id(data),
+        _source_id,
     ),
     _string(
         "type",
@@ -904,7 +914,7 @@ SALE_FIELDS = [
         "text",
         False,
         "Shopify global ID of the sale.",
-        lambda data: _source_id(data),
+        _source_id,
     ),
     _string(
         "type",
@@ -1003,7 +1013,7 @@ SALE_TAX_FIELDS = [
         "text",
         False,
         "Shopify global ID of the sale tax.",
-        lambda data: _source_id(data),
+        _source_id,
     ),
     _money("amount", "amount", "Tax amount charged on the sale, signed."),
 ]
@@ -1066,10 +1076,6 @@ TABLES: Tables = {
     IDS_TABLE: ID_COLUMNS,
 }
 
-DATASET_DESCRIPTION = (
-    "Raw Shopify orders as Shopify has them now, with their child "
-    "collections, and the ID of every order."
-)
 # Physical table -> meaning. Columns are described where they are declared.
 TABLE_DESCRIPTIONS = {
     ROOT_TABLE: "One row per (shop_id, order_id): the order as last read.",
@@ -1143,15 +1149,6 @@ class ParsedOrder:
 
 def _sorted(rows: list[Row], key: str) -> list[Row]:
     return sorted(rows, key=lambda row: str(row[key]))
-
-
-def _source_id(data: JsonObject, key: str = "id") -> str:
-    """Interfaces can use concrete or interface GID types; validate the GID."""
-    value = required_str(data, key)
-    parts = value.split("/")
-    if len(parts) != 5:
-        raise ContractError(f"Expected Shopify ID: {key}")
-    return gid(value, parts[3], key)
 
 
 def _number(data: JsonObject, key: str) -> Decimal | None:

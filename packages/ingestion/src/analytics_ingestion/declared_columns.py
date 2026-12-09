@@ -3,15 +3,14 @@
 Derived from each connector's ``source_declaration.py`` (ADR 0070).
 Keys are client.yaml source names; each maps the tables its loads write,
 by dlt's normalized table name, to their dlt column hints. A source whose
-columns dlt infers from the data it reads is in ``INFERRED`` instead.
+columns dlt infers from the data it reads is in the registry's
+``inferred`` set instead.
 """
 
 from collections.abc import Mapping
 
 from analytics_ingestion.registry import Declared, default_registry
 
-# Sources whose raw columns come from the data each load reads.
-INFERRED: frozenset[str] = default_registry().inferred
 DECLARED: Mapping[str, Declared] = default_registry().declared
 
 

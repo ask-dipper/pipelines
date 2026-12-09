@@ -88,6 +88,7 @@ from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo
 
 import dagster as dg
+from analytics_client_config import raw_target_name
 from analytics_client_config.run_tags import API_BUDGET
 
 from analytics_ingestion.client import ClientConfig
@@ -113,7 +114,7 @@ from analytics_ingestion.kit.plan import (
     snapshot_keys,
     windowed_keys,
 )
-from analytics_ingestion.kit.runtime import resource_tag, target_name
+from analytics_ingestion.kit.runtime import resource_tag
 from analytics_ingestion.kit.windowed import (
     Metadata,
     Table,
@@ -145,7 +146,9 @@ def require_source_files(
     listed, _, connection = source.name.partition(".")
     if connection:
         require_files(
-            env, target_name(source.name), settings=f"{settings or listed}_{connection}"
+            env,
+            raw_target_name(source.name),
+            settings=f"{settings or listed}_{connection}",
         )
     else:
         require_files(env, source.name, settings=settings)

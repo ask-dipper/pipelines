@@ -7,6 +7,7 @@ from pathlib import Path
 
 import dagster as dg
 import pytest
+from analytics_client_config import raw_dataset_name
 from analytics_client_config.run_tags import STARTABLE
 
 from analytics_ingestion.defs.google_sheets_tabs import JOB_NAME as SHEET_TABS
@@ -15,7 +16,6 @@ from analytics_ingestion.defs.source_drop import JOB_NAME as SOURCE_DROP
 from analytics_ingestion.defs.source_history_trim import JOB_NAME as SOURCE_HISTORY_TRIM
 from analytics_ingestion.defs.source_table_drop import JOB_NAME as SOURCE_TABLE_DROP
 from analytics_ingestion.kit.dagster import DATASET
-from analytics_ingestion.kit.runtime import dataset_name
 from tests.test_contract import CONNECTIONS
 from tests.test_source_contract import load
 
@@ -60,8 +60,8 @@ def test_a_load_names_the_dataset_its_source_writes(
             if job_name == sheets_job
             else job_name.removesuffix("_load")
         )
-        assert ds == dataset_name(source), (
-            f"{job_name}: expected {dataset_name(source)}, got {ds}"
+        assert ds == raw_dataset_name(source), (
+            f"{job_name}: expected {raw_dataset_name(source)}, got {ds}"
         )
 
     expected = {

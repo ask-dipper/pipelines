@@ -18,6 +18,8 @@ from analytics_client_config import (
     CONNECTION_SOURCES,
     SOURCE_NAMES,
     load,
+    raw_dataset_name,
+    raw_target_name,
     renames_for_source,
 )
 from analytics_client_config.pipe_repository import PipeRepository
@@ -32,11 +34,9 @@ from analytics_ingestion.kit.migration_gates import sync_pending_status
 from analytics_ingestion.kit.migrations import MigrationResult, migrate_target
 from analytics_ingestion.kit.runtime import (
     Target,
-    dataset_name,
     pipe_resource_tag,
     resource_tag,
     target,
-    target_name,
 )
 from analytics_ingestion.registry import default_registry
 
@@ -84,8 +84,8 @@ def owned(env: Mapping[str, str], source: str) -> Owned | None:
     if source in SOURCE_NAMES and source not in CONNECTION_SOURCES:
         return Owned(
             source,
-            target_name(source),
-            (dataset_name(source),),
+            raw_target_name(source),
+            (raw_dataset_name(source),),
             source,
             resource,
             assets,
@@ -94,11 +94,11 @@ def owned(env: Mapping[str, str], source: str) -> Owned | None:
     connection = CONNECTION.fullmatch(source)
     if connection is not None and connection[1] in CONNECTION_SOURCES:
         name = connection[2]
-        datasets = (dataset_name(source),)
+        datasets = (raw_dataset_name(source),)
         staging = _connection_staging(env, connection[1], name)
         return Owned(
             source,
-            target_name(source),
+            raw_target_name(source),
             datasets,
             staging,
             resource,

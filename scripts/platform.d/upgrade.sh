@@ -86,12 +86,13 @@ upgrade_orders() {
     upgrade_found=$(upgrade_stack exec -T ingestion python - "$#" <<'PYTHON'
 import os
 import sys
+from analytics_client_config import raw_dataset_name
 from analytics_ingestion.kit.migration_gates import sql_client
-from analytics_ingestion.kit.runtime import dataset_name, target
+from analytics_ingestion.kit.runtime import target
 
 staged = "stg_shopify_orders__orders"
 where = target(os.environ, "shopify_orders")
-with sql_client(where.destination(), dataset_name("shopify_orders")) as client:
+with sql_client(where.destination(), raw_dataset_name("shopify_orders")) as client:
     counts = [client.execute_sql("select count(*) from orders")[0][0]]
     if sys.argv[1] == "2":
         [[schema]] = client.execute_sql(

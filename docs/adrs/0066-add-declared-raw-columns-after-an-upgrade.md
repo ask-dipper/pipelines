@@ -34,7 +34,7 @@ that added one broke the source's loads until its schema was reset.
 
 - **One registry of declared columns.** `analytics_ingestion.declared_columns`
   maps each client.yaml source that declares its columns to its tables and
-  dlt column hints. Every other source is in its `INFERRED` set; a test fails
+  dlt column hints. Every other source is in its `inferred` set; a test fails
   when a source is in neither. The raw schema snapshots are built from it.
 - **A job adds what is missing.** `raw_columns_add`, given a source, adds to
   each of its existing raw tables the declared columns the table lacks,

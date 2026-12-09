@@ -12,9 +12,6 @@ it read, including empty ones.
 from analytics_ingestion.shopify.columns import SHOP_ID, Tables
 from analytics_ingestion.shopify.pipeline import Column
 
-DATASET_DESCRIPTION = (
-    "Shopify online-store report snapshots, grouped in the shop's calendar."
-)
 TABLE_DESCRIPTIONS = {
     "sessions": (
         "Session and funnel counts by shop, UTC hour, device, country, "

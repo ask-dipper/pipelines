@@ -236,10 +236,6 @@ TABLES: Tables = {
     **nested(SHIPMENTS_TABLE, SHIPMENT_NESTED_TABLES),
 }
 
-DATASET_DESCRIPTION = (
-    "Raw Shopify inventory: every location, inventory item, stock level, "
-    "transfer and shipment Shopify has now, replaced by each load."
-)
 # Physical table -> meaning. Columns are described where they are declared.
 TABLE_DESCRIPTIONS = {
     LOCATIONS_TABLE: "One row per (shop_id, location_id): each location Shopify has.",

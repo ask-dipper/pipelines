@@ -24,8 +24,6 @@ import dlt
 from analytics_client_config import (
     RUNTIME_ENVIRONMENTS,
     load,
-    raw_dataset_name,
-    raw_target_name,
 )
 from analytics_client_config.ducklake_storage import (
     SETTINGS_PATH,
@@ -63,17 +61,6 @@ DUCKLAKE_RETRIES: dict[str, object] = {
 }
 # The CPU quota of this process's cgroup (v2), as Docker sets it.
 CPU_MAX = Path("/sys/fs/cgroup/cpu.max")
-
-
-def target_name(source: str) -> str:
-    """State folder and local DuckDB file stem for ``source``."""
-    return raw_target_name(source)
-
-
-def dataset_name(source: str) -> str:
-    """Raw warehouse schema for ``source``: ``raw_<source>`` or
-    ``raw_<source>_<connection>``."""
-    return raw_dataset_name(source)
 
 
 def resource_tag(source: str) -> str:
