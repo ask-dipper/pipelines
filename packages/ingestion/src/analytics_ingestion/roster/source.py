@@ -108,8 +108,9 @@ class WalkBack(BasePaginator):
     """Pages a list Roster answers newest first, a page at most, whatever the
     page index: each request ends where the last one's oldest row is. Both
     bounds are inclusive, so that row is read again and merge keeps one. A
-    full page all at one millisecond cannot be paged past, so it fails the
-    read in place of leaving the rest of the window unread."""
+    full page all at one millisecond cannot be paged past, and a row without
+    its time cannot be placed, so each fails the read in place of leaving the
+    rest of the window unread."""
 
     def __init__(self, table: str, field: str, page_size: int) -> None:
         super().__init__()
@@ -122,11 +123,16 @@ class WalkBack(BasePaginator):
         self, response: Response, data: list[object] | None = None
     ) -> None:
         del response  # Roster's answer says nothing more than its rows.
-        times = [
-            str(found[self.field])
-            for found in map(json_object, data or [])
-            if found is not None and self.field in found
-        ]
+        times: list[str] = []
+        for found in map(json_object, data or []):
+            at = None if found is None else found.get(self.field)
+            if not isinstance(at, str):
+                # Counted as a short page, it would end the read early.
+                raise ValueError(
+                    f"Roster {self.table} returned a row without {self.field}, "
+                    "the time the feed is paged by"
+                )
+            times.append(at)
         oldest = min(times, default=None)
         if len(times) < self.page_size or oldest is None:
             self._has_next_page = False
