@@ -100,11 +100,13 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 | Tagged | Jobs |
 | --- | --- |
 | Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, `snowflake_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
-| Yes, deletions | `source_drop`, below, `source_table_drop` for one table a connection no longer lists ([ADR 0071](../../docs/adrs/0071-list-and-drop-a-connections-tables-one-way.md)), and `source_history_trim` for a confirmed date cutoff ([ADR 0065](../../docs/adrs/0065-trim-history-through-reviewed-named-jobs.md)) |
+| Yes, lookups and checks | `raw_look` and `google_sheets_tabs`, which only read ([ADR 0055](../../docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md), [ADR 0068](../../docs/adrs/0068-name-a-google-sheets-tab-by-its-id.md)), and `source_check`, which loads a draft pipe's sample into its own `check_<name>` dataset when `ANALYTICS_CLIENT_REPO` is set ([pipes](docs/pipes.md)) |
+| Yes, deletions | `source_drop`, below, `source_table_drop` for one table a connection no longer lists ([ADR 0071](../../docs/adrs/0071-list-and-drop-a-connections-tables-one-way.md)), `source_history_trim` for a confirmed date cutoff ([ADR 0065](../../docs/adrs/0065-trim-history-through-reviewed-named-jobs.md)), and `source_check_drop` for a pipe check's scratch dataset ([pipes](docs/pipes.md)) |
 | Yes, preparation | `lake_move` and `lake_rollback`, which a DuckLake client has only when `DUCKLAKE_MOVE_BUCKET` is set: each copies and verifies the lake's files at the other storage location once its `confirm` setting is true ([lake move](../../docs/lake-move.md)) |
 | No | `scaffold_check`, `raw_upgrade` |
 
-A tagged job is a load that is safe to repeat, a deletion that refuses
+A tagged job is a load that is safe to repeat, a lookup that only reads, a
+check that writes only its own scratch dataset, a deletion that refuses
 while what it deletes is in use, or a confirmed preparation that changes
 nothing a reader or a load uses. Every tagged job has a description, and each
 of its run settings has one. A source that `client.yaml` does not list
