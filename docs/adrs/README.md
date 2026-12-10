@@ -87,7 +87,7 @@ rules for implementing those choices.
 | 0074 | [Run every after-upgrade step in one job](0074-run-every-after-upgrade-step-in-one-job.md) | Accepted; exclusive resource amended in place (2026-12-06) |
 | 0075 | [Rehearse raw upgrades](0075-rehearse-raw-upgrades.md) | Accepted |
 | 0076 | [Reserve major versions for shape changes](0076-reserve-major-versions-for-shape-changes.md) | Accepted; fix-only releases amended by 0082 |
-| 0077 | [Pair source refreshes with described audit schedules](0077-pair-source-refreshes-with-described-audit-schedules.md) | Accepted |
+| 0077 | [Pair source refreshes with described audit schedules](0077-pair-source-refreshes-with-described-audit-schedules.md) | Accepted; starting state amended by 0088 |
 | 0078 | [Keep a week of DuckLake history](0078-keep-a-week-of-ducklake-history.md) | Accepted; settle period amended in place (2026-12-06) |
 | 0079 | [Build only what changed since the last build](0079-build-only-what-changed-since-the-last-build.md) | Accepted by the owner on 2026-12-06; tables amended by 0086 |
 | 0080 | [Count a run as a load by its tag](0080-count-a-run-as-a-load-by-its-tag.md) | Accepted |
@@ -98,6 +98,7 @@ rules for implementing those choices.
 | 0085 | [Fence DuckLake writes while backing up the warehouse](0085-fence-ducklake-writes-during-backup.md) | Accepted for Pipelines #294 |
 | 0086 | [Build only the tables a load affects](0086-build-only-the-tables-a-load-affects.md) | Accepted by the owner on 2026-12-06 |
 | 0087 | [Relocate DuckLake files under a writer hold](0087-relocate-ducklake-files-under-a-writer-hold.md) | Accepted for Pipelines #295 |
+| 0088 | [Turn audit schedules on with their refresh](0088-turn-audit-schedules-on-with-their-refresh.md) | Accepted |
 
 ## Convention
 

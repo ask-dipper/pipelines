@@ -158,8 +158,8 @@ rate limit:
   and `meta_ads_hourly` read today (day-grain) on hourly ticks and reread
   their `rerun_days` on `<source>_daily_audit_schedule`. At `daily` or `weekly`,
   `<source>_refresh_schedule` reads `ad_accounts` and `rerun_days` directly
-  with no daily audit schedule. Both weekly audit schedules are stopped at
-  first. Every scheduled run also extends back to the earliest
+  with no daily audit schedule. Each audit schedule is on while its
+  source's refresh schedule is. Every scheduled run also extends back to the earliest
   incomplete or missed day, a bounded span at a time, so missed ticks do not
   leave silent gaps.
 - For coverage ([ADR 0041](../../../../docs/adrs/0041-publish-source-coverage-from-ingestion.md)),

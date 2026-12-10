@@ -3,7 +3,7 @@
 import ast
 import importlib
 import pkgutil
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import cast
@@ -18,11 +18,15 @@ from analytics_client_config import (
     CONNECTORS,
     SAMPLE_SOURCES,
     SOURCE_NAMES,
+    Refresh,
     SourceDeclaration,
     SourceRegistry,
     Windowed,
     parse,
 )
+from analytics_client_config.reader import Reader
+from analytics_client_config.schedules import Rules
+from analytics_client_config.schema import object_schema, schedule_schema
 from analytics_client_config.sources import windowed_source
 from tests.test_config import MINIMAL
 
@@ -95,8 +99,33 @@ def test_every_sources_module_exports_declarations_for_its_connector() -> None:
             )
 
 
+def _identifiers(tree: ast.AST) -> set[str]:
+    """Every name ``tree`` defines, imports or refers to."""
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            found.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            found.add(node.attr)
+        elif isinstance(node, ast.FunctionDef | ast.ClassDef):
+            found.add(node.name)
+        elif isinstance(node, ast.arg):
+            found.add(node.arg)
+        elif isinstance(node, ast.alias):
+            found.update((node.name.rpartition(".")[2], node.asname or ""))
+    return found
+
+
+def _names_a_source(identifier: str, names: set[str]) -> bool:
+    """Whether ``identifier`` holds a source's or connector's name, however
+    it is cased: ``BigQueryConnection`` and ``bigquery_connection`` both do."""
+    squashed = identifier.replace("_", "").lower()
+    return any(name.replace("_", "") in squashed for name in names)
+
+
 def test_shared_modules_do_not_name_sources_or_connectors() -> None:
-    """Shared client-config modules stay source-agnostic (ADR 0070)."""
+    """Shared client-config modules stay source-agnostic (ADR 0070): no
+    string and no identifier in one names a source or a connector."""
     root = Path(analytics_client_config.__file__).parent
     names = set(SOURCE_NAMES) | set(CONNECTORS.values())
     found: dict[str, list[str]] = {}
@@ -105,15 +134,51 @@ def test_shared_modules_do_not_name_sources_or_connectors() -> None:
         if rel.parts[0] == "sources":
             continue
         tree = ast.parse(path.read_text(), filename=str(path))
-        hits = {
+        literals = {
             node.value
             for node in ast.walk(tree)
             if isinstance(node, ast.Constant)
             and isinstance(node.value, str)
             and node.value in names
         } - _ALLOWED_SHARED_LITERALS.get(str(rel), set())
-        if hits:
-            found[str(rel)] = sorted(hits)
+        identifiers = {
+            name for name in _identifiers(tree) if _names_a_source(name, names)
+        }
+        if literals or identifiers:
+            found[str(rel)] = sorted(literals | identifiers)
     assert found == {}, (
-        f"Source or connector literals found in shared client-config modules: {found}"
+        f"Sources or connectors named in shared client-config modules: {found}"
     )
+
+
+@dataclass(frozen=True)
+class _Erp:
+    """The settings type of a source no shared module knows."""
+
+    company: str
+    schedule: Refresh | None
+
+
+def test_a_source_with_its_own_settings_type_needs_no_shared_edit() -> None:
+    def read(source: Reader, rules: Rules) -> _Erp:
+        source.only("company", "schedule")
+        return _Erp(source.text("company"), rules.schedule(source))
+
+    erp = SourceDeclaration(
+        name="erp",
+        connector="erp",
+        lane="daily",
+        parse=read,
+        schema=lambda rules: object_schema(
+            {"company": {"type": "string"}, "schedule": schedule_schema(rules)},
+            ("company",),
+            empty=False,
+        ),
+    )
+    registry = SourceRegistry.from_declarations([erp])
+    config = parse(
+        MINIMAL + "sources:\n  erp: {company: acme, schedule: {refresh: daily}}\n",
+        registry=registry,
+    )
+    assert config.sources.get(erp) == _Erp("acme", Refresh("daily"))
+    assert registry.blocks["sources.erp"]["required"] == ["company"]

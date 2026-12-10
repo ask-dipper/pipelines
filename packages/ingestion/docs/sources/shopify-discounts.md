@@ -97,8 +97,8 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   behind active loads once a day to reread yesterday and today for both
   `discounts` and `discount_codes`). At `daily` or `weekly`, the refresh
   rereads both itself with no daily audit schedule. At every cadence the block
-  also adds `shopify_discounts_weekly_audit_schedule`, stopped at first, which
-  alone lists `discount_ids`, early each Sunday.
+  also adds `shopify_discounts_weekly_audit_schedule`, on while the refresh
+  schedule is, which alone lists `discount_ids`, early each Sunday.
 - Coverage (`shopify_discounts` in `pipelines.coverage`) moves to a window's
   end once both windowed tables have every day through it.
 

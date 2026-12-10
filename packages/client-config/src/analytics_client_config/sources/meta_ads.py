@@ -2,13 +2,12 @@
 
 from analytics_client_config.sources import (
     SourceDeclaration,
-    weekly_windowed_source,
     windowed_source,
 )
 
 CONNECTOR = "meta_ads"
 
-OBJECTS = weekly_windowed_source(
+OBJECTS = windowed_source(
     "meta_ads_objects",
     "hourly",
     "The first day of object changes to load, starting at midnight in the "
@@ -17,6 +16,7 @@ OBJECTS = weekly_windowed_source(
     "time zone is ahead of the reporting time zone so the full first account "
     "day is covered.",
     connector=CONNECTOR,
+    weekly_audit=True,
 )
 INSIGHTS = windowed_source(
     "meta_ads_insights",
@@ -26,13 +26,14 @@ INSIGHTS = windowed_source(
     "touches).",
     connector=CONNECTOR,
 )
-BREAKDOWNS = weekly_windowed_source(
+BREAKDOWNS = windowed_source(
     "meta_ads_breakdowns",
     "daily",
     "The first day of breakdown ad insights, partitioned at midnight in the "
     "client's reporting time zone (each window reads every ad-account day it "
     "touches).",
     connector=CONNECTOR,
+    weekly_audit=True,
 )
 HOURLY = windowed_source(
     "meta_ads_hourly",

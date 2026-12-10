@@ -7,6 +7,8 @@ warehouse credential file) is readable. ``refresh_schedule`` gives a job one
 schedule, ``<job without _load>_refresh_schedule``, at the cadence
 ``schedule.refresh`` names, in the client's reporting time zone and stopped at
 first. A tick skips while a run of the job is queued, running or canceling.
+An audit schedule starts running and skips while its job's refresh schedule
+is off (``refresh_off``, ADR 0088), so the refresh is a source's one switch.
 
 Each schedule carries ``analytics/schedule-role`` (ADR 0077) so operators and
 tools such as Dipper can distinguish a live refresh from its companion daily or
@@ -35,9 +37,11 @@ from analytics_client_config.run_tags import (
     STARTABLE,
     WORK_LANE,
 )
+from dagster._core.definitions.run_request import InstigatorType
 from dagster._core.definitions.unresolved_asset_job_definition import (
     UnresolvedAssetJobDefinition,
 )
+from dagster._core.scheduler.instigation import InstigatorStatus
 
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import (
@@ -269,6 +273,23 @@ def busy(context: dg.ScheduleEvaluationContext, job: str) -> dg.SkipReason | Non
     ):
         return dg.SkipReason(f"A {job} run is queued, running or canceling")
     return None
+
+
+def refresh_off(
+    context: dg.ScheduleEvaluationContext, job: str
+) -> dg.SkipReason | None:
+    """Why an audit tick starts no run of ``job``: nobody turned on the job's
+    refresh schedule. None when it is on. An audit schedule starts running
+    (ADR 0088), so turning the refresh on or off is the one switch a source
+    has; a refresh starts stopped, so it is on only with a stored state."""
+    name = f"{job.removesuffix('_load')}_refresh_schedule"
+    on = context.instance.all_instigator_state(
+        instigator_type=InstigatorType.SCHEDULE,
+        instigator_statuses={InstigatorStatus.RUNNING},
+    )
+    if any(state.instigator_name == name for state in on):
+        return None
+    return dg.SkipReason(f"{name} is off")
 
 
 def tick(context: dg.ScheduleEvaluationContext) -> datetime:

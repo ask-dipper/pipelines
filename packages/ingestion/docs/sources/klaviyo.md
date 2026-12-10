@@ -110,8 +110,8 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   daily or weekly tick reads yesterday and today, and every snapshot but
   segment membership and profile ids. At `hourly`, a tick reads only today's
   dated tables incrementally, and `klaviyo_daily_audit_schedule` rereads
-  yesterday and today with those snapshots once a day. It also adds `klaviyo_weekly_audit_schedule`, stopped at
-  first, which reads those two alone early each Sunday, as both page through
+  yesterday and today with those snapshots once a day. It also adds `klaviyo_weekly_audit_schedule`, on while the
+  refresh schedule is, which reads those two alone early each Sunday, as both page through
   every profile 100 at a time, queued behind a running load, with up to a day
   to finish. Coverage does not wait for it.
 - A first load is a Dagster backfill of the days you want.

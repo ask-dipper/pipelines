@@ -66,7 +66,8 @@ a source knows this module exists.
   refresh and daily audit leave them out, and
   ``<job without _load>_weekly_audit_schedule`` reads only them early on
   Sunday, with up to ``WEEKLY_MAX_RUNTIME``. Both audit schedules queue behind
-  running loads rather than skip. Windowed tables whose late data outlasts
+  running loads rather than skip; they start running and skip while the
+  refresh schedule is off. Windowed tables whose late data outlasts
   ``rerun_days``, such as Northbeam's long attribution windows, have
   ``weekly_rereads``: the refresh and daily audit read them as usual, and the
   weekly audit reads them again over the days given before the current one.

@@ -1,20 +1,25 @@
+import ast
+from dataclasses import replace
 from datetime import time
+from pathlib import Path
+from typing import cast
 
 import pytest
 import yaml
 from jsonschema import Draft202012Validator, ValidationError, validate
 
+import analytics_client_config.sources as sources_pkg
 from analytics_client_config import (
     DEFAULT_REGISTRY,
-    WEEKLY_AUDIT_SOURCES,
     Audit,
     Audits,
     ClientConfig,
     ConfigError,
+    SourceRegistry,
     allowed_audit_slots,
     parse,
 )
-from analytics_client_config.sources import klaviyo, shopify
+from analytics_client_config.sources import klaviyo, shopify, snowflake
 
 
 def _wrap(section: str, key: str, body: dict[str, object]) -> str:
@@ -52,21 +57,7 @@ def _windowed_schedule(schedule: dict[str, object]) -> dict[str, object]:
     return {"history_start": "2024-01-01", "schedule": schedule}
 
 
-def test_allowed_audit_slots_and_weekly_audit_sources() -> None:
-    assert isinstance(WEEKLY_AUDIT_SOURCES, frozenset)
-    assert set(WEEKLY_AUDIT_SOURCES) == {
-        "bigquery",
-        "impact_radius",
-        "klaviyo",
-        "meta_ads_breakdowns",
-        "meta_ads_objects",
-        "northbeam",
-        "postscript",
-        "rivo",
-        "shopify_customers",
-        "shopify_discounts",
-        "shopify_orders",
-    }
+def test_allowed_audit_slots() -> None:
     assert allowed_audit_slots("hourly", windowed=True) == ("daily",)
     assert allowed_audit_slots("sub_hourly", windowed=True) == ("daily",)
     assert allowed_audit_slots("daily", windowed=True) == ()
@@ -245,3 +236,45 @@ def test_invalid_audit_configurations_are_rejected(
     body: dict[str, object],
 ) -> None:
     _both_reject(section, key, body, block=block)
+
+
+def test_a_lane_change_alone_moves_the_parser_and_the_schema_together() -> None:
+    """Snowflake's lane is daily, which has no daily audit. Moved to hourly,
+    with nothing else edited, its parser and its JSON Schema both take one."""
+    sample = cast(dict[str, object], snowflake.SOURCE.sample["heap"])
+    body: dict[str, object] = {
+        **sample,
+        "schedule": {"refresh": "hourly", "audits": {"daily": {"at": "04:00"}}},
+    }
+    text = _wrap("sources", "snowflake", {"heap": body})
+    with pytest.raises(ConfigError):
+        parse(text)
+
+    hourly = SourceRegistry.from_declarations(
+        [replace(snowflake.SOURCE, lane="hourly")]
+    )
+    validate(
+        body, hourly.blocks["sources.snowflake.<connection>"], cls=Draft202012Validator
+    )
+    heap = parse(text, registry=hourly).sources.connections_of(snowflake.SOURCE)["heap"]
+    assert heap.schedule is not None
+    assert heap.schedule.audits == Audits(daily=Audit(at=time(4, 0)))
+
+
+def test_only_the_shared_declaration_works_out_audit_slots() -> None:
+    """A connector's module is handed its audit slots; it never derives them."""
+    root = Path(sources_pkg.__file__).parent
+    for path in sorted(root.glob("*.py")):
+        if path.name == "__init__.py":
+            continue
+        names = {
+            node.id
+            for node in ast.walk(ast.parse(path.read_text()))
+            if isinstance(node, ast.Name)
+        }
+        assert "allowed_audit_slots" not in names, path.name
+
+
+def test_a_weekly_audit_needs_a_windowed_source() -> None:
+    with pytest.raises(ValueError, match="only a windowed source"):
+        _ = replace(snowflake.SOURCE, windowed=False, weekly_audit=True)

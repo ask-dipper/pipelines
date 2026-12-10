@@ -1,12 +1,10 @@
-"""The Google Sheets tabs client.yaml lists (``tables.py``)."""
+"""The Google Sheets tabs client.yaml lists (``sources/google_sheets.py``)."""
 
 import pytest
 
 from analytics_client_config import (
     ConfigError,
     Refresh,
-    SheetsConnection,
-    SheetTab,
     parse,
 )
 from analytics_client_config.sources import google_sheets
@@ -23,14 +21,16 @@ def sheets(**tabs: str) -> str:
 def test_tabs_are_named_by_id_under_the_table_each_loads() -> None:
     listed = parse(FULL).sources.connections_of(google_sheets.SOURCE)["catalog"]
     assert listed.tables == {
-        "products": SheetTab("products", "fixture-spreadsheet", 1789)
+        "products": google_sheets.SheetTab("products", "fixture-spreadsheet", 1789)
     }
 
 
 def test_tabs_need_no_schedule() -> None:
     config = parse(MINIMAL + sheets(t=TAB))
     assert config.sources.connections_of(google_sheets.SOURCE) == {
-        "a": SheetsConnection(None, {"t": SheetTab("t", "s", 0)})
+        "a": google_sheets.SheetsConnection(
+            None, {"t": google_sheets.SheetTab("t", "s", 0)}
+        )
     }
 
 
@@ -39,7 +39,9 @@ def test_a_tab_can_keep_a_copy_per_day() -> None:
     listed = parse(MINIMAL + sheets(t=tab)).sources.connections_of(
         google_sheets.SOURCE
     )["a"]
-    assert listed.tables == {"t": SheetTab("t", "s", 7, daily_snapshots=True)}
+    assert listed.tables == {
+        "t": google_sheets.SheetTab("t", "s", 7, daily_snapshots=True)
+    }
 
 
 def test_a_connection_lists_at_least_one_tab() -> None:
@@ -94,7 +96,7 @@ def test_two_connections_may_load_tables_of_the_same_name() -> None:
     assert config.enabled("google_sheets.a")
     assert config.enabled("google_sheets.b")
     assert config.sources.connections_of(google_sheets.SOURCE)["b"].tables == {
-        "t": SheetTab("t", "s", 0)
+        "t": google_sheets.SheetTab("t", "s", 0)
     }
 
 
@@ -103,7 +105,9 @@ def test_a_tab_may_override_the_connections_schedule() -> None:
     listed = parse(MINIMAL + sheets(t=tab)).sources.connections_of(
         google_sheets.SOURCE
     )["a"]
-    assert listed.tables == {"t": SheetTab("t", "s", 7, schedule=Refresh("hourly"))}
+    assert listed.tables == {
+        "t": google_sheets.SheetTab("t", "s", 7, schedule=Refresh("hourly"))
+    }
 
 
 def test_a_tabs_schedule_checks_its_cadence() -> None:

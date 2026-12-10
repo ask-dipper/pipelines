@@ -2,20 +2,14 @@
 
 from typing import cast
 
-from analytics_client_config.lanes import PIPE_LANE, Cadence, Lane, in_lane
-from analytics_client_config.schedules import (
-    AT,
-    TIMED,
-    AuditSlot,
-    allowed_audit_slots,
-)
+from analytics_client_config.lanes import PIPE_LANE, Cadence, in_lane
+from analytics_client_config.schedules import AT, TIMED, AuditSlot, Rules
 
 type Schema = dict[str, object]
 
 NAME_PATTERN = r"^[a-z][a-z0-9_]*$"
 COLUMN_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]*$"
 DAY_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
-SNOWFLAKE_NAME_PATTERN = r"^[A-Za-z_][A-Za-z0-9_$]*$"
 
 
 def text_schema(pattern: str, description: str) -> Schema:
@@ -96,29 +90,23 @@ def timed_schema(
     return schema
 
 
-def schedule_schema(lane: Lane, *, audits: tuple[AuditSlot, ...] = ()) -> Schema:
+def schedule_schema(rules: Rules) -> Schema:
     return timed_schema(
-        in_lane(lane),
+        in_lane(rules.lane),
         "How often the load runs, no faster than the source's lane.",
-        audits=audits,
+        audits=rules.audits,
     )
 
 
-def refreshed_schema(lane: Lane) -> Schema:
+def refreshed_schema(rules: Rules) -> Schema:
     """A source of snapshot tables: an optional schedule without a start."""
-    return object_schema({"schedule": schedule_schema(lane)}, empty=True)
+    return object_schema({"schedule": schedule_schema(rules)}, empty=True)
 
 
-def windowed_schema(
-    lane: Lane,
-    first_day: str,
-    *,
-    history_trim: bool = False,
-    audits: tuple[AuditSlot, ...] = (),
-) -> Schema:
+def windowed_schema(rules: Rules, first_day: str) -> Schema:
     """A source set by its first day and a schedule without a start."""
     extra: dict[str, Schema] = {}
-    if history_trim:
+    if rules.history_trim:
         extra["retain_from"] = day_schema(
             "The earliest date retained by a confirmed history trim, in the "
             "reporting time zone. The history start cannot be earlier than this date."
@@ -126,25 +114,11 @@ def windowed_schema(
     return object_schema(
         {
             "history_start": day_schema(first_day),
-            "schedule": schedule_schema(lane, audits=audits),
+            "schedule": schedule_schema(rules),
             **extra,
         },
         ("history_start",),
         empty=False,
-    )
-
-
-def report_schema(
-    lane: Lane,
-    *,
-    history_trim: bool = False,
-    audits: tuple[AuditSlot, ...] = (),
-) -> Schema:
-    return windowed_schema(
-        lane,
-        "The first day of report history, in the reporting time zone.",
-        history_trim=history_trim,
-        audits=audits,
     )
 
 
@@ -192,13 +166,12 @@ TABLES_SCHEMA: Schema = {
 }
 
 
-def tables_schema(lane: Lane, *, weekly_audit: bool = False) -> Schema:
-    """``TABLES_SCHEMA``, with an optional per-table ``schedule`` in ``lane``."""
-    audits = allowed_audit_slots(lane, windowed=True, weekly_audit=weekly_audit)
+def tables_schema(rules: Rules) -> Schema:
+    """``TABLES_SCHEMA``, with an optional per-table ``schedule`` under ``rules``."""
     props = cast(dict[str, Schema], TABLE_SCHEMA["properties"])
     table_with_schedule: Schema = {
         **TABLE_SCHEMA,
-        "properties": {**props, "schedule": schedule_schema(lane, audits=audits)},
+        "properties": {**props, "schedule": schedule_schema(rules)},
     }
     return {**TABLES_SCHEMA, "additionalProperties": table_with_schedule}
 

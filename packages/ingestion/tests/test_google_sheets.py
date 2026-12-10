@@ -12,8 +12,8 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import dagster as dg
 import pytest
 import requests
-from analytics_client_config import SheetTab
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE
+from analytics_client_config.sources.google_sheets import SheetTab
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.defs.sources import build_definitions
