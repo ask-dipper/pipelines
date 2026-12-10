@@ -9,10 +9,18 @@ from collections.abc import Mapping
 from typing import Literal
 
 # What a client may ask for in ``schedule.refresh``, fastest first (ADR 0040).
-Cadence = Literal["every_5_minutes", "every_15_minutes", "hourly", "daily", "weekly"]
+Cadence = Literal[
+    "every_5_minutes",
+    "every_15_minutes",
+    "every_30_minutes",
+    "hourly",
+    "daily",
+    "weekly",
+]
 CADENCES: tuple[Cadence, ...] = (
     "every_5_minutes",
     "every_15_minutes",
+    "every_30_minutes",
     "hourly",
     "daily",
     "weekly",

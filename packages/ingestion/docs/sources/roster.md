@@ -48,6 +48,8 @@ Roster's quirks, each seen against one account on 2026-11-16 and 17:
   keeps one. Seen 2026-11-25. A full page of events at one millisecond
   cannot be paged past, so more than 50 events stamped at one time fail the
   window with an error naming the time, rather than leaving the rest unread.
+  An event without `createdAt` fails the window too: counted as a short
+  page, it would end the read early.
 - **No other deletion signal.** `isActive` on attributions is accepted and
   ignored, a deleted row's lookup by id answers 404, and a reward is never
   `rejected` in place of being deleted. Seen 2026-11-25.

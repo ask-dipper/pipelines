@@ -4,14 +4,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
-
-from analytics_ingestion.kit.runtime import target_name
+from analytics_client_config import raw_target_name
 
 
 def raw_file(root: Path, source: str) -> Path:
     """The local raw file of ``source``, named as client.yaml lists it
     (``fairing``, ``google_sheets.c``), under the test's ``root``."""
-    name = target_name(source)
+    name = raw_target_name(source)
     return root / "state" / name / "local" / f"{name}.duckdb"
 
 

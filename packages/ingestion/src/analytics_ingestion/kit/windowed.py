@@ -30,7 +30,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from analytics_client_config import CONFIG_VARIABLE, DEFAULT_PATH, renames_for_source
+from analytics_client_config import (
+    CONFIG_VARIABLE,
+    DEFAULT_PATH,
+    raw_dataset_name,
+    raw_target_name,
+    renames_for_source,
+)
 from analytics_client_config import load as load_config
 from dlt.common.schema.utils import normalize_table_identifiers
 from dlt.extract.source import DltSource
@@ -39,7 +45,7 @@ from dlt.pipeline.pipeline import Pipeline
 from analytics_ingestion.kit.migrated_schema import restore_migrated_schema
 from analytics_ingestion.kit.migrations import require_migrated
 from analytics_ingestion.kit.prune import prune
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
+from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.tables import ensure_nested_tables
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
@@ -98,8 +104,8 @@ def pipeline(source: str, env: Mapping[str, str]) -> Pipeline:
     """The dlt pipeline source ``source`` writes: named for its target, in
     the target's state folder, loading ``raw_<source>``. A source keeps no
     dlt state of its own, so nothing else names it."""
-    name = target_name(source)
-    return target(env, name).pipeline(name, dataset_name(source))
+    name = raw_target_name(source)
+    return target(env, name).pipeline(name, raw_dataset_name(source))
 
 
 def _declare(read: DltSource, name: str) -> None:

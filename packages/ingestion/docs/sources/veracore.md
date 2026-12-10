@@ -95,13 +95,19 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   tag. A failed window is retried in place. One connection's failure, such
   as a rejected sign-in, never fails another's job.
 - A connection's `schedule` block adds
-  `veracore_<connection>_refresh_schedule`, stopped at first. The lane is
-  `sub_hourly` (`every_5_minutes` or slower): sub-daily ticks incrementally read
-  only the windowed activity tables (`warehouse_orders`, `packages`,
-  `canceled_orders`) while `veracore_<connection>_daily_audit_schedule` reads
-  the snapshots (`offers`, `inventory`) and rereads the last 3 days once a day,
-  respecting VeraCore's guidance that inventory be read after the day's orders
-  rather than throughout the day.
+  `veracore_<connection>_refresh_schedule`, stopped at first. A daily or
+  weekly tick reads the last 3 days and today as one window, with offers and
+  stock.
+- A refresh faster than daily incrementally reads today's warehouse orders,
+  packages and cancellations: a sign-in and about three requests, more on a
+  day of 5,000 or more orders. It leaves offers and stock to
+  `veracore_<connection>_daily_audit_schedule`, which reads the last 3 days and
+  today with both once a day, at `schedule.audits.daily.at` or between 06:00
+  and 06:59. VeraCore asks that inventory be read once a day, after the day's
+  orders, not through the day.
+- The lane is sub-hourly. VeraCore publishes no request limit, and the
+  toolkit has not measured one: start at `hourly` and go faster once the 3PL
+  that runs the system agrees.
 - A first load is a Dagster backfill of the days you want.
 - Coverage (`veracore.<connection>` in `pipelines.coverage`) moves to a
   window's end once every table has every earlier day.
@@ -129,7 +135,10 @@ sources:
   fails, asking for a connection name.
 - `history_start`: the first day of warehouse orders, packages and
   cancellations, `YYYY-MM-DD`, in the reporting time zone.
-- `schedule.refresh`: optional; `daily` or `weekly`.
+- `schedule.refresh`: optional; `every_5_minutes`, `every_15_minutes`,
+  `every_30_minutes`, `hourly`, `daily` or `weekly`.
+- `schedule.audits.daily.at`: optional, with a refresh faster than daily;
+  when the daily read of offers and stock starts, such as `"04:30"`.
 
 `veracore_<connection>.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `host`,
 `username`, `password` and `system_id` (see

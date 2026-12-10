@@ -26,15 +26,13 @@ NON_SHOPIFY_DECLARED = sorted(
 
 
 def undocumented(
-    dataset: str,
     tables: Mapping[str, str],
     declared: Mapping[str, Sequence[Column]],
 ) -> list[str]:
-    problems = [] if dataset.strip() else ["dataset: add a description"]
-    problems.extend(
+    problems = [
         f"{table}: add a table description"
         for table in sorted(declared.keys() - tables.keys())
-    )
+    ]
     problems.extend(
         f"{table}: describes an undeclared table"
         for table in sorted(tables.keys() - declared.keys())
@@ -68,10 +66,7 @@ def undocumented_declared(tables: Mapping[str, TTableSchemaColumns]) -> list[str
 
 @pytest.mark.parametrize("contract", CONTRACTS, ids=[c.source for c in CONTRACTS])
 def test_every_raw_table_and_column_is_described(contract: Contract) -> None:
-    assert (
-        undocumented(contract.description, contract.table_descriptions, contract.tables)
-        == []
-    )
+    assert undocumented(contract.table_descriptions, contract.tables) == []
 
 
 @pytest.mark.parametrize("source", NON_SHOPIFY_DECLARED)
@@ -113,10 +108,7 @@ def test_missing_descriptions_are_reported() -> None:
         ],
         "new_table": [Column("id", "text", description="Row ID.")],
     }
-    assert undocumented(
-        "", {"orders": "Orders.", "gone": "x", "blank": ""}, declared
-    ) == [
-        "dataset: add a description",
+    assert undocumented({"orders": "Orders.", "gone": "x", "blank": ""}, declared) == [
         "new_table: add a table description",
         "blank: describes an undeclared table",
         "gone: describes an undeclared table",

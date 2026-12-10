@@ -245,10 +245,6 @@ TABLES: Tables = {
     ACCESS_TABLE: ACCESS_COLUMNS,
 }
 
-DATASET_DESCRIPTION = (
-    "Raw current Shopify customer profiles and complete child collections, "
-    "the ID of every customer, and field access. Restricted personal data."
-)
 # Physical table -> meaning. Columns are described where they are declared.
 TABLE_DESCRIPTIONS = {
     ROOT_TABLE: "One row per (shop_id, customer_id): the latest complete profile.",

@@ -8,6 +8,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 import dagster as dg
+from analytics_client_config import raw_target_name
 from analytics_client_config.run_tags import STARTABLE, WORK_LANE
 from dagster._core.execution.backfill import BulkActionsFilter, BulkActionStatus
 from dlt.destinations.exceptions import DatabaseException
@@ -28,7 +29,7 @@ from analytics_ingestion.kit.history_trim import (
     preview_trim,
 )
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import resource_tag, target_name
+from analytics_ingestion.kit.runtime import resource_tag
 from analytics_ingestion.kit.windowed import pipeline as windowed_pipeline
 from analytics_ingestion.registry import default_registry
 
@@ -101,7 +102,7 @@ def _busy(context: dg.OpExecutionContext, source: str) -> bool:
     assets = ["raw", *source.split(".")]
     filters = BulkActionsFilter(statuses=ACTIVE_BACKFILLS)
     for fill in context.instance.get_backfills(filters=filters):
-        if fill.job_name == f"{target_name(source)}_load":
+        if fill.job_name == f"{raw_target_name(source)}_load":
             return True
         if fill.is_asset_backfill and (
             fill.asset_selection is None

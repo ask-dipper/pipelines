@@ -30,13 +30,17 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES, renames_for_source
+from analytics_client_config import (
+    CONNECTION_SOURCES,
+    SOURCE_NAMES,
+    raw_dataset_name,
+    renames_for_source,
+)
 from dlt.common.schema.typing import TTableSchemaColumns
 
 import analytics_ingestion.shopify
 from analytics_ingestion.declared_columns import DECLARED as BY_SOURCE
-from analytics_ingestion.declared_columns import INFERRED
-from analytics_ingestion.kit.runtime import dataset_name
+from analytics_ingestion.registry import default_registry
 from analytics_ingestion.shopify import finance_model, report_model
 from tests.shopify_models import CONTRACTS
 
@@ -80,8 +84,9 @@ DECLARED: dict[str, Schema] = _grouped()
 
 
 def test_every_source_is_declared_or_inferred() -> None:
-    assert not set(BY_SOURCE) & INFERRED
-    assert set(BY_SOURCE) | INFERRED == set(SOURCE_NAMES)
+    inferred = default_registry().inferred
+    assert not set(BY_SOURCE) & inferred
+    assert set(BY_SOURCE) | inferred == set(SOURCE_NAMES)
 
 
 @pytest.mark.parametrize("source", sorted(DECLARED))
@@ -115,14 +120,14 @@ def test_every_raw_schema_a_release_wrote_is_current_or_migrated() -> None:
     if os.environ.get("UPDATE_RAW_SCHEMA_SNAPSHOT") == "1":
         recorded = {
             source: [
-                dataset_name(source),
-                *(n for n in recorded.get(source, []) if n != dataset_name(source)),
+                raw_dataset_name(source),
+                *(n for n in recorded.get(source, []) if n != raw_dataset_name(source)),
             ]
             for source in sources
         }
         _ = SCHEMA_NAMES.write_text(json.dumps(recorded, indent=2) + "\n")
     assert {source: names[0] for source, names in recorded.items()} == {
-        source: dataset_name(source) for source in sources
+        source: raw_dataset_name(source) for source in sources
     }, "A raw schema's name changed: rerun with UPDATE_RAW_SCHEMA_SNAPSHOT=1"
     left_behind = {
         source: sorted(set(names[1:]) - migrated)

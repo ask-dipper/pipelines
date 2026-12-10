@@ -13,13 +13,12 @@ from datetime import date
 from typing import Protocol, cast, runtime_checkable
 
 import dagster as dg
-from analytics_client_config import Refresh, Windowed
+from analytics_client_config import Refresh, Windowed, raw_dataset_name
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.defs.retention import guard_load
 from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
-from analytics_ingestion.kit.runtime import dataset_name
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     IngestionRegistry,
@@ -114,7 +113,7 @@ def build_source_definitions(
             declaration.connector if declaration.connector != declaration.name else None
         )
         for conn_name, options in listed.items():
-            dataset = dataset_name(f"{declaration.name}.{conn_name}")
+            dataset = raw_dataset_name(f"{declaration.name}.{conn_name}")
             job = Load(f"{declaration.name}_{conn_name}_load", dataset)
             plan = _plan(declaration, options, job, settings=settings_override)
             source = declaration.loader(config, env, conn_name)
@@ -125,7 +124,7 @@ def build_source_definitions(
     options = config.sources.raw(declaration.name)
     if options is None:
         return dg.Definitions()
-    dataset = dataset_name(declaration.name)
+    dataset = raw_dataset_name(declaration.name)
     job = Load(f"{declaration.name}_load", dataset)
     settings_override = (
         declaration.connector if declaration.connector != declaration.name else None

@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from analytics_client_config import SchemaRename
+from analytics_client_config import SchemaRename, raw_target_name
 from dlt.common.destination import TDestinationReferenceArg
 from dlt.destinations.impl.snowflake.sql_client import SnowflakeSqlClient
 from dlt.destinations.sql_client import SqlClientBase
@@ -39,7 +39,7 @@ from analytics_ingestion.kit.migration_gates import (
     schemata,
     sql_client,
 )
-from analytics_ingestion.kit.runtime import Target, target, target_name
+from analytics_ingestion.kit.runtime import Target, target
 
 __all__ = [
     "COLUMNS",
@@ -378,7 +378,7 @@ def migrate_target(
     pending = legacy_pending_roots(env, source, renames)
     if pending:
         raise MigrationConflictError(pending_packages_message(source, pending))
-    where = target(env, target_name(source))
+    where = target(env, raw_target_name(source))
     if where.warehouse is not None:
         return migrate_destination(where.destination(), renames)
     migrated: list[MigrationResult] = []

@@ -5,6 +5,7 @@ import yaml
 from jsonschema import Draft202012Validator, ValidationError, validate
 
 from analytics_client_config import (
+    DEFAULT_REGISTRY,
     WEEKLY_AUDIT_SOURCES,
     Audit,
     Audits,
@@ -13,7 +14,6 @@ from analytics_client_config import (
     allowed_audit_slots,
     parse,
 )
-from analytics_client_config.blocks import BLOCKS
 from analytics_client_config.sources import klaviyo, shopify
 
 
@@ -34,7 +34,7 @@ def _both_accept(
     section: str, key: str, body: dict[str, object], *, block: str | None = None
 ) -> ClientConfig:
     block_key = block or f"{section}.{key}"
-    validate(body, BLOCKS[block_key], cls=Draft202012Validator)
+    validate(body, DEFAULT_REGISTRY.blocks[block_key], cls=Draft202012Validator)
     return parse(_wrap(section, key, body))
 
 
@@ -43,7 +43,7 @@ def _both_reject(
 ) -> None:
     block_key = block or f"{section}.{key}"
     with pytest.raises(ValidationError):
-        validate(body, BLOCKS[block_key], cls=Draft202012Validator)
+        validate(body, DEFAULT_REGISTRY.blocks[block_key], cls=Draft202012Validator)
     with pytest.raises(ConfigError):
         parse(_wrap(section, key, body))
 

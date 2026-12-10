@@ -284,7 +284,8 @@ def test_source_without_schedule_registers_none() -> None:
             ),
             (
                 r"sources\.shopify_orders\.schedule\.refresh must be one of "
-                r"every_5_minutes, every_15_minutes, hourly, daily, weekly"
+                r"every_5_minutes, every_15_minutes, every_30_minutes, hourly, daily, "
+                r"weekly"
             ),
         ),
         (

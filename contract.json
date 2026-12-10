@@ -9838,6 +9838,7 @@
     "cadences": [
       "every_5_minutes",
       "every_15_minutes",
+      "every_30_minutes",
       "hourly",
       "daily",
       "weekly"
@@ -10882,6 +10883,7 @@
                 "enum": [
                   "every_5_minutes",
                   "every_15_minutes",
+                  "every_30_minutes",
                   "hourly",
                   "daily",
                   "weekly"
@@ -10903,6 +10905,7 @@
                   "enum": [
                     "every_5_minutes",
                     "every_15_minutes",
+                    "every_30_minutes",
                     "hourly"
                   ]
                 }
@@ -10952,6 +10955,7 @@
                       "enum": [
                         "every_5_minutes",
                         "every_15_minutes",
+                        "every_30_minutes",
                         "hourly",
                         "daily",
                         "weekly"
@@ -10973,6 +10977,7 @@
                         "enum": [
                           "every_5_minutes",
                           "every_15_minutes",
+                          "every_30_minutes",
                           "hourly"
                         ]
                       }
@@ -12618,6 +12623,7 @@
                 "enum": [
                   "every_5_minutes",
                   "every_15_minutes",
+                  "every_30_minutes",
                   "hourly",
                   "daily",
                   "weekly"
@@ -12669,6 +12675,7 @@
                       "enum": [
                         "every_5_minutes",
                         "every_15_minutes",
+                        "every_30_minutes",
                         "hourly"
                       ]
                     }
@@ -12780,6 +12787,7 @@
               "refresh": {
                 "enum": [
                   "every_15_minutes",
+                  "every_30_minutes",
                   "hourly",
                   "daily",
                   "weekly"
@@ -12819,6 +12827,7 @@
                     "refresh": {
                       "enum": [
                         "every_15_minutes",
+                        "every_30_minutes",
                         "hourly"
                       ]
                     }
@@ -13257,6 +13266,7 @@
                 "enum": [
                   "every_5_minutes",
                   "every_15_minutes",
+                  "every_30_minutes",
                   "hourly",
                   "daily",
                   "weekly"
@@ -13267,29 +13277,74 @@
                 "type": "string",
                 "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                 "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
+              },
+              "audits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "daily": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                      }
+                    }
+                  }
+                }
               }
             },
             "required": [
               "refresh"
             ],
-            "if": {
-              "properties": {
-                "refresh": {
-                  "enum": [
-                    "every_5_minutes",
-                    "every_15_minutes",
-                    "hourly"
-                  ]
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "every_5_minutes",
+                        "every_15_minutes",
+                        "every_30_minutes",
+                        "hourly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "at"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "daily",
+                        "weekly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "audits": {
+                      "not": {
+                        "required": [
+                          "daily"
+                        ]
+                      }
+                    }
+                  }
                 }
               }
-            },
-            "then": {
-              "not": {
-                "required": [
-                  "at"
-                ]
-              }
-            }
+            ]
           }
         },
         "required": [

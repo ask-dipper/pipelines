@@ -73,7 +73,11 @@ TIME_SETTING = "analytics/time-setting"
 # before.
 NIGHTLY_HOUR = 1
 REFRESH_HOUR = 6
-_STEP_MINUTES: Mapping[Cadence, int] = {"every_5_minutes": 5, "every_15_minutes": 15}
+_STEP_MINUTES: Mapping[Cadence, int] = {
+    "every_5_minutes": 5,
+    "every_15_minutes": 15,
+    "every_30_minutes": 30,
+}
 
 
 def cron(
@@ -226,7 +230,6 @@ def require_files(
     env: Mapping[str, str],
     source: str,
     *,
-    local_only: bool = False,
     settings: str | None = None,
 ) -> None:
     """Fail definition load unless the settings file (``<settings>.json``,
@@ -237,7 +240,7 @@ def require_files(
         return
     files = [
         (SECRETS_ROOT_VARIABLE, settings_path(env, settings or source)),
-        *target(env, source, local_only=local_only).credential_files(),
+        *target(env, source).credential_files(),
     ]
     for name, path in files:
         if not readable(path):

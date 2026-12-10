@@ -24,11 +24,11 @@ first whether an upgrade needs any step.
   `ad_creatives`, `ad_images`, and `ad_videos` silently loaded zero rows on
   Graph API v27.0. Upgrade step: none.
 - Calibrated lanes, lookbacks, and weekly audits from live smoke tests:
-  - Promoted `veracore` to `sub_hourly` (`every_5_minutes`, `incremental=True`,
-    `rerun_days=3`), `roster` to `hourly` (`incremental=True`,
-    `days_per_run=3`), `bigquery` to `hourly` (`incremental=True`), and
-    `klaviyo` to `hourly` (`incremental=True`, `days_per_run=1`, plus optional
-    `included_metric_ids` allowlist in `klaviyo.json`).
+  - Enabled `incremental=True` and `rerun_days=3` on `veracore`, promoted
+    `roster` to `hourly` (`incremental=True`, `days_per_run=3`), `bigquery` to
+    `hourly` (`incremental=True`), and `klaviyo` to `hourly`
+    (`incremental=True`, `days_per_run=1`, plus optional `included_metric_ids`
+    allowlist in `klaviyo.json`).
   - Moved full-history pruning snapshots (`shopify_orders.order_ids`,
     `shopify_customers.customer_ids`, `shopify_discounts.discount_ids`, and
     `meta_ads_objects` `*_ids`) to Sunday `weekly_audit_schedule`.
@@ -37,6 +37,24 @@ first whether an upgrade needs any step.
     `meta_ads_breakdowns` (`rerun_days=3` + 7d `weekly_rereads`), and
     `impact_radius` (30d `weekly_rereads`).
   Upgrade step: none.
+
+## 5.5.0
+
+- A source's `schedule.refresh` takes a new cadence, `every_30_minutes`, on
+  every source whose lane allows `every_5_minutes` or `every_15_minutes`.
+  `contract.json` lists it under `client_yaml.cadences`, and schedules name
+  it in their `analytics/cadences` tag, so a tool that keeps its own list of
+  cadences needs the new one. Upgrade step: none.
+- VeraCore can refresh as often as every 5 minutes; its lane moves from
+  `daily` to `sub_hourly`. A refresh faster than daily reads today's
+  warehouse orders, packages and cancellations, and a new
+  `veracore_<connection>_daily_audit_schedule` reads offers and stock once a
+  day, at `schedule.audits.daily.at` when set. A daily or weekly refresh is
+  unchanged. Upgrade step: none.
+- Fix: a Roster delete event without `createdAt` fails the window. The feed
+  is paged by that time, and a full page with such a row was counted as a
+  short one, so the read ended there and the window's older deletes were
+  never loaded. Upgrade step: none.
 
 ## 5.4.0
 
