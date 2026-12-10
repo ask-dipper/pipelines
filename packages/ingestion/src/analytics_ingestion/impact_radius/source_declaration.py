@@ -49,5 +49,6 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=None,
     incremental=True,
+    weekly_rereads={"actions": 30},
     rows="Impact actions",
 )

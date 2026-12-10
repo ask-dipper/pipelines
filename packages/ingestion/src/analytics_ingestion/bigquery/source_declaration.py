@@ -40,5 +40,6 @@ SOURCE = SourceDeclaration(
     settings=SETTINGS,
     loader=_loader,
     declared_columns=None,
+    incremental=True,
     lists_tables=True,
 )

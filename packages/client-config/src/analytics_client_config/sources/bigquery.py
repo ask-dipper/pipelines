@@ -1,6 +1,7 @@
 """BigQuery named-connection declaration for client.yaml."""
 
 from analytics_client_config.connections import bigquery_connection
+from analytics_client_config.schedules import allowed_audit_slots
 from analytics_client_config.schema import (
     COLUMN_PATTERN,
     TABLES_SCHEMA,
@@ -15,7 +16,7 @@ from analytics_client_config.sources import (
     SourceDeclaration,
 )
 
-LANE = "daily"
+LANE = "hourly"
 
 SOURCE = SourceDeclaration(
     name="bigquery",
@@ -39,7 +40,9 @@ SOURCE = SourceDeclaration(
             "history_start": day_schema(
                 "The first day windowed tables load, in the reporting time zone."
             ),
-            "schedule": schedule_schema(LANE),
+            "schedule": schedule_schema(
+                LANE, audits=allowed_audit_slots(LANE, windowed=True)
+            ),
             "tables": TABLES_SCHEMA,
         },
         (

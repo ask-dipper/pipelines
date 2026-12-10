@@ -54,7 +54,18 @@ def _windowed_schedule(schedule: dict[str, object]) -> dict[str, object]:
 
 def test_allowed_audit_slots_and_weekly_audit_sources() -> None:
     assert isinstance(WEEKLY_AUDIT_SOURCES, frozenset)
-    assert set(WEEKLY_AUDIT_SOURCES) == {"klaviyo", "northbeam", "postscript", "rivo"}
+    assert set(WEEKLY_AUDIT_SOURCES) == {
+        "impact_radius",
+        "klaviyo",
+        "meta_ads_breakdowns",
+        "meta_ads_objects",
+        "northbeam",
+        "postscript",
+        "rivo",
+        "shopify_customers",
+        "shopify_discounts",
+        "shopify_orders",
+    }
     assert allowed_audit_slots("hourly", windowed=True) == ("daily",)
     assert allowed_audit_slots("sub_hourly", windowed=True) == ("daily",)
     assert allowed_audit_slots("daily", windowed=True) == ()
@@ -134,8 +145,8 @@ def test_empty_audit_mappings_are_accepted(
         ),
         (
             "sources",
-            "shopify_orders",
-            "sources.shopify_orders",
+            "shopify_sessions",
+            "sources.shopify_sessions",
             _windowed_schedule(
                 {"refresh": "hourly", "audits": {"weekly": {"at": "02:00"}}}
             ),

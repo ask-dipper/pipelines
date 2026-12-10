@@ -38,5 +38,7 @@ SOURCE = SourceDeclaration(
     settings=SETTINGS,
     loader=_loader,
     declared_columns=_declared,
+    days_per_run=3,
     max_runtime=timedelta(hours=2),
+    incremental=True,
 )

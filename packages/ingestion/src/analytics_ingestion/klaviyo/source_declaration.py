@@ -36,10 +36,21 @@ SETTINGS = SettingsFile(
             rule="a Klaviyo metric id",
         ),
         Field(
+            "included_metric_ids",
+            "Included metric IDs",
+            "Metrics whose events are loaded, comma-separated. Cannot be combined "
+            "with excluded_metric_ids. Leave both out to load every event.",
+            secret=False,
+            required=False,
+            pattern=r"[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            rule="Klaviyo metric ids separated by commas",
+        ),
+        Field(
             "excluded_metric_ids",
             "Excluded metric IDs",
             "Metrics whose events are not loaded, comma-separated, such as a "
-            "bulk sync. Leave it out to load every event.",
+            "bulk sync. Cannot be combined with included_metric_ids. Leave both "
+            "out to load every event.",
             secret=False,
             required=False,
             pattern=r"[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
@@ -80,7 +91,9 @@ SOURCE = SourceDeclaration(
     settings=SETTINGS,
     loader=_loader,
     declared_columns=_declared,
+    days_per_run=1,
     max_runtime=timedelta(hours=4),
+    incremental=True,
     weekly=frozenset({"segment_members", "profile_ids"}),
     rows="Klaviyo events",
 )

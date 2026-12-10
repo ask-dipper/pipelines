@@ -52,7 +52,7 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   day to reread yesterday and today. At `daily` or `weekly`, the refresh reads
   yesterday and today with no daily audit schedule.
 - A first load is a Dagster backfill of the days you want, run from the
-  asset's page. It runs four days per run (`days_per_run`), each run reading
+  asset's page. It runs two days per run (`days_per_run`), each run reading
   its days as one window.
 - A run started by hand without days catches up from the last loaded day. It
   refuses when the load is more than four days behind and asks for a history

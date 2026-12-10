@@ -6,7 +6,8 @@ The snapshot tables in ``ENTITIES`` are read in full; the daily reports in
 kept as source text; ``source`` says why.
 """
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 
 from dlt.common.schema.typing import TTableSchemaColumns
 
@@ -27,6 +28,9 @@ class Query:
     fields: Fields
     key: tuple[str, ...]
     description: str
+    # Key columns Google may omit (such as unattributed Shopping rows) default
+    # to this text so merge keeps the row instead of failing the load.
+    key_defaults: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 ENTITIES: dict[str, Query] = {
@@ -215,19 +219,23 @@ REPORTS: dict[str, Query] = {
         "Daily performance by ad; Performance Max has no ad rows, so it does not "
         "add up to campaign_daily.",
     ),
-    "shopping_product_daily": _report(
-        "shopping_performance_view",
-        {
-            **CAMPAIGN_KEY,
-            "product_item_id": (
-                "segments.product_item_id",
-                "Merchant Center product item ID; merge key.",
-            ),
-        },
-        "Daily Shopping and Performance Max performance by campaign and product.",
-        # Google refuses view-through conversions on this view
-        # (PROHIBITED_METRIC_IN_SELECT_OR_WHERE_CLAUSE).
-        without=("view_through_conversions",),
+    "shopping_product_daily": replace(
+        _report(
+            "shopping_performance_view",
+            {
+                **CAMPAIGN_KEY,
+                "product_item_id": (
+                    "segments.product_item_id",
+                    "Merchant Center product item ID; merge key.",
+                ),
+            },
+            "Daily Shopping and Performance Max performance by campaign and product.",
+            # Google refuses view-through conversions on this view
+            # (PROHIBITED_METRIC_IN_SELECT_OR_WHERE_CLAUSE).
+            without=("view_through_conversions",),
+        ),
+        # Performance Max and unattributed Shopping rows omit product_item_id.
+        key_defaults={"product_item_id": ""},
     ),
     "keyword_daily": _report(
         "keyword_view",

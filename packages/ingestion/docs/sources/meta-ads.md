@@ -141,8 +141,8 @@ rate limit:
 | --- | --- | --- |
 | `meta_ads_objects` | 2 | 14 |
 | `meta_ads_insights` | 7 | 7 |
-| `meta_ads_breakdowns` | 7 | 2 |
-| `meta_ads_hourly` | 2 | 2 |
+| `meta_ads_breakdowns` | 3 (7d weekly audit) | 2 |
+| `meta_ads_hourly` | 2 | 7 |
 
 - Because Meta revises conversions for up to seven days (`7d_click`),
   `meta_ads_insights` and `meta_ads_breakdowns` reread the last seven days and

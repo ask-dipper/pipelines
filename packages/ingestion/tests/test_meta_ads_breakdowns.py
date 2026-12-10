@@ -146,8 +146,8 @@ def test_creatives_join_to_the_image_and_video_library(tmp_path: Path) -> None:
     report = load(tmp_path, meta, source_name=OBJECTS_SOURCE)
     assert (report["ad_creatives_rows"], report["ad_images_rows"]) == (1, 1)
     assert report["ad_videos_rows"] == 1
-    # Creatives and videos are looked up by id, fifty at most, as Meta allows.
-    assert meta.lookups() == [["c1"], ["v1"]]
+    # Creatives and videos are looked up directly by node id (v26+ deprecated ?ids=).
+    assert meta.lookups() == ["c1", "v1"]
     [images] = meta.query("adimages")
     assert decoded(images["hashes"][0]) == ["abc"]
     assert rows(
@@ -171,8 +171,9 @@ def test_lookups_skip_what_meta_will_not_show(tmp_path: Path) -> None:
 
     assert report["ad_creatives_rows"] == 60
     assert report["ad_videos_rows"] == 1
-    # One unreadable id fails Meta's whole lookup, so each is asked alone.
-    assert sorted(len(ids) for ids in meta.lookups()) == [1, 1, 2, 10, 50]
+    # One unreadable id (code 100, subcode 33) is skipped while others load.
+    assert "gone" in meta.lookups()
+    assert len(meta.lookups()) == 62
 
 
 def test_complete_account_day_end_caps_at_account_midnight() -> None:

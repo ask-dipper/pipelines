@@ -164,9 +164,12 @@ def _row(name: str, table: Query, row: Mapping[str, object]) -> dict[str, str | 
     # package behind that the next load would trip over.
     for column in table.key:
         if kept[column] is None:
-            raise ValueError(
-                f"Google Ads {name} row has no {column} ({table.fields[column][0]})"
-            )
+            if column in table.key_defaults:
+                kept[column] = table.key_defaults[column]
+            else:
+                raise ValueError(
+                    f"Google Ads {name} row has no {column} ({table.fields[column][0]})"
+                )
     return kept
 
 

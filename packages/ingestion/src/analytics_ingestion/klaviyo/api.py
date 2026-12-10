@@ -46,17 +46,26 @@ class Settings:
     conversion_metric_id: str | None
     excluded_metric_ids: frozenset[str] = frozenset()
     excluded_list_ids: frozenset[str] = frozenset()
+    included_metric_ids: frozenset[str] = frozenset()
 
     @classmethod
     def read(cls, env: Mapping[str, str]) -> "Settings":
         """Fails before any request."""
         values = KLAVIYO.parse(read_settings(env, SOURCE))
         metric = values.get("conversion_metric_id")
+        excluded = _ids(values.get("excluded_metric_ids"))
+        included = _ids(values.get("included_metric_ids"))
+        if excluded and included:
+            raise ValueError(
+                "klaviyo.json: set either included_metric_ids or "
+                "excluded_metric_ids, not both"
+            )
         return cls(
             text_value(values, "api_key"),
             metric if isinstance(metric, str) else None,
-            _ids(values.get("excluded_metric_ids")),
+            excluded,
             _ids(values.get("excluded_list_ids")),
+            included,
         )
 
 

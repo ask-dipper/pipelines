@@ -1,10 +1,14 @@
 """Meta Ads connector source declarations for client.yaml."""
 
-from analytics_client_config.sources import SourceDeclaration, windowed_source
+from analytics_client_config.sources import (
+    SourceDeclaration,
+    weekly_windowed_source,
+    windowed_source,
+)
 
 CONNECTOR = "meta_ads"
 
-OBJECTS = windowed_source(
+OBJECTS = weekly_windowed_source(
     "meta_ads_objects",
     "hourly",
     "The first day of object changes to load, starting at midnight in the "
@@ -22,7 +26,7 @@ INSIGHTS = windowed_source(
     "touches).",
     connector=CONNECTOR,
 )
-BREAKDOWNS = windowed_source(
+BREAKDOWNS = weekly_windowed_source(
     "meta_ads_breakdowns",
     "daily",
     "The first day of breakdown ad insights, partitioned at midnight in the "
