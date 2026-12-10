@@ -41,17 +41,17 @@ def test_a_list_short_of_its_total_fails_the_read(
         _ = load(EXTENSIV, environment(tmp_path), (START, END), [table])
 
 
-@pytest.mark.parametrize(
-    "shift",
-    [
-        # Order 1 leaves the window.
-        lambda orders: orders.pop(0),
-        # Order 5 leaves and order 0 joins.
-        lambda orders: orders.__setitem__(4, order(0, local(1))),
-        # Order 1 leaves and order 6 joins.
-        lambda orders: orders.__setitem__(0, order(6, local(1))),
-    ],
-)
+SHIFTS: list[Callable[[list[Record]], object]] = [
+    # Order 1 leaves the window.
+    lambda orders: orders.pop(0),
+    # Order 5 leaves and order 0 joins.
+    lambda orders: orders.__setitem__(4, order(0, local(1))),
+    # Order 1 leaves and order 6 joins.
+    lambda orders: orders.__setitem__(0, order(6, local(1))),
+]
+
+
+@pytest.mark.parametrize("shift", SHIFTS)
 def test_a_record_moving_mid_read_skips_no_other(
     tmp_path: Path,
     throttled_adapter: ThrottledAdapter,

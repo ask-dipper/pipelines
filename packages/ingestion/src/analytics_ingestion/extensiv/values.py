@@ -26,7 +26,11 @@ def exact_numbers(response: Response) -> Response:
     decoded = cache(
         lambda: cast(object, json.loads(response.text, parse_float=Decimal))
     )
-    vars(response)["json"] = lambda **_kwargs: decoded()
+
+    def body(**_kwargs: object) -> object:
+        return decoded()
+
+    vars(response)["json"] = body
     return response
 
 
