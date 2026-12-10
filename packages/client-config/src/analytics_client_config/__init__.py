@@ -44,6 +44,7 @@ from analytics_client_config.migrations import (
     renames_for_source,
 )
 from analytics_client_config.options import (
+    ExtensivConnection,
     LoopReturns,
     Refreshed,
     ShopifyCustomers,
@@ -315,6 +316,7 @@ __all__ = [
     "ConfigError",
     "Dbt",
     "DuckLakeSettings",
+    "ExtensivConnection",
     "Lane",
     "LoopReturns",
     "Pipe",

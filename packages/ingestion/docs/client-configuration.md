@@ -65,7 +65,7 @@ pipes:
 - **Sources.** A source registers its assets, jobs and schedules only when
   `sources` lists it. A customer, BigQuery or Snowflake load
   whose source is no longer listed fails before it reads anything.
-- **Connections.** BigQuery, Snowflake, VeraCore and Google Sheets list each
+- **Connections.** BigQuery, Snowflake, VeraCore, Extensiv and Google Sheets list each
   connection under a name of the client's choosing (ADR 0067, ADR 0069). Each
   connection loads on its own: settings file `<connector>_<name>.json`, dataset
   `raw_<source>_<name>`, job `<source>_<name>_load`. Connection names are scoped

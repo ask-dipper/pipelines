@@ -14,6 +14,19 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- New source: Extensiv (3PL Warehouse Manager, formerly 3PL Central), with
+  named connections, one per customer at one facility. Connection `<name>`
+  reads `extensiv_<name>.json` (`client_id`, `client_secret`,
+  `user_login_id`) and loads orders with their lines and packages, receipts
+  with their lines, and current stock into `raw_extensiv_<name>`. Its block
+  under `sources.extensiv.<name>` takes `customer_id`, `facility_id`,
+  `time_zone` and `history_start`, and staging adds six `stg_extensiv__*`
+  models. Names, streets, contact details and notes never load. See
+  [Extensiv](packages/ingestion/docs/sources/extensiv.md). Upgrade step:
+  none.
+- `kit.rest.TableSpec` can declare nested lists (`nested` and `lists`),
+  which load as nested tables with declared columns. Upgrade step: none.
+
 ## 5.5.0
 
 - A source's `schedule.refresh` takes a new cadence, `every_30_minutes`, on

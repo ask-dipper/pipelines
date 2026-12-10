@@ -13,11 +13,10 @@ decimals; staging gives each its type. Times stay text because VeraCore
 writes some with an offset and some without.
 
 ``Table`` is this source's own and not a ``kit.rest.TableSpec``, the one
-REST source outside it: a VeraCore list can load nested tables from lists
-anywhere in its record, have no key (packages, replaced by the times a
-window lists) and answer a whole window in one unpaged response that is
-halved when refused. ``kit.rest`` has none of the three, and no other
-source needs them.
+REST source outside it: a VeraCore list can have no key (packages, replaced
+by the times a window lists) and answer a whole window in one unpaged
+response that is halved when refused. ``kit.rest`` has neither, and no other
+source needs them. Its nested lists work as ``kit.rest``'s do.
 """
 
 from collections.abc import Mapping

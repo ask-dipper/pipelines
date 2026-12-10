@@ -3,6 +3,9 @@
     "raw_bigquery_example",
     "raw_example"
   ],
+  "extensiv.example": [
+    "raw_extensiv_example"
+  ],
   "fairing": [
     "raw_fairing"
   ],

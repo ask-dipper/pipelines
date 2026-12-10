@@ -5,6 +5,7 @@ import pytest
 
 from analytics_client_config import (
     ConfigError,
+    ExtensivConnection,
     LoopReturns,
     Refresh,
     Refreshed,
@@ -16,6 +17,7 @@ from analytics_client_config import (
 )
 from analytics_client_config.__main__ import main
 from analytics_client_config.sources import (
+    extensiv,
     ga4,
     google_ads,
     google_search_console,
@@ -111,6 +113,13 @@ sources:
   okendo: {schedule: {refresh: daily}}
   veracore:
     east: {history_start: 2025-01-01, schedule: {refresh: daily}}
+  extensiv:
+    east:
+      customer_id: "12"
+      facility_id: "3"
+      time_zone: America/Chicago
+      history_start: 2025-01-01
+      schedule: {refresh: daily}
   gorgias: {history_start: 2024-06-01, schedule: {refresh: daily}}
   postscript: {history_start: 2024-06-01, schedule: {refresh: daily}}
   rivo: {history_start: 2024-06-01, schedule: {refresh: daily}}
@@ -130,6 +139,7 @@ def test_full_file_parses_every_setting() -> None:
     config = parse(FULL)
     assert config.sources.enabled == (
         "bigquery.goodday",
+        "extensiv.east",
         "fairing",
         "ga4",
         "google_ads",
@@ -202,6 +212,11 @@ def test_full_file_parses_every_setting() -> None:
     assert config.sources.get(okendo.SOURCE) == Refreshed(Refresh("daily"))
     assert config.sources.connections_of(veracore.SOURCE) == {
         "east": Windowed(date(2025, 1, 1), Refresh("daily"))
+    }
+    assert config.sources.connections_of(extensiv.SOURCE) == {
+        "east": ExtensivConnection(
+            "12", "3", "America/Chicago", date(2025, 1, 1), Refresh("daily")
+        )
     }
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 

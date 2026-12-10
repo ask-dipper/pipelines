@@ -20,6 +20,12 @@ sources:
           window_column: updated_at
           primary_key:
           - id
+  extensiv:
+    east:
+      customer_id: '12'
+      facility_id: '3'
+      time_zone: America/New_York
+      history_start: '2026-01-01'
   fairing:
     history_start: '2026-01-01'
   ga4:

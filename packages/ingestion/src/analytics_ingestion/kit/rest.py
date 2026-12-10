@@ -11,13 +11,17 @@ A row keeps only the declared columns, its objects flattened as dlt names
 them (``kit.parse.declared``), and the load fails on any other column or
 type (``kit.schema.DECLARED_ONLY``). The key and the ``required`` columns
 are not null: a record without one fails the read before anything loads.
+A list inside a record can load as a nested table, ``<name>__<child>``,
+with declared columns of its own (``nested`` and ``lists``).
 
 Every ``rest_api`` source declares its lists this way but VeraCore, whose
-lists load nested tables and a table without a key (``veracore.tables``).
+lists include a table without a key and an unpaged list that is halved when
+refused (``veracore.tables``).
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import cast
 
 from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.sources.rest_api.typing import (
@@ -56,12 +60,30 @@ class TableSpec:
     paginator: PaginatorConfig | None = None
     # Whether dlt reads the list beside the source's others.
     parallelized: bool = False
+    # Nested tables, ``<name>__<child>``, by child: their columns, and the
+    # path to their list in the record. A list inside an object is moved to
+    # the root, so its table hangs off the root table. A record without the
+    # list has no child rows.
+    nested: Mapping[str, Fields] = field(default_factory=dict[str, Fields])
+    lists: Mapping[str, tuple[str, ...]] = field(
+        default_factory=dict[str, tuple[str, ...]]
+    )
 
     @property
     def manifest(self) -> Table:
         """The table as the source's manifest lists it."""
         return Table(
-            self.name, self.key, self.window, self.description, prunes=self.prunes
+            self.name,
+            self.key,
+            self.window,
+            self.description,
+            nested={
+                f"{self.name}__{child}": [
+                    (name, kind) for name, (kind, _) in fields.items()
+                ]
+                for child, fields in self.nested.items()
+            },
+            prunes=self.prunes,
         )
 
     def columns(self) -> TTableSchemaColumns:
@@ -81,6 +103,16 @@ class TableSpec:
             raise ValueError(
                 f"{self.path} returned a record without {', '.join(missing)}"
             )
+        for child, path in self.lists.items():
+            found: object = record
+            for step in path:
+                holder = json_object(found)
+                found = None if holder is None else holder.get(step)
+            items = cast(list[object], found) if isinstance(found, list) else []
+            row[child] = [
+                declared(json_object(entry) or {}, self.nested[child])
+                for entry in items
+            ]
         return row
 
 
@@ -114,6 +146,10 @@ def resource(
         # dlt passes a one-argument step the record alone.
         "processing_steps": [{"map": shape or spec.row}],
     }
+    if spec.nested:
+        built["nested_hints"] = {
+            child: {"columns": columns(fields)} for child, fields in spec.nested.items()
+        }
     if spec.parallelized:
         built["parallelized"] = True
     return built

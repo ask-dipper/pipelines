@@ -26,6 +26,9 @@
       "bigquery": {
         "bigquery_<connection>_load": {}
       },
+      "extensiv": {
+        "extensiv_<connection>_load": {}
+      },
       "fairing": {
         "fairing_load": {}
       },
@@ -134,6 +137,9 @@
       "key_format": "%Y-%m-%d",
       "by_job": {
         "bigquery_<connection>_load": {
+          "days_per_run": 7
+        },
+        "extensiv_<connection>_load": {
           "days_per_run": 7
         },
         "fairing_load": {
@@ -511,6 +517,7 @@
     "default": "/run/secrets/sources",
     "files": {
       "bigquery": "bigquery_<connection>.json",
+      "extensiv": "extensiv_<connection>.json",
       "fairing": "fairing.json",
       "ga4": "ga4.json",
       "google_ads": "google_ads.json",
@@ -560,6 +567,43 @@
             "secret": true,
             "kind": "json",
             "required": true
+          }
+        ]
+      },
+      "extensiv_<connection>.json": {
+        "hosts": [
+          "secure-wms.com"
+        ],
+        "fields": [
+          {
+            "name": "client_id",
+            "label": "Client ID",
+            "description": "The REST API client ID (a GUID) the warehouse gave for this account.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}",
+            "rule": "a GUID, such as 1a2b3c4d-0000-1111-2222-333344445555"
+          },
+          {
+            "name": "client_secret",
+            "label": "Client secret",
+            "description": "The REST API client secret that goes with the client ID.",
+            "secret": true,
+            "kind": "text",
+            "required": true,
+            "pattern": "[^\\s\\\"']+",
+            "rule": "the secret without spaces or quotes"
+          },
+          {
+            "name": "user_login_id",
+            "label": "User login ID",
+            "description": "The number of the warehouse user the API acts as.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[1-9][0-9]*",
+            "rule": "a whole number"
           }
         ]
       },

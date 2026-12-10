@@ -1,5 +1,7 @@
 """A REST list's table: the row it keeps and the dlt resource it builds."""
 
+from typing import cast
+
 import pytest
 from dlt.sources.rest_api.typing import EndpointResource, IncrementalConfig
 
@@ -121,3 +123,51 @@ def test_a_snapshot_is_replaced_and_its_rows_are_cut_by_default() -> None:
     }
 
     assert resource(ORDER_IDS, {}) == expected
+
+
+SHIPMENTS = TableSpec(
+    name="shipments",
+    path="v1/shipments",
+    fields={"id": ("bigint", "Shipment identity.")},
+    key=("id",),
+    description="Shipments.",
+    window="id",
+    nested={
+        "lines": {"sku": ("text", "SKU."), "qty": ("bigint", "Quantity.")},
+        "boxes": {"box_id": ("bigint", "Box identity.")},
+    },
+    lists={"lines": ("lines",), "boxes": ("readOnly", "boxes")},
+)
+
+
+def test_a_nested_list_keeps_its_declared_columns_from_the_root_or_an_object() -> None:
+    record: dict[str, object] = {
+        "id": 1,
+        "lines": [{"sku": "A", "qty": 2, "name": "dropped"}, "not an object"],
+        "readOnly": {"boxes": [{"boxId": 9, "weight": 3}]},
+    }
+
+    assert SHIPMENTS.row(record) == {
+        "id": 1,
+        "lines": [{"sku": "A", "qty": 2}, {"sku": None, "qty": None}],
+        "boxes": [{"box_id": 9}],
+    }
+
+
+@pytest.mark.parametrize(
+    "record",
+    [{"id": 1}, {"id": 1, "lines": None, "readOnly": {"boxes": {}}}],
+)
+def test_a_missing_nested_list_has_no_child_rows(record: dict[str, object]) -> None:
+    assert SHIPMENTS.row(record) == {"id": 1, "lines": [], "boxes": []}
+
+
+def test_nested_tables_are_in_the_manifest_and_the_resource_hints() -> None:
+    built = resource(SHIPMENTS, {})
+
+    assert SHIPMENTS.manifest.nested == {
+        "shipments__lines": [("sku", "text"), ("qty", "bigint")],
+        "shipments__boxes": [("box_id", "bigint")],
+    }
+    assert set(cast(dict[str, object], built.get("nested_hints"))) == {"lines", "boxes"}
+    assert "nested_hints" not in resource(ORDERS, {})

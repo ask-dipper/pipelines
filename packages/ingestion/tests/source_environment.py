@@ -43,6 +43,9 @@ VERACORE_HOST = "rhu000.veracore.com"
 # connections; a client names its own.
 (VERACORE_CONNECTION,) = SAMPLE_SOURCES["veracore"]
 (SHEETS_CONNECTION,) = SAMPLE_SOURCES["google_sheets"]
+(EXTENSIV_CONNECTION,) = SAMPLE_SOURCES["extensiv"]
+EXTENSIV_CLIENT_ID = "1a2b3c4d-0000-1111-2222-333344445555"
+EXTENSIV_SECRET = "extensiv-fixture-secret"
 GORGIAS_DOMAIN = "fixture.gorgias.com"
 GORGIAS_EMAIL = "api@example.com"
 GORGIAS_KEY = "gorgias-fixture-key-not-a-secret"
@@ -110,6 +113,11 @@ SETTINGS: dict[str, dict[str, object]] = {
         "username": "fixture-user",
         "password": "fixture-password",
         "system_id": "FIXOMS",
+    },
+    f"extensiv_{EXTENSIV_CONNECTION}": {
+        "client_id": EXTENSIV_CLIENT_ID,
+        "client_secret": EXTENSIV_SECRET,
+        "user_login_id": "7",
     },
 }
 

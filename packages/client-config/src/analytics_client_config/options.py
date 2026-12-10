@@ -43,6 +43,19 @@ class LoopReturns:
     schedule: Refresh | None
 
 
+@dataclass(frozen=True)
+class ExtensivConnection:
+    """One Extensiv warehouse account: the customer and facility it reads, as
+    Extensiv numbers them, and the facility's time zone, which its times are
+    written in. ``history_start`` is a day in the reporting time zone."""
+
+    customer_id: str
+    facility_id: str
+    time_zone: str
+    history_start: date
+    schedule: Refresh | None
+
+
 def parse_windowed(
     source: Reader,
     lane: Lane,

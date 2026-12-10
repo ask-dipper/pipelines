@@ -1,0 +1,539 @@
+{
+  "orders": {
+    "billing_code": {
+      "data_type": "text",
+      "description": "Billing code.",
+      "nullable": true
+    },
+    "earliest_ship_date": {
+      "data_type": "timestamp",
+      "description": "The earliest ship date asked for. In UTC.",
+      "nullable": true
+    },
+    "external_id": {
+      "data_type": "text",
+      "description": "The order's ID in the system that sent it.",
+      "nullable": true
+    },
+    "fulfill_inv_info__fulfill_inv_discount_amount": {
+      "data_type": "decimal",
+      "description": "Discount on the fulfillment invoice.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "fulfill_inv_info__fulfill_inv_shipping_and_handling": {
+      "data_type": "decimal",
+      "description": "Shipping and handling on the fulfillment invoice.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "fulfill_inv_info__fulfill_inv_tax": {
+      "data_type": "decimal",
+      "description": "Tax on the fulfillment invoice.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "num_units1": {
+      "data_type": "decimal",
+      "description": "Primary units on the order.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "po_num": {
+      "data_type": "text",
+      "description": "Purchase order number.",
+      "nullable": true
+    },
+    "read_only__creation_date": {
+      "data_type": "timestamp",
+      "description": "When the order was created. In UTC.",
+      "nullable": true
+    },
+    "read_only__customer_identifier__id": {
+      "data_type": "bigint",
+      "description": "The Extensiv customer ID; always the connection's.",
+      "nullable": false
+    },
+    "read_only__facility_identifier__id": {
+      "data_type": "bigint",
+      "description": "The Extensiv facility ID; always the connection's.",
+      "nullable": false
+    },
+    "read_only__facility_identifier__name": {
+      "data_type": "text",
+      "description": "The facility's name.",
+      "nullable": true
+    },
+    "read_only__fully_allocated": {
+      "data_type": "bool",
+      "description": "Whether every line is allocated.",
+      "nullable": true
+    },
+    "read_only__is_closed": {
+      "data_type": "bool",
+      "description": "Whether the order is closed.",
+      "nullable": true
+    },
+    "read_only__last_modified_date": {
+      "data_type": "timestamp",
+      "description": "When the order last changed; the window field. In UTC.",
+      "nullable": true
+    },
+    "read_only__order_id": {
+      "data_type": "bigint",
+      "description": "Extensiv order ID; merge key.",
+      "nullable": false
+    },
+    "read_only__pack_done_date": {
+      "data_type": "timestamp",
+      "description": "When packing finished. In UTC.",
+      "nullable": true
+    },
+    "read_only__pick_done_date": {
+      "data_type": "timestamp",
+      "description": "When picking finished. In UTC.",
+      "nullable": true
+    },
+    "read_only__process_date": {
+      "data_type": "timestamp",
+      "description": "When the order was processed (shipped). In UTC.",
+      "nullable": true
+    },
+    "read_only__status": {
+      "data_type": "bigint",
+      "description": "Order status: 0 open, 1 closed, 2 canceled.",
+      "nullable": true
+    },
+    "reference_num": {
+      "data_type": "text",
+      "description": "Reference number, usually the store's order name.",
+      "nullable": true
+    },
+    "routing_info__carrier": {
+      "data_type": "text",
+      "description": "Carrier, such as UPS.",
+      "nullable": true
+    },
+    "routing_info__mode": {
+      "data_type": "text",
+      "description": "Carrier service.",
+      "nullable": true
+    },
+    "routing_info__scac_code": {
+      "data_type": "text",
+      "description": "Carrier SCAC code.",
+      "nullable": true
+    },
+    "routing_info__tracking_number": {
+      "data_type": "text",
+      "description": "Tracking number.",
+      "nullable": true
+    },
+    "ship_cancel_date": {
+      "data_type": "timestamp",
+      "description": "The date after which the order must not ship. In UTC.",
+      "nullable": true
+    },
+    "ship_to__city": {
+      "data_type": "text",
+      "description": "Ship-to city.",
+      "nullable": true
+    },
+    "ship_to__country": {
+      "data_type": "text",
+      "description": "Ship-to country.",
+      "nullable": true
+    },
+    "ship_to__state": {
+      "data_type": "text",
+      "description": "Ship-to state or province.",
+      "nullable": true
+    },
+    "ship_to__zip": {
+      "data_type": "text",
+      "description": "Ship-to postal code.",
+      "nullable": true
+    },
+    "total_volume": {
+      "data_type": "decimal",
+      "description": "Total volume.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "total_weight": {
+      "data_type": "decimal",
+      "description": "Total weight.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "orders__items": {
+    "external_id": {
+      "data_type": "text",
+      "description": "The line's ID in the system that sent it.",
+      "nullable": true
+    },
+    "fulfill_inv_sale_price": {
+      "data_type": "decimal",
+      "description": "Sale price on the invoice.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "is_insert": {
+      "data_type": "bool",
+      "description": "Whether the line is an insert.",
+      "nullable": true
+    },
+    "item_identifier__id": {
+      "data_type": "bigint",
+      "description": "Extensiv item ID.",
+      "nullable": true
+    },
+    "item_identifier__sku": {
+      "data_type": "text",
+      "description": "SKU.",
+      "nullable": true
+    },
+    "qty": {
+      "data_type": "decimal",
+      "description": "Quantity ordered.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "qualifier": {
+      "data_type": "text",
+      "description": "Item qualifier, often empty.",
+      "nullable": true
+    },
+    "read_only__fully_allocated": {
+      "data_type": "bool",
+      "description": "Whether the line is allocated.",
+      "nullable": true
+    },
+    "read_only__order_item_id": {
+      "data_type": "bigint",
+      "description": "Extensiv order line ID.",
+      "nullable": true
+    },
+    "read_only__original_primary_qty": {
+      "data_type": "decimal",
+      "description": "Quantity first ordered, in the primary unit.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "read_only__unit_identifier__name": {
+      "data_type": "text",
+      "description": "Unit, such as Each.",
+      "nullable": true
+    },
+    "secondary_qty": {
+      "data_type": "decimal",
+      "description": "Quantity in the secondary unit.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "weight_imperial": {
+      "data_type": "decimal",
+      "description": "Weight in pounds.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "weight_metric": {
+      "data_type": "decimal",
+      "description": "Weight in kilograms.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "orders__packages": {
+    "carton_id": {
+      "data_type": "text",
+      "description": "Carton ID.",
+      "nullable": true
+    },
+    "cod": {
+      "data_type": "bool",
+      "description": "Whether it ships cash on delivery.",
+      "nullable": true
+    },
+    "create_date": {
+      "data_type": "timestamp",
+      "description": "When the package was created. In UTC.",
+      "nullable": true
+    },
+    "description": {
+      "data_type": "text",
+      "description": "Package type description.",
+      "nullable": true
+    },
+    "height": {
+      "data_type": "decimal",
+      "description": "Height.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "length": {
+      "data_type": "decimal",
+      "description": "Length.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "package_def_identifier__name": {
+      "data_type": "text",
+      "description": "Package definition, such as a box.",
+      "nullable": true
+    },
+    "package_id": {
+      "data_type": "bigint",
+      "description": "Extensiv package ID.",
+      "nullable": true
+    },
+    "package_type_id": {
+      "data_type": "bigint",
+      "description": "Package type ID.",
+      "nullable": true
+    },
+    "ucc128": {
+      "data_type": "bigint",
+      "description": "UCC-128 label number.",
+      "nullable": true
+    },
+    "weight": {
+      "data_type": "decimal",
+      "description": "Weight.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "width": {
+      "data_type": "decimal",
+      "description": "Width.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "receivers": {
+    "arrival_date": {
+      "data_type": "timestamp",
+      "description": "When the shipment arrived. In UTC.",
+      "nullable": true
+    },
+    "bill_of_lading": {
+      "data_type": "text",
+      "description": "Bill of lading.",
+      "nullable": true
+    },
+    "carrier": {
+      "data_type": "text",
+      "description": "Inbound carrier.",
+      "nullable": true
+    },
+    "expected_date": {
+      "data_type": "timestamp",
+      "description": "When the shipment was expected. In UTC.",
+      "nullable": true
+    },
+    "po_num": {
+      "data_type": "text",
+      "description": "Purchase order number.",
+      "nullable": true
+    },
+    "read_only__creation_date": {
+      "data_type": "timestamp",
+      "description": "When the receiver was created. In UTC.",
+      "nullable": true
+    },
+    "read_only__customer_identifier__id": {
+      "data_type": "bigint",
+      "description": "The Extensiv customer ID; always the connection's.",
+      "nullable": false
+    },
+    "read_only__facility_identifier__id": {
+      "data_type": "bigint",
+      "description": "The Extensiv facility ID; always the connection's.",
+      "nullable": false
+    },
+    "read_only__facility_identifier__name": {
+      "data_type": "text",
+      "description": "The facility's name.",
+      "nullable": true
+    },
+    "read_only__last_modified_date": {
+      "data_type": "timestamp",
+      "description": "When the receiver last changed; the window field. In UTC.",
+      "nullable": true
+    },
+    "read_only__receiver_id": {
+      "data_type": "bigint",
+      "description": "Extensiv receiver ID; merge key.",
+      "nullable": false
+    },
+    "read_only__receiver_type": {
+      "data_type": "bigint",
+      "description": "Receiver type.",
+      "nullable": true
+    },
+    "read_only__status": {
+      "data_type": "bigint",
+      "description": "Receiver status: 0 open, 1 closed, 2 canceled.",
+      "nullable": true
+    },
+    "reference_num": {
+      "data_type": "text",
+      "description": "Reference number.",
+      "nullable": true
+    },
+    "seal_number": {
+      "data_type": "text",
+      "description": "Seal number.",
+      "nullable": true
+    },
+    "trailer_number": {
+      "data_type": "text",
+      "description": "Trailer number.",
+      "nullable": true
+    }
+  },
+  "receivers__items": {
+    "item_identifier__id": {
+      "data_type": "bigint",
+      "description": "Extensiv item ID.",
+      "nullable": true
+    },
+    "item_identifier__sku": {
+      "data_type": "text",
+      "description": "SKU.",
+      "nullable": true
+    },
+    "location_info__display": {
+      "data_type": "text",
+      "description": "Where the stock was put away.",
+      "nullable": true
+    },
+    "on_hold": {
+      "data_type": "bool",
+      "description": "Whether the line is on hold.",
+      "nullable": true
+    },
+    "qty": {
+      "data_type": "decimal",
+      "description": "Quantity received.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "qualifier": {
+      "data_type": "text",
+      "description": "Item qualifier, often empty.",
+      "nullable": true
+    },
+    "read_only__fully_shipped_date": {
+      "data_type": "timestamp",
+      "description": "When the received stock had all shipped. In UTC.",
+      "nullable": true
+    },
+    "read_only__receive_item_id": {
+      "data_type": "bigint",
+      "description": "Extensiv receive line ID.",
+      "nullable": true
+    },
+    "read_only__unit_identifier__name": {
+      "data_type": "text",
+      "description": "Unit, such as Each.",
+      "nullable": true
+    },
+    "secondary_qty": {
+      "data_type": "decimal",
+      "description": "Quantity in the secondary unit.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "weight_imperial": {
+      "data_type": "decimal",
+      "description": "Weight in pounds.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "weight_metric": {
+      "data_type": "decimal",
+      "description": "Weight in kilograms.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "stock": {
+    "allocated": {
+      "data_type": "decimal",
+      "description": "Quantity allocated to orders.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "available": {
+      "data_type": "decimal",
+      "description": "Quantity free to allocate.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "facility_id": {
+      "data_type": "bigint",
+      "description": "The Extensiv facility ID; always the connection's.",
+      "nullable": false
+    },
+    "item_identifier__id": {
+      "data_type": "bigint",
+      "description": "Extensiv item ID.",
+      "nullable": false
+    },
+    "item_identifier__sku": {
+      "data_type": "text",
+      "description": "SKU.",
+      "nullable": true
+    },
+    "on_hand": {
+      "data_type": "decimal",
+      "description": "Quantity in the building.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "on_hold": {
+      "data_type": "decimal",
+      "description": "Quantity on hold.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "qualifier": {
+      "data_type": "text",
+      "description": "Item qualifier, often empty.",
+      "nullable": false
+    },
+    "total_received": {
+      "data_type": "decimal",
+      "description": "Quantity ever received.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  }
+}

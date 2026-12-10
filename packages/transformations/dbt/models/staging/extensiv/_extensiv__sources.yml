@@ -1,0 +1,542 @@
+sources:
+- name: extensiv
+  description: 'Raw Extensiv (3PL Warehouse Manager) data for one customer at one facility: orders and receipts merged on their IDs by last-modified time, with their lines and packages, and a snapshot of current stock. Only declared columns load: names, companies, street lines, contact details and free-text notes are dropped by the loader. Times are converted from the facility''s time zone to UTC.'
+  # ADR 0067 / ADR 0069: each Extensiv account is a connection,
+  # extensiv.<name>, that loads raw_extensiv_<name>; staging models read
+  # every enabled one through union_connections().
+  config:
+    meta: {connections: true}
+  tables:
+  - name: orders
+    description: 'Warehouse orders by last-modified time, merged on read_only__order_id. Each read keeps the order as it was then.'
+    columns:
+    - name: billing_code
+      config:
+        meta: {pii: false}
+      description: 'Billing code.'
+      data_type: text
+    - name: earliest_ship_date
+      config:
+        meta: {pii: false}
+      description: 'The earliest ship date asked for. In UTC.'
+      data_type: timestamp with time zone
+    - name: external_id
+      config:
+        meta: {pii: false}
+      description: 'The order''s ID in the system that sent it.'
+      data_type: text
+    - name: fulfill_inv_info__fulfill_inv_discount_amount
+      config:
+        meta: {pii: false}
+      description: 'Discount on the fulfillment invoice.'
+      data_type: decimal(38, 9)
+    - name: fulfill_inv_info__fulfill_inv_shipping_and_handling
+      config:
+        meta: {pii: false}
+      description: 'Shipping and handling on the fulfillment invoice.'
+      data_type: decimal(38, 9)
+    - name: fulfill_inv_info__fulfill_inv_tax
+      config:
+        meta: {pii: false}
+      description: 'Tax on the fulfillment invoice.'
+      data_type: decimal(38, 9)
+    - name: num_units1
+      config:
+        meta: {pii: false}
+      description: 'Primary units on the order.'
+      data_type: decimal(38, 9)
+    - name: po_num
+      config:
+        meta: {pii: false}
+      description: 'Purchase order number.'
+      data_type: text
+    - name: read_only__creation_date
+      config:
+        meta: {pii: false}
+      description: 'When the order was created. In UTC.'
+      data_type: timestamp with time zone
+    - name: read_only__customer_identifier__id
+      config:
+        meta: {pii: false}
+      description: 'The Extensiv customer ID; always the connection''s.'
+      data_type: bigint
+    - name: read_only__facility_identifier__id
+      config:
+        meta: {pii: false}
+      description: 'The Extensiv facility ID; always the connection''s.'
+      data_type: bigint
+    - name: read_only__facility_identifier__name
+      config:
+        meta: {pii: false}
+      description: 'The facility''s name.'
+      data_type: text
+    - name: read_only__fully_allocated
+      config:
+        meta: {pii: false}
+      description: 'Whether every line is allocated.'
+      data_type: bool
+    - name: read_only__is_closed
+      config:
+        meta: {pii: false}
+      description: 'Whether the order is closed.'
+      data_type: bool
+    - name: read_only__last_modified_date
+      config:
+        meta: {pii: false}
+      description: 'When the order last changed; the window field. In UTC.'
+      data_type: timestamp with time zone
+    - name: read_only__order_id
+      config:
+        meta: {pii: false}
+      description: 'Extensiv order ID; merge key.'
+      data_type: bigint
+    - name: read_only__pack_done_date
+      config:
+        meta: {pii: false}
+      description: 'When packing finished. In UTC.'
+      data_type: timestamp with time zone
+    - name: read_only__pick_done_date
+      config:
+        meta: {pii: false}
+      description: 'When picking finished. In UTC.'
+      data_type: timestamp with time zone
+    - name: read_only__process_date
+      config:
+        meta: {pii: false}
+      description: 'When the order was processed (shipped). In UTC.'
+      data_type: timestamp with time zone
+    - name: read_only__status
+      config:
+        meta: {pii: false}
+      description: 'Order status: 0 open, 1 closed, 2 canceled.'
+      data_type: bigint
+    - name: reference_num
+      config:
+        meta: {pii: false}
+      description: 'Reference number, usually the store''s order name.'
+      data_type: text
+    - name: routing_info__carrier
+      config:
+        meta: {pii: false}
+      description: 'Carrier, such as UPS.'
+      data_type: text
+    - name: routing_info__mode
+      config:
+        meta: {pii: false}
+      description: 'Carrier service.'
+      data_type: text
+    - name: routing_info__scac_code
+      config:
+        meta: {pii: false}
+      description: 'Carrier SCAC code.'
+      data_type: text
+    - name: routing_info__tracking_number
+      config:
+        meta: {pii: false}
+      description: 'Tracking number.'
+      data_type: text
+    - name: ship_cancel_date
+      config:
+        meta: {pii: false}
+      description: 'The date after which the order must not ship. In UTC.'
+      data_type: timestamp with time zone
+    - name: ship_to__city
+      config:
+        meta: {pii: false}
+      description: 'Ship-to city.'
+      data_type: text
+    - name: ship_to__country
+      config:
+        meta: {pii: false}
+      description: 'Ship-to country.'
+      data_type: text
+    - name: ship_to__state
+      config:
+        meta: {pii: false}
+      description: 'Ship-to state or province.'
+      data_type: text
+    - name: ship_to__zip
+      config:
+        meta: {pii: false}
+      description: 'Ship-to postal code.'
+      data_type: text
+    - name: total_volume
+      config:
+        meta: {pii: false}
+      description: 'Total volume.'
+      data_type: decimal(38, 9)
+    - name: total_weight
+      config:
+        meta: {pii: false}
+      description: 'Total weight.'
+      data_type: decimal(38, 9)
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the row, which its nested rows name as their parent.'
+      data_type: text
+  - name: orders__items
+    description: 'The lines of each order, one row per line, replaced with its order.'
+    columns:
+    - name: external_id
+      config:
+        meta: {pii: false}
+      description: 'The line''s ID in the system that sent it.'
+      data_type: text
+    - name: fulfill_inv_sale_price
+      config:
+        meta: {pii: false}
+      description: 'Sale price on the invoice.'
+      data_type: decimal(38, 9)
+    - name: is_insert
+      config:
+        meta: {pii: false}
+      description: 'Whether the line is an insert.'
+      data_type: bool
+    - name: item_identifier__id
+      config:
+        meta: {pii: false}
+      description: 'Extensiv item ID.'
+      data_type: bigint
+    - name: item_identifier__sku
+      config:
+        meta: {pii: false}
+      description: 'SKU.'
+      data_type: text
+    - name: qty
+      config:
+        meta: {pii: false}
+      description: 'Quantity ordered.'
+      data_type: decimal(38, 9)
+    - name: qualifier
+      config:
+        meta: {pii: false}
+      description: 'Item qualifier, often empty.'
+      data_type: text
+    - name: read_only__fully_allocated
+      config:
+        meta: {pii: false}
+      description: 'Whether the line is allocated.'
+      data_type: bool
+    - name: read_only__order_item_id
+      config:
+        meta: {pii: false}
+      description: 'Extensiv order line ID.'
+      data_type: bigint
+    - name: read_only__original_primary_qty
+      config:
+        meta: {pii: false}
+      description: 'Quantity first ordered, in the primary unit.'
+      data_type: decimal(38, 9)
+    - name: read_only__unit_identifier__name
+      config:
+        meta: {pii: false}
+      description: 'Unit, such as Each.'
+      data_type: text
+    - name: secondary_qty
+      config:
+        meta: {pii: false}
+      description: 'Quantity in the secondary unit.'
+      data_type: decimal(38, 9)
+    - name: weight_imperial
+      config:
+        meta: {pii: false}
+      description: 'Weight in pounds.'
+      data_type: decimal(38, 9)
+    - name: weight_metric
+      config:
+        meta: {pii: false}
+      description: 'Weight in kilograms.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the orders row the entry belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the entry in Extensiv''s list.'
+      data_type: bigint
+  - name: orders__packages
+    description: 'The packages each order shipped in, replaced with its order. A shipped order Extensiv lists without packages has none.'
+    columns:
+    - name: carton_id
+      config:
+        meta: {pii: false}
+      description: 'Carton ID.'
+      data_type: text
+    - name: cod
+      config:
+        meta: {pii: false}
+      description: 'Whether it ships cash on delivery.'
+      data_type: bool
+    - name: create_date
+      config:
+        meta: {pii: false}
+      description: 'When the package was created. In UTC.'
+      data_type: timestamp with time zone
+    - name: description
+      config:
+        meta: {pii: false}
+      description: 'Package type description.'
+      data_type: text
+    - name: height
+      config:
+        meta: {pii: false}
+      description: 'Height.'
+      data_type: decimal(38, 9)
+    - name: length
+      config:
+        meta: {pii: false}
+      description: 'Length.'
+      data_type: decimal(38, 9)
+    - name: package_def_identifier__name
+      config:
+        meta: {pii: false}
+      description: 'Package definition, such as a box.'
+      data_type: text
+    - name: package_id
+      config:
+        meta: {pii: false}
+      description: 'Extensiv package ID.'
+      data_type: bigint
+    - name: package_type_id
+      config:
+        meta: {pii: false}
+      description: 'Package type ID.'
+      data_type: bigint
+    - name: ucc128
+      config:
+        meta: {pii: false}
+      description: 'UCC-128 label number.'
+      data_type: bigint
+    - name: weight
+      config:
+        meta: {pii: false}
+      description: 'Weight.'
+      data_type: decimal(38, 9)
+    - name: width
+      config:
+        meta: {pii: false}
+      description: 'Width.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the orders row the entry belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the entry in Extensiv''s list.'
+      data_type: bigint
+  - name: receivers
+    description: 'Receipts of stock into the warehouse by last-modified time, merged on read_only__receiver_id.'
+    columns:
+    - name: arrival_date
+      config:
+        meta: {pii: false}
+      description: 'When the shipment arrived. In UTC.'
+      data_type: timestamp with time zone
+    - name: bill_of_lading
+      config:
+        meta: {pii: false}
+      description: 'Bill of lading.'
+      data_type: text
+    - name: carrier
+      config:
+        meta: {pii: false}
+      description: 'Inbound carrier.'
+      data_type: text
+    - name: expected_date
+      config:
+        meta: {pii: false}
+      description: 'When the shipment was expected. In UTC.'
+      data_type: timestamp with time zone
+    - name: po_num
+      config:
+        meta: {pii: false}
+      description: 'Purchase order number.'
+      data_type: text
+    - name: read_only__creation_date
+      config:
+        meta: {pii: false}
+      description: 'When the receiver was created. In UTC.'
+      data_type: timestamp with time zone
+    - name: read_only__customer_identifier__id
+      config:
+        meta: {pii: false}
+      description: 'The Extensiv customer ID; always the connection''s.'
+      data_type: bigint
+    - name: read_only__facility_identifier__id
+      config:
+        meta: {pii: false}
+      description: 'The Extensiv facility ID; always the connection''s.'
+      data_type: bigint
+    - name: read_only__facility_identifier__name
+      config:
+        meta: {pii: false}
+      description: 'The facility''s name.'
+      data_type: text
+    - name: read_only__last_modified_date
+      config:
+        meta: {pii: false}
+      description: 'When the receiver last changed; the window field. In UTC.'
+      data_type: timestamp with time zone
+    - name: read_only__receiver_id
+      config:
+        meta: {pii: false}
+      description: 'Extensiv receiver ID; merge key.'
+      data_type: bigint
+    - name: read_only__receiver_type
+      config:
+        meta: {pii: false}
+      description: 'Receiver type.'
+      data_type: bigint
+    - name: read_only__status
+      config:
+        meta: {pii: false}
+      description: 'Receiver status: 0 open, 1 closed, 2 canceled.'
+      data_type: bigint
+    - name: reference_num
+      config:
+        meta: {pii: false}
+      description: 'Reference number.'
+      data_type: text
+    - name: seal_number
+      config:
+        meta: {pii: false}
+      description: 'Seal number.'
+      data_type: text
+    - name: trailer_number
+      config:
+        meta: {pii: false}
+      description: 'Trailer number.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the row, which its nested rows name as their parent.'
+      data_type: text
+  - name: receivers__items
+    description: 'The lines of each receipt, one row per line, replaced with its receipt.'
+    columns:
+    - name: item_identifier__id
+      config:
+        meta: {pii: false}
+      description: 'Extensiv item ID.'
+      data_type: bigint
+    - name: item_identifier__sku
+      config:
+        meta: {pii: false}
+      description: 'SKU.'
+      data_type: text
+    - name: location_info__display
+      config:
+        meta: {pii: false}
+      description: 'Where the stock was put away.'
+      data_type: text
+    - name: on_hold
+      config:
+        meta: {pii: false}
+      description: 'Whether the line is on hold.'
+      data_type: bool
+    - name: qty
+      config:
+        meta: {pii: false}
+      description: 'Quantity received.'
+      data_type: decimal(38, 9)
+    - name: qualifier
+      config:
+        meta: {pii: false}
+      description: 'Item qualifier, often empty.'
+      data_type: text
+    - name: read_only__fully_shipped_date
+      config:
+        meta: {pii: false}
+      description: 'When the received stock had all shipped. In UTC.'
+      data_type: timestamp with time zone
+    - name: read_only__receive_item_id
+      config:
+        meta: {pii: false}
+      description: 'Extensiv receive line ID.'
+      data_type: bigint
+    - name: read_only__unit_identifier__name
+      config:
+        meta: {pii: false}
+      description: 'Unit, such as Each.'
+      data_type: text
+    - name: secondary_qty
+      config:
+        meta: {pii: false}
+      description: 'Quantity in the secondary unit.'
+      data_type: decimal(38, 9)
+    - name: weight_imperial
+      config:
+        meta: {pii: false}
+      description: 'Weight in pounds.'
+      data_type: decimal(38, 9)
+    - name: weight_metric
+      config:
+        meta: {pii: false}
+      description: 'Weight in kilograms.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the receivers row the entry belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the entry in Extensiv''s list.'
+      data_type: bigint
+  - name: stock
+    description: 'Each item''s stock in the facility when read, replaced in full by each read.'
+    columns:
+    - name: allocated
+      config:
+        meta: {pii: false}
+      description: 'Quantity allocated to orders.'
+      data_type: decimal(38, 9)
+    - name: available
+      config:
+        meta: {pii: false}
+      description: 'Quantity free to allocate.'
+      data_type: decimal(38, 9)
+    - name: facility_id
+      config:
+        meta: {pii: false}
+      description: 'The Extensiv facility ID; always the connection''s.'
+      data_type: bigint
+    - name: item_identifier__id
+      config:
+        meta: {pii: false}
+      description: 'Extensiv item ID.'
+      data_type: bigint
+    - name: item_identifier__sku
+      config:
+        meta: {pii: false}
+      description: 'SKU.'
+      data_type: text
+    - name: on_hand
+      config:
+        meta: {pii: false}
+      description: 'Quantity in the building.'
+      data_type: decimal(38, 9)
+    - name: on_hold
+      config:
+        meta: {pii: false}
+      description: 'Quantity on hold.'
+      data_type: decimal(38, 9)
+    - name: qualifier
+      config:
+        meta: {pii: false}
+      description: 'Item qualifier, often empty.'
+      data_type: text
+    - name: total_received
+      config:
+        meta: {pii: false}
+      description: 'Quantity ever received.'
+      data_type: decimal(38, 9)

@@ -1,0 +1,128 @@
+# Extensiv
+`analytics_ingestion.extensiv` is a windowed source
+([ADR 0058](../../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md))
+for Extensiv 3PL Warehouse Manager, formerly 3PL Central, the warehouse
+system a 3PL runs. The code location registers it once for each connection
+`client.yaml` lists under `extensiv`, one per customer at one facility
+([ADR 0067](../../../../docs/adrs/0067-let-any-source-have-named-connections.md)).
+Each connection loads on its own, and toolkit staging reads every enabled
+one in one set of `stg_extensiv__*` views, with the connection's name in
+`connection`.
+
+## What it loads
+
+Three tables and their nested tables in the connection's dataset,
+`raw_extensiv_<connection>`, from Extensiv's REST API at
+`https://secure-wms.com/`:
+
+| Table | Endpoint | Kind | Key |
+| --- | --- | --- | --- |
+| `orders`, `orders__items`, `orders__packages` | `GET orders` | Windowed on `read_only__last_modified_date`, when the order last changed | `read_only__order_id` |
+| `receivers`, `receivers__items` | `GET inventory/receivers` | Windowed on `read_only__last_modified_date`, when the receipt last changed | `read_only__receiver_id` |
+| `stock` | `GET inventory/stocksummaries` | Snapshot: each item's quantities in the facility | `item_identifier__id`, `qualifier` |
+
+Only the columns declared in `extensiv.tables` load. Every other field is
+dropped before dlt sees it, including every name, company, street line,
+phone, email and free-text note; an order keeps only its ship-to city,
+state, postal code and country. Identities and statuses are whole numbers,
+quantities, weights and invoice amounts exact decimals, and times UTC
+timestamps.
+
+Order lines and packages come with the order (`detail=All`,
+`itemdetail=All`), so there are no per-order requests. Extensiv leaves
+`packages` out of some shipped orders; such an order loads with none.
+
+## How it reads
+
+`source.source(name, settings)` is connection `name`'s source: the manifest
+above and one dlt `rest_api` config. Each read first signs in once with the
+REST API client (`POST AuthServer/api/Token`, HTTP Basic with the client ID
+and secret, and the account's `user_login_id`) and sends the token it gets as
+a bearer token. A refused sign-in fails the read without naming the secret.
+
+- **Scope.** Every order and receiver request filters on the connection's
+  customer and facility (`rql=readOnly.customerIdentifier.id==<id>;
+  readOnly.facilityIdentifier.id==<id>;...`). A row of any other customer or
+  facility fails the read before anything loads. Stock can be filtered only
+  by facility and its rows name no customer, so the read first lists the
+  customers the user sees and fails unless that is this one customer.
+- **Days.** Extensiv writes times in the facility's clock without an offset
+  and filters on them the same way. So a window asks for every facility day
+  it touches, `[first day 00:00, last day + 1 00:00)`
+  (`kit.windowed.read_days` with `time_zone`), and a day that a daylight
+  saving change makes 23 or 25 hours long is still one day. Each time is
+  converted to UTC; an hour that a fall-back repeats reads as its first.
+- **Pages.** Lists page 500 rows at a time by `pgnum`, sorted by ID so rows
+  do not shift between pages, and stop once `totalResults` rows are read,
+  without asking for the empty page after the last.
+- **Errors.** dlt retries 429s and server errors. Any other error answer
+  fails the read rather than loading nothing.
+
+Orders and receivers merge on their key, with their nested rows, so a reread
+window replaces each with its latest state, and reading a window twice
+changes nothing. Stock is replaced in full by every read that includes it.
+Any caller loads it with `kit.windowed.load`; it imports no orchestrator and
+keeps no dlt state of its own.
+
+## Changes after a row's window
+
+Extensiv moves an order's or receipt's `lastModifiedDate` when it changes,
+so the change is listed on the day it happened, and the read of that day
+replaces the row. Until then, the row is as it was when last read. An order
+deleted in Extensiv keeps its last row.
+
+## How it runs
+
+In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
+
+- `raw/extensiv/<connection>/orders` and `receivers` are daily-partitioned
+  in the client's reporting time zone, from `history_start` through today.
+  `raw/extensiv/<connection>/stock` is unpartitioned and read in full by
+  every run that includes it.
+- `extensiv_<connection>_load` is startable by hand for any partition or
+  range, and is serialized on the `extensiv-<connection>` exclusive-resource
+  tag. A failed window is retried in place. One connection's failure never
+  fails another's job.
+- A connection's `schedule` block adds
+  `extensiv_<connection>_refresh_schedule`, stopped at first. A daily or
+  weekly tick reads yesterday and today as one window, with stock.
+- The lane is daily.
+- A first load is a Dagster backfill of the days you want.
+- Coverage (`extensiv.<connection>` in `pipelines.coverage`) moves to a
+  window's end once every table has every earlier day.
+
+Another orchestrator can call the same `load` with its own windows.
+
+## Settings
+
+In `client.yaml`, under `sources.extensiv.<connection>`, one block per
+customer and facility:
+
+```yaml
+sources:
+  extensiv:
+    east:
+      customer_id: "12"
+      facility_id: "3"
+      time_zone: America/New_York
+      history_start: 2024-01-01
+      schedule: {refresh: daily}
+```
+
+- The connection's name, `east` here, names its dataset,
+  `raw_extensiv_east`, and its settings file (`extensiv_east.json`).
+  A setting directly under `extensiv` fails, asking for a connection name.
+- `customer_id` and `facility_id`: the Extensiv customer and facility
+  (warehouse) IDs, whole numbers above 0.
+- `time_zone`: the facility's IANA time zone, such as `America/New_York`.
+  Extensiv writes and filters its times in it.
+- `history_start`: the first day of orders and receipts, `YYYY-MM-DD`, in the
+  reporting time zone.
+- `schedule.refresh`: optional; `daily` or `weekly`.
+
+`extensiv_<connection>.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds
+`client_id`, `client_secret` and `user_login_id` (see
+[Extensiv credentials](../credentials/extensiv.md)). `ANALYTICS_ENVIRONMENT`
+selects the target: local runs load
+`<state root>/extensiv_<connection>/local/extensiv_<connection>.duckdb`,
+and development and production load the warehouse `client.yaml` names.

@@ -55,7 +55,12 @@ from analytics_ingestion.kit.dagster import (
 )
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.registry import default_registry
-from tests.source_environment import SHEETS_CONNECTION, SOURCES, VERACORE_CONNECTION
+from tests.source_environment import (
+    EXTENSIV_CONNECTION,
+    SHEETS_CONNECTION,
+    SOURCES,
+    VERACORE_CONNECTION,
+)
 from tests.test_source_contract import load
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
@@ -66,6 +71,7 @@ CONNECTIONS = {
     "snowflake": "heap",
     "google_sheets": SHEETS_CONNECTION,
     "veracore": VERACORE_CONNECTION,
+    "extensiv": EXTENSIV_CONNECTION,
 }
 # Startable jobs that no source's entry in client.yaml brings; the record
 # lists each source's own under ``startable_jobs.by_source``.
