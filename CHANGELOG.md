@@ -14,6 +14,10 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Fix: `meta_ads_objects` reads `ad_videos` through the ad account's
+  `/{ad_account_id}/advideos` edge with `id IN` filtering instead of direct
+  `GET /{video_id}` node lookups, avoiding HTTP 400 code 10 permission errors
+  on creatives that reference non-library/page-owned videos. Upgrade step: none.
 - Table-level schedule routing, Klaviyo `flow_daily` fix, and per-table BigQuery jobs:
   - Added `daily` (windowed tables excluded from sub-daily refreshes and loaded on the daily audit) and `prune_weekly` (automatically routes `Table.prunes` snapshots to the Sunday weekly audit) to `SourceDeclaration` and `Plan`.
   - Moved `shopify_discounts.discount_codes` to the daily audit (`daily=frozenset({"discount_codes"})`), so hourly refreshes load only `discounts` while coverage waits for `discount_codes`.

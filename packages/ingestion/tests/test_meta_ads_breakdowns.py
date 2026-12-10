@@ -146,10 +146,15 @@ def test_creatives_join_to_the_image_and_video_library(tmp_path: Path) -> None:
     report = load(tmp_path, meta, source_name=OBJECTS_SOURCE)
     assert (report["ad_creatives_rows"], report["ad_images_rows"]) == (1, 1)
     assert report["ad_videos_rows"] == 1
-    # Creatives and videos are looked up directly by node id (v26+ deprecated ?ids=).
-    assert meta.lookups() == ["c1", "v1"]
+    # Creatives are looked up directly by node id (v26+ deprecated ?ids=),
+    # while library images and videos are batch-filtered on the ad account edges.
+    assert meta.lookups() == ["c1"]
     [images] = meta.query("adimages")
     assert decoded(images["hashes"][0]) == ["abc"]
+    [videos] = meta.query("advideos")
+    assert decoded(videos["filtering"][0]) == [
+        {"field": "id", "operator": "IN", "value": ["v1"]}
+    ]
     assert rows(
         tmp_path,
         "select c.id, i.name, v.title, v.length "
@@ -163,17 +168,22 @@ def test_creatives_join_to_the_image_and_video_library(tmp_path: Path) -> None:
 def test_lookups_skip_what_meta_will_not_show(tmp_path: Path) -> None:
     meta = fixture()
     meta.page_size = 100
-    meta.edges["ads"] = [ad(str(n), creative=f"c{n}") for n in range(1, 61)]
+    meta.edges["ads"] = [
+        *(ad(str(n), creative=f"c{n}") for n in range(1, 61)),
+        ad("61", creative="c_gone"),
+    ]
     meta.objects |= {f"c{n}": {"id": f"c{n}"} for n in range(2, 61)}
-    meta.objects["c20"] = {"id": "c20", "video_id": "gone"}
+    meta.objects["c20"] = {"id": "c20", "video_id": "non_library"}
 
     report = load(tmp_path, meta, source_name=OBJECTS_SOURCE)
 
     assert report["ad_creatives_rows"] == 60
     assert report["ad_videos_rows"] == 1
-    # One unreadable id (code 100, subcode 33) is skipped while others load.
-    assert "gone" in meta.lookups()
-    assert len(meta.lookups()) == 62
+    # Unreadable creative id (code 100, subcode 33) is skipped while others load;
+    # non-library video ids are omitted by advideos without direct node lookups.
+    assert "c_gone" in meta.lookups()
+    assert "non_library" not in meta.lookups()
+    assert len(meta.lookups()) == 61
 
 
 def test_complete_account_day_end_caps_at_account_midnight() -> None:
