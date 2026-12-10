@@ -40,6 +40,26 @@ first whether an upgrade needs any step.
   its name matches. Upgrade step: none.
 - `kit.rest.TableSpec` can declare nested lists (`nested` and `lists`),
   which load as nested tables with declared columns. Upgrade step: none.
+- Fix: `meta_ads_objects` reads `ad_videos` through the ad account's
+  `/{ad_account_id}/advideos` edge with `id IN` filtering instead of direct
+  `GET /{video_id}` node lookups, avoiding HTTP 400 code 10 permission errors
+  on creatives that reference non-library/page-owned videos. Upgrade step: none.
+- Table-level schedule routing, Klaviyo `flow_daily` fix, and per-table BigQuery jobs:
+  - Added `daily` (windowed tables excluded from sub-daily refreshes and loaded on the daily audit) and `prune_weekly` (automatically routes `Table.prunes` snapshots to the Sunday weekly audit) to `SourceDeclaration` and `Plan`.
+  - Moved `shopify_discounts.discount_codes` to the daily audit (`daily=frozenset({"discount_codes"})`), so hourly refreshes load only `discounts` while coverage waits for `discount_codes`.
+  - Moved `klaviyo.flow_daily` to an unpartitioned merge snapshot chunked to <=60 days per request (Klaviyo's limit for a daily series; a year of history is 7 requests), so hourly refreshes and 1-day event history backfills spend 0 flow-series requests and stay within Klaviyo's 225/day report limit.
+  - Generalized `job_per_table` to windowed sources (carrying each table's `<table>_keys` pruning snapshot and full refresh/daily-audit/weekly-audit schedules) and enabled `job_per_table=True`, `prune_weekly=True`, and per-table `schedule` overrides in `client.yaml` for `bigquery`.
+  Upgrade step: clients using `bigquery` now have one job per listed table (`bigquery_<connection>_<table>_load`) instead of `bigquery_<connection>_load`, each with its own refresh, daily audit, and Sunday weekly audit schedule. Each refresh schedule starts stopped, and a table's audit schedules skip until its refresh schedule is on: turn on the new per-table refresh schedules in Dagster after restarting.
+- Breaking for code that imports `analytics_client_config`: the settings types
+  of single connectors moved out of the package root into the connector's
+  module. Import `BigQueryConnection` from `analytics_client_config.sources.bigquery`,
+  `SnowflakeConnection` from `.sources.snowflake`, `SheetsConnection` and
+  `SheetTab` from `.sources.google_sheets`, `LoopReturns` from
+  `.sources.loop_returns` and `ShopifyCustomers` from `.sources.shopify`.
+  `weekly_windowed_source` is now `windowed_source(..., weekly_audit=True)`, and a
+  `SourceDeclaration`'s `parse` and `schema` take the `Rules` the declaration
+  derives from its lane and flags (#343, #344). client.yaml and `contract.json`
+  are unchanged. Upgrade step: none.
 - Fix: `google_ads` `shopping_product_daily` defaults omitted
   `segments.product_item_id` values (such as unattributed Performance Max rows)
   to `""` instead of failing the load, and raises `days_per_run` to `14`.
@@ -62,13 +82,20 @@ first whether an upgrade needs any step.
     (`days_per_run=2`), `meta_ads_hourly` (`days_per_run=7`),
     `meta_ads_breakdowns` (`rerun_days=3` + 7d `weekly_rereads`), and
     `impact_radius` (30d `weekly_rereads`).
-  Upgrade step: a client that schedules `shopify_orders`,
-  `shopify_customers`, `shopify_discounts`, `meta_ads_objects`,
-  `meta_ads_breakdowns` or `impact_radius` gets a new
-  `<source>_weekly_audit_schedule`, stopped at first. Start it in Dagster
-  after the restart: until then deleted orders, customers, discounts and
-  Meta ad objects stay in raw, and the breakdown and Impact rereads past the
-  daily look-back do not run.
+  A client that schedules `shopify_orders`, `shopify_customers`,
+  `shopify_discounts`, `meta_ads_objects`, `meta_ads_breakdowns` or
+  `impact_radius` gets a new `<source>_weekly_audit_schedule`, which turns
+  on with the source (next entry). Upgrade step: none.
+- A source's daily and weekly audit schedules turn on with it. Each starts
+  running and runs only while the source's refresh schedule is on; while the
+  refresh is off its ticks skip, saying so
+  ([ADR 0088](docs/adrs/0088-turn-audit-schedules-on-with-their-refresh.md)).
+  Turning on `<source>_refresh_schedule` is now the one step, and an audit
+  schedule a release adds to a running source runs at its next tick. Dagster
+  shows an audit schedule as running while its source is off, so a tool reads
+  whether a source is on from the schedule whose `analytics/schedule-role` is
+  `refresh`. Upgrade step: none, unless someone stopped an audit schedule by
+  hand: it stays stopped until started in Dagster.
 
 ## 5.5.0
 

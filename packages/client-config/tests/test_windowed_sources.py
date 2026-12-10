@@ -17,12 +17,13 @@ from analytics_client_config import (
     Windowed,
     parse,
 )
+from analytics_client_config.options import parse_windowed
 from tests.test_config import MINIMAL
 
 WINDOWED = [
     decl.name
     for decl in DEFAULT_REGISTRY.declarations.values()
-    if decl.kind == "windowed" and not decl.takes_connections
+    if decl.parse is parse_windowed and not decl.takes_connections
 ]
 DAY = date(2024, 6, 1)
 TRIM_SOURCES = (

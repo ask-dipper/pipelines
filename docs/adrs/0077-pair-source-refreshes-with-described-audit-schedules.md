@@ -11,6 +11,8 @@ Accepted by the owner on 2026-12-04. Extends
 windowed refreshes split out a daily audit schedule, all companion audit
 schedules carry human descriptions and contract tags, and clients may name
 their time of day in `client.yaml`.
+[0088](0088-turn-audit-schedules-on-with-their-refresh.md) amends the
+starting state: an audit schedule starts running and follows its refresh.
 
 ## Context
 
@@ -68,9 +70,10 @@ from running narrow refreshes without their lookback or cleanup.
     pass (using the overlap cursor on timestamp-filtered sources) and missed
     days recover up to the recovery cap.
   - **Daily audit** runs the full load a `daily` refresh would run: every
-    non-weekly table (windowed tables plus daily snapshots and pruning sweeps)
-    over `[today - rerun_days, today]` (plus recovery), without a narrow read
-    cursor. Without a client time, it runs in the `06:00` hour
+    non-weekly table (windowed tables—including windowed tables declared in
+    `daily` that sub-daily refreshes skip—plus daily snapshots and pruning
+    sweeps) over `[today - rerun_days, today]` (plus recovery), without a
+    narrow read cursor. Without a client time, it runs in the `06:00` hour
     (`REFRESH_HOUR`) of the reporting time zone, at a minute derived from its
     name.
   - Pure snapshot sources (`shopify_products`, `shopify_inventory`, `okendo`,

@@ -88,5 +88,6 @@ _Avoid_: Default schedule
 A toolkit-defined companion schedule paired with a source's refresh schedule
 to run its required multi-day lookback, slow snapshot sweep, or delete
 pruning. Its cadence follows from the source and refresh cadence; a client
-may name its time of day.
+may name its time of day. It starts on and runs only while the refresh
+schedule is on.
 _Avoid_: Reconciliation cron, cleanup job

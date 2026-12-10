@@ -21,7 +21,7 @@ from collections.abc import Mapping
 from datetime import datetime
 
 import sqlalchemy as sa
-from analytics_client_config import BigQueryConnection
+from analytics_client_config.sources.bigquery import BigQueryConnection
 from dlt.extract.source import DltSource
 from dlt.sources.sql_database.schema_types import TypeEngineAny
 from google.cloud import bigquery

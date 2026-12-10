@@ -9973,7 +9973,7 @@
     "dataset_tag": "analytics/dataset",
     "by_source": {
       "bigquery": {
-        "bigquery_<connection>_load": {}
+        "bigquery_<connection>_<table>_load": {}
       },
       "extensiv": {
         "extensiv_<connection>_load": {}
@@ -10085,7 +10085,7 @@
       "partitions": "daily",
       "key_format": "%Y-%m-%d",
       "by_job": {
-        "bigquery_<connection>_load": {
+        "bigquery_<connection>_<table>_load": {
           "days_per_run": 7
         },
         "extensiv_<connection>_load": {
@@ -10446,7 +10446,8 @@
         "window_column",
         "primary_key",
         "prune_deletes",
-        "keep_history"
+        "keep_history",
+        "schedule"
       ],
       "sources.extensiv.<connection>": [
         "customer_id",
@@ -11006,6 +11007,17 @@
                         "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                       }
                     }
+                  },
+                  "weekly": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                      }
+                    }
                   }
                 }
               }
@@ -11091,6 +11103,99 @@
                 "keep_history": {
                   "type": "boolean",
                   "description": "Keep every read of a snapshot, each stamped with _snapshot_at, instead of replacing the last."
+                },
+                "schedule": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "hourly",
+                        "daily",
+                        "weekly"
+                      ],
+                      "description": "How often the load runs, no faster than the source's lane."
+                    },
+                    "at": {
+                      "type": "string",
+                      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                      "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
+                    },
+                    "audits": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "daily": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                              "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                            }
+                          }
+                        },
+                        "weekly": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                              "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "refresh"
+                  ],
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "refresh": {
+                            "enum": [
+                              "hourly"
+                            ]
+                          }
+                        }
+                      },
+                      "then": {
+                        "not": {
+                          "required": [
+                            "at"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "refresh": {
+                            "enum": [
+                              "daily",
+                              "weekly"
+                            ]
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "audits": {
+                            "not": {
+                              "required": [
+                                "daily"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
                 }
               },
               "dependentRequired": {

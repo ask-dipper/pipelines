@@ -90,11 +90,13 @@ writes `ad_accounts`.
   `effective_status` `DELETED` when the latest listing left it out and it
   was last read before that listing began. Its row stays, because insights
   still name it.
-- **Creatives, images and videos** are looked up by id through the window's
-  ads, fifty at a time (`?ids=` and `adimages?hashes=`). Changing an ad's
-  creative changes the ad, so the window finds every creative newly in use.
-  One unreadable id fails Meta's whole lookup, so the lookup is asked again
-  one id at a time and an id Meta will not show this token is skipped.
+- **Creatives, images and videos** are looked up through the window's ads,
+  fifty at a time: creatives by node id (`GET /{id}`, skipping `code 100,
+  subcode 33` unreadable objects), library images through `adimages?hashes=`,
+  and library videos through `advideos` with `id IN` filtering (so non-library
+  or page-owned videos the token cannot inspect directly are omitted instead
+  of failing with code 10). Changing an ad's creative changes the ad, so the
+  window finds every creative newly in use.
 - **Insights** read every ad account day the window touches, in the
   account's time zone: a UTC day touches two Los Angeles days. Each
   breakdown is its own request, because Meta allows these breakdowns only on
@@ -158,8 +160,8 @@ rate limit:
   and `meta_ads_hourly` read today (day-grain) on hourly ticks and reread
   their `rerun_days` on `<source>_daily_audit_schedule`. At `daily` or `weekly`,
   `<source>_refresh_schedule` reads `ad_accounts` and `rerun_days` directly
-  with no daily audit schedule. Both weekly audit schedules are stopped at
-  first. Every scheduled run also extends back to the earliest
+  with no daily audit schedule. Each audit schedule is on while its
+  source's refresh schedule is. Every scheduled run also extends back to the earliest
   incomplete or missed day, a bounded span at a time, so missed ticks do not
   leave silent gaps.
 - For coverage ([ADR 0041](../../../../docs/adrs/0041-publish-source-coverage-from-ingestion.md)),

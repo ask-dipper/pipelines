@@ -7,6 +7,8 @@ warehouse credential file) is readable. ``refresh_schedule`` gives a job one
 schedule, ``<job without _load>_refresh_schedule``, at the cadence
 ``schedule.refresh`` names, in the client's reporting time zone and stopped at
 first. A tick skips while a run of the job is queued, running or canceling.
+An audit schedule starts running and skips while its job's refresh schedule
+is off (``refresh_off``, ADR 0088), so the refresh is a source's one switch.
 
 Each schedule carries ``analytics/schedule-role`` (ADR 0077) so operators and
 tools such as Dipper can distinguish a live refresh from its companion daily or
@@ -35,9 +37,11 @@ from analytics_client_config.run_tags import (
     STARTABLE,
     WORK_LANE,
 )
+from dagster._core.definitions.run_request import InstigatorType
 from dagster._core.definitions.unresolved_asset_job_definition import (
     UnresolvedAssetJobDefinition,
 )
+from dagster._core.scheduler.instigation import InstigatorStatus
 
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import (
@@ -118,20 +122,23 @@ def schedule_tags(block: str, cadences: tuple[Cadence, ...]) -> dict[str, str]:
     }
 
 
-def audit_schedule_tags(listing: str, slot: AuditSlot) -> dict[str, str]:
+def audit_schedule_tags(
+    listing: str, slot: AuditSlot, block: str | None = None
+) -> dict[str, str]:
     """The tags of a daily or weekly audit schedule whose time of day
-    ``sources.<listing>.schedule.audits.<slot>.at`` sets (ADR 0077)."""
+    ``<block or sources.<listing>>.schedule.audits.<slot>.at`` sets (ADR 0077)."""
     role = DAILY_AUDIT_ROLE if slot == "daily" else WEEKLY_AUDIT_ROLE
+    prefix = block or f"sources.{listing}"
     return {
         SCHEDULE_ROLE: role,
-        TIME_SETTING: f"sources.{listing}.schedule.audits.{slot}.at",
+        TIME_SETTING: f"{prefix}.schedule.audits.{slot}.at",
     }
 
 
-def cadence_tags(listing: str) -> dict[str, str]:
-    """The tags of the schedule that ``sources.<listing>.schedule`` times,
-    where ``listing`` is a source or ``<source>.<connection>``."""
-    return schedule_tags(f"sources.{listing}", allowed(listing.split(".")[0]))
+def cadence_tags(listing: str, block: str | None = None) -> dict[str, str]:
+    """The tags of the schedule that ``<block or sources.<listing>>.schedule``
+    times, where ``listing`` is a source or ``<source>.<connection>``."""
+    return schedule_tags(block or f"sources.{listing}", allowed(listing.split(".")[0]))
 
 
 def dataset_tag(dataset: str) -> dict[str, str]:
@@ -266,6 +273,23 @@ def busy(context: dg.ScheduleEvaluationContext, job: str) -> dg.SkipReason | Non
     ):
         return dg.SkipReason(f"A {job} run is queued, running or canceling")
     return None
+
+
+def refresh_off(
+    context: dg.ScheduleEvaluationContext, job: str
+) -> dg.SkipReason | None:
+    """Why an audit tick starts no run of ``job``: nobody turned on the job's
+    refresh schedule. None when it is on. An audit schedule starts running
+    (ADR 0088), so turning the refresh on or off is the one switch a source
+    has; a refresh starts stopped, so it is on only with a stored state."""
+    name = f"{job.removesuffix('_load')}_refresh_schedule"
+    on = context.instance.all_instigator_state(
+        instigator_type=InstigatorType.SCHEDULE,
+        instigator_statuses={InstigatorStatus.RUNNING},
+    )
+    if any(state.instigator_name == name for state in on):
+        return None
+    return dg.SkipReason(f"{name} is off")
 
 
 def tick(context: dg.ScheduleEvaluationContext) -> datetime:

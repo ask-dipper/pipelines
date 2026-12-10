@@ -53,13 +53,14 @@ def test_a_load_names_the_dataset_its_source_writes(
     found = datasets(load(monkeypatch, tmp_path))
 
     sheets_conn = CONNECTIONS["google_sheets"]
-    sheets_job = f"google_sheets_{sheets_conn}_products_load"
+    bq_conn = CONNECTIONS["bigquery"]
+    per_table = {
+        f"google_sheets_{sheets_conn}_products_load": f"google_sheets_{sheets_conn}",
+        f"bigquery_{bq_conn}_items_load": f"bigquery_{bq_conn}",
+        f"bigquery_{bq_conn}_inventory_by_item_load": f"bigquery_{bq_conn}",
+    }
     for job_name, ds in found.items():
-        source = (
-            f"google_sheets_{sheets_conn}"
-            if job_name == sheets_job
-            else job_name.removesuffix("_load")
-        )
+        source = per_table.get(job_name, job_name.removesuffix("_load"))
         assert ds == raw_dataset_name(source), (
             f"{job_name}: expected {raw_dataset_name(source)}, got {ds}"
         )
@@ -70,12 +71,17 @@ def test_a_load_names_the_dataset_its_source_writes(
         "meta_ads_insights_load": "raw_meta_ads_insights",
         "meta_ads_breakdowns_load": "raw_meta_ads_breakdowns",
         "meta_ads_hourly_load": "raw_meta_ads_hourly",
-        **{
-            (
-                sheets_job if source == "google_sheets" else f"{source}_{name}_load"
-            ): f"raw_{source}_{name}"
-            for source, name in CONNECTIONS.items()
-        },
+        f"google_sheets_{sheets_conn}_products_load": (
+            f"raw_google_sheets_{sheets_conn}"
+        ),
+        f"bigquery_{bq_conn}_items_load": f"raw_bigquery_{bq_conn}",
+        f"bigquery_{bq_conn}_inventory_by_item_load": f"raw_bigquery_{bq_conn}",
+        f"snowflake_{CONNECTIONS['snowflake']}_load": (
+            f"raw_snowflake_{CONNECTIONS['snowflake']}"
+        ),
+        f"veracore_{CONNECTIONS['veracore']}_load": (
+            f"raw_veracore_{CONNECTIONS['veracore']}"
+        ),
         "shopify_orders_load": "raw_shopify_orders",
         "shopify_sessions_load": "raw_shopify_sessions",
         "loop_returns_load": "raw_loop_returns",

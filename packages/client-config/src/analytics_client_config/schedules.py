@@ -62,6 +62,22 @@ def allowed_audit_slots(
     return tuple(slots)
 
 
+@dataclass(frozen=True)
+class Rules:
+    """What a source's declaration fixes about its client.yaml block: its
+    lane, the audit times ``schedule.audits`` may set, and whether the block
+    takes ``retain_from``. A declaration works these out once and hands them
+    to both its parser and its JSON Schema, so the two cannot disagree."""
+
+    lane: Lane
+    audits: tuple[AuditSlot, ...] = ()
+    history_trim: bool = False
+
+    def schedule(self, block: Reader) -> Refresh | None:
+        """``block``'s ``schedule``, or None when it sets none."""
+        return refresh(block, self.lane, audits=self.audits)
+
+
 def _time_of_day(reader: Reader, key: str) -> time:
     if not isinstance(reader.raw(key), str):
         raise reader.error('must be a quoted time of day, such as "00:00"', key)

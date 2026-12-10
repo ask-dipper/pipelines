@@ -56,9 +56,13 @@ def updated(row: Row) -> int:
 
 
 def filtered(rows: list[Row], filtering: str) -> list[Row]:
-    """The rows Meta's ``updated_time`` filtering keeps."""
+    """The rows Meta's ``updated_time`` or ``id`` filtering keeps."""
     kept = rows
     for rule in cast(list[dict[str, object]], decoded(filtering)):
+        if rule["field"] == "id" and rule["operator"] == "IN":
+            wanted = set(cast(list[str], rule["value"]))
+            kept = [row for row in kept if str(row.get("id")) in wanted]
+            continue
         if rule["field"] != "updated_time":
             continue
         bound = cast(int, rule["value"])
@@ -89,11 +93,11 @@ class Meta(requests.Session):
 
     Each edge returns ``page_size`` rows per page and links the next page with
     an ``after`` cursor, as Meta does. Edge rows are filtered on
-    ``updated_time`` and insights rows to the requested ``time_range``;
-    ``adimages`` answers the ``hashes`` asked for. ``objects`` answers lookups
-    by id at the root, failing the whole lookup with code 100 when one id is
-    missing, as Meta does. ``errors`` maps an edge to a response that
-    replaces it."""
+    ``updated_time`` or ``id`` (``IN``) and insights rows to the requested
+    ``time_range``; ``adimages`` answers the ``hashes`` asked for. ``objects``
+    answers direct node lookups by id at the root, returning code 100 / subcode
+    33 when an id is missing, as Meta does. ``errors`` maps an edge to a
+    response that replaces it."""
 
     def __init__(
         self,

@@ -24,7 +24,7 @@
     "dataset_tag": "analytics/dataset",
     "by_source": {
       "bigquery": {
-        "bigquery_<connection>_load": {}
+        "bigquery_<connection>_<table>_load": {}
       },
       "extensiv": {
         "extensiv_<connection>_load": {}
@@ -136,7 +136,7 @@
       "partitions": "daily",
       "key_format": "%Y-%m-%d",
       "by_job": {
-        "bigquery_<connection>_load": {
+        "bigquery_<connection>_<table>_load": {
           "days_per_run": 7
         },
         "extensiv_<connection>_load": {

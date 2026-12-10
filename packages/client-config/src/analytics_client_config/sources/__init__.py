@@ -4,7 +4,7 @@ import importlib
 import pkgutil
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Literal, cast
+from typing import TypedDict, Unpack, cast
 
 from analytics_client_config.lanes import Lane
 from analytics_client_config.options import (
@@ -14,12 +14,11 @@ from analytics_client_config.options import (
     parse_windowed,
 )
 from analytics_client_config.reader import Reader
-from analytics_client_config.schedules import allowed_audit_slots
+from analytics_client_config.schedules import Rules, allowed_audit_slots
 from analytics_client_config.schema import (
     PIPE_SCHEMA,
     Schema,
     refreshed_schema,
-    report_schema,
     windowed_schema,
 )
 
@@ -27,18 +26,25 @@ MIGRATION_UNIFY_RAW_SCHEMAS = "0001_unify_raw_schema_names"
 LEGACY_CONNECTION_SCHEMA = (MIGRATION_UNIFY_RAW_SCHEMAS, "raw_<connection>")
 # What a sample block of a source with history gives as its first day.
 SAMPLE_WINDOW: Mapping[str, object] = {"history_start": "2026-01-01"}
+REPORT_FIRST_DAY = "The first day of report history, in the reporting time zone."
 
 
 @dataclass(frozen=True)
 class SourceDeclaration[T]:
-    """Everything client-config needs to know about one source."""
+    """Everything client-config needs to know about one source. ``lane``,
+    ``windowed``, ``weekly_audit`` and ``history_trim`` are each written here
+    once; ``rules`` derives from them what ``parse`` and ``schema`` both
+    take, so the parser and the JSON Schema accept the same block."""
 
     name: str
     connector: str
     lane: Lane
-    parse: Callable[[Reader], T]
-    schema: Schema
+    parse: Callable[[Reader, Rules], T]
+    schema: Callable[[Rules], Schema]
     takes_connections: bool = False
+    # Whether the source reads days from a ``history_start``. Such a source
+    # has a daily audit beside a refresh faster than daily (ADR 0077).
+    windowed: bool = False
     history_trim: bool = False
     weekly_audit: bool = False
     flat_settings: tuple[str, ...] = ()
@@ -46,7 +52,6 @@ class SourceDeclaration[T]:
     # another, given the source's reader and its connections as ``parse``
     # returned them. Typed ``object`` so that ``T`` stays covariant.
     check_connections: Callable[[Reader, Mapping[str, object]], None] | None = None
-    kind: Literal["windowed", "refreshed", "custom"] = "custom"
     # Ordered (migration ID, old schema) pairs. In connection templates, the
     # expanded schema without the raw_ prefix also names the old local file.
     legacy_raw_schemas: tuple[tuple[str, str], ...] = ()
@@ -56,71 +61,65 @@ class SourceDeclaration[T]:
     # built from these, so a new source reaches them without being listed.
     sample: Mapping[str, object] = field(default_factory=dict[str, object])
 
+    def __post_init__(self) -> None:
+        if (self.weekly_audit or self.history_trim) and not self.windowed:
+            raise ValueError(
+                f"{self.name}: only a windowed source has a weekly audit or a "
+                "history trim"
+            )
+
     @property
     def block_path(self) -> str:
         if self.takes_connections:
             return f"sources.{self.name}.<connection>"
         return f"sources.{self.name}"
 
+    @property
+    def rules(self) -> Rules:
+        audits = allowed_audit_slots(
+            self.lane, windowed=self.windowed, weekly_audit=self.weekly_audit
+        )
+        return Rules(self.lane, audits, self.history_trim)
+
+    @property
+    def block(self) -> Schema:
+        """The JSON Schema of the source's block."""
+        return self.schema(self.rules)
+
+    def read(self, reader: Reader) -> T:
+        """The source's block, or one of its connections', parsed."""
+        return self.parse(reader, self.rules)
+
+
+class WindowedFlags(TypedDict, total=False):
+    """What a windowed source may set beside its name, lane and first day."""
+
+    connector: str
+    history_trim: bool
+    # Pairs the source with a toolkit-owned Sunday weekly audit.
+    weekly_audit: bool
+
 
 def windowed_source(
-    name: str,
-    lane: Lane,
-    first_day: str,
-    *,
-    connector: str | None = None,
+    name: str, lane: Lane, first_day: str, **flags: Unpack[WindowedFlags]
 ) -> SourceDeclaration[Windowed]:
-    audits = allowed_audit_slots(lane, windowed=True)
     return SourceDeclaration(
         name=name,
-        connector=connector or name,
+        connector=flags.get("connector", name),
         lane=lane,
-        parse=lambda reader: parse_windowed(reader, lane),
-        schema=windowed_schema(lane, first_day, audits=audits),
-        kind="windowed",
-        sample=SAMPLE_WINDOW,
-    )
-
-
-def weekly_windowed_source(
-    name: str,
-    lane: Lane,
-    first_day: str,
-    *,
-    connector: str | None = None,
-) -> SourceDeclaration[Windowed]:
-    """A windowed source paired with a toolkit-owned Sunday weekly audit."""
-    audits = allowed_audit_slots(lane, windowed=True, weekly_audit=True)
-    return SourceDeclaration(
-        name=name,
-        connector=connector or name,
-        lane=lane,
-        parse=lambda reader: parse_windowed(reader, lane, weekly_audit=True),
-        schema=windowed_schema(lane, first_day, audits=audits),
-        weekly_audit=True,
-        kind="windowed",
+        parse=parse_windowed,
+        schema=lambda rules: windowed_schema(rules, first_day),
+        windowed=True,
+        history_trim=flags.get("history_trim", False),
+        weekly_audit=flags.get("weekly_audit", False),
         sample=SAMPLE_WINDOW,
     )
 
 
 def report_source(
-    name: str,
-    lane: Lane,
-    *,
-    connector: str,
-    history_trim: bool = False,
+    name: str, lane: Lane, **flags: Unpack[WindowedFlags]
 ) -> SourceDeclaration[Windowed]:
-    audits = allowed_audit_slots(lane, windowed=True)
-    return SourceDeclaration(
-        name=name,
-        connector=connector,
-        lane=lane,
-        parse=lambda reader: parse_windowed(reader, lane, history_trim=history_trim),
-        schema=report_schema(lane, history_trim=history_trim, audits=audits),
-        history_trim=history_trim,
-        kind="windowed",
-        sample=SAMPLE_WINDOW,
-    )
+    return windowed_source(name, lane, REPORT_FIRST_DAY, **flags)
 
 
 def refreshed_source(
@@ -133,9 +132,8 @@ def refreshed_source(
         name=name,
         connector=connector or name,
         lane=lane,
-        parse=lambda reader: parse_refreshed(reader, lane),
-        schema=refreshed_schema(lane),
-        kind="refreshed",
+        parse=parse_refreshed,
+        schema=refreshed_schema,
     )
 
 
@@ -191,7 +189,7 @@ class SourceRegistry:
                 )
         blocks: dict[str, Schema] = {"pipes.<pipe>": PIPE_SCHEMA}
         for item in ordered:
-            blocks[item.block_path] = item.schema
+            blocks[item.block_path] = item.block
         return cls(
             declarations=declarations,
             source_names=tuple(declarations),

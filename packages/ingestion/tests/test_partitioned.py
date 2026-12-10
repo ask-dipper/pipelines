@@ -23,6 +23,7 @@ from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.plan import DAYS_PER_RUN
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from tests.client_files import client
+from tests.dagster_runs import turn_on_refresh
 from tests.duckdb_reads import coverage, raw_rows
 from tests.source_environment import write_settings
 
@@ -412,6 +413,7 @@ def ticked(schedule: dg.ScheduleDefinition, at: datetime) -> dg.RunRequest:
             instance=instance, scheduled_execution_time=at
         ) as context,
     ):
+        turn_on_refresh(instance, schedule)
         data = schedule.evaluate_tick(context)
     [request] = data.run_requests or []
     return request
@@ -439,7 +441,6 @@ def test_a_weekly_table_leaves_the_refresh_for_its_own_sunday_run(
 
     weekly = schedules["fake_weekly_audit_schedule"]
     assert str(weekly.cron_schedule).endswith(" * * 0")  # Sunday
-    assert weekly.default_status == dg.DefaultScheduleStatus.STOPPED
     assert "analytics/cadence-setting" not in weekly.tags
     request = ticked(weekly, at)
     assert request.asset_selection == [LISTS]

@@ -33,7 +33,7 @@ from typing import cast
 from urllib.parse import parse_qs, urlsplit
 
 import requests
-from analytics_client_config import ExtensivConnection
+from analytics_client_config.sources.extensiv import ExtensivConnection
 
 from analytics_ingestion.extensiv.source import source
 from tests.conftest import ThrottledAdapter

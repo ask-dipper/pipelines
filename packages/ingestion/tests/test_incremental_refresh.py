@@ -19,6 +19,7 @@ from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from tests.client_files import client
+from tests.dagster_runs import turn_on_refresh
 from tests.duckdb_reads import coverage
 from tests.source_environment import write_settings
 from tests.test_partitioned import (
@@ -70,6 +71,7 @@ def refreshed(
     with dg.build_schedule_context(
         instance=instance, scheduled_execution_time=now
     ) as context:
+        turn_on_refresh(instance, schedule)
         [request] = schedule.evaluate_tick(context).run_requests or []
     return request
 

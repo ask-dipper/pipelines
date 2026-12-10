@@ -89,7 +89,7 @@ def _check_audit_schedules(
     expected_weekly = {
         d.name
         for d in default_registry().declarations.values()
-        if d.weekly or d.weekly_rereads
+        if d.weekly or d.weekly_rereads or d.prune_weekly
     }
     assert expected_weekly == WEEKLY_AUDIT_SOURCES
     assert weekly_sources == WEEKLY_AUDIT_SOURCES

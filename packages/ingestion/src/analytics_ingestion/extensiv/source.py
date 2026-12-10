@@ -44,7 +44,7 @@ from typing import cast
 from zoneinfo import ZoneInfo
 
 import dlt
-from analytics_client_config import ExtensivConnection
+from analytics_client_config.sources.extensiv import ExtensivConnection
 from dlt.common.configuration import configspec
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource

@@ -65,7 +65,7 @@ connector. It names everything the connection owns:
 | Settings file | `bigquery_<name>.json`: `{"service_account": <the read-only service-account key, exactly as Google issues it>}`, which a person can enter in Dipper's form. No generic Google credential is used. |
 | Raw schema | `raw_bigquery_<name>`; each table loads under its source name |
 | Local raw file | `<state root>/bigquery_<name>/local/bigquery_<name>.duckdb`, which local dbt attaches ([ADR 0029](../../../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
-| Dagster | one asset per table, `raw/bigquery/<name>/<table>`; job `bigquery_<name>_load`; schedule `bigquery_<name>_refresh_schedule` |
+| Dagster | one asset per table, `raw/bigquery/<name>/<table>`; one job per listed table, `bigquery_<name>_<table>_load` (carrying its `<table>_keys` pruning snapshot); schedules `bigquery_<name>_<table>_refresh_schedule` plus daily and Sunday weekly audits where applicable |
 | dbt gate | `bigquery.<name>` in `ANALYTICS_ENABLED_SOURCES` |
 
 ## Windows
@@ -86,15 +86,21 @@ per-query cost cap. A keys read bills only the key columns.
 ## Reference Dagster consumer
 
 `defs/sources.py` wires each connection from `bigquery/source_declaration.py`
-with `kit.partitioned`, as every source is wired. Windowed tables are daily partitions in the
-reporting time zone from `history_start`; a run of a range of days reads
-them as one window, and the refresh schedule rereads yesterday and today.
-Snapshot tables are unpartitioned assets, read in full by every run that
-includes them. The job carries `analytics/exclusive-resource=bigquery-<name>`,
-so the queued run coordinator serializes the connection's writers, and a
-failed window or snapshot is retried in place. Source coverage
-(`bigquery.<name>`) is published only when every table is complete through
-the claim. Imports and definition checks make no network calls.
+with `kit.partitioned`, building one job per listed table
+(`bigquery_<name>_<table>_load`, carrying its `<table>_keys` pruning snapshot
+when `prune_deletes` is on) so each table loads, fails, and schedules on its
+own ([ADR 0081](../../../../docs/adrs/0081-give-each-google-sheets-tab-its-own-job.md)).
+Each table inherits the connection's `schedule` unless it sets its own
+`tables.<table>.schedule`. Windowed tables are daily partitions in the
+reporting time zone from `history_start`; at `hourly`, their refresh reads
+today incrementally and pairs with a daily audit, and `<table>_keys` runs on a
+Sunday weekly audit (`prune_weekly=True`). Snapshot tables are unpartitioned
+assets, read in full by every run that includes them. Every job of a connection
+carries `analytics/exclusive-resource=bigquery-<name>`, so the queued run
+coordinator serializes the connection's writers, and a failed window or
+snapshot is retried in place. Source coverage (`bigquery.<name>`) is published
+only when every table is complete through the claim. Imports and definition
+checks make no network calls.
 
 ## Raw contract
 
