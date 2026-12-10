@@ -26,13 +26,15 @@ records instead of refusing it.
 import base64
 import json
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import cast
 from urllib.parse import parse_qs, urlsplit
 
 import requests
+from analytics_client_config import ExtensivConnection
 
+from analytics_ingestion.extensiv.source import source
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import source_rows
 from tests.source_environment import (
@@ -78,12 +80,11 @@ def order(
     modified: str,
     *,
     packages: bool = True,
-    customer: int = CUSTOMER,
-    facility: int = FACILITY,
+    scope: tuple[int, int] = (CUSTOMER, FACILITY),
 ) -> Record:
     read_only: Record = {
         "orderId": key,
-        **_scope(customer, facility),
+        **_scope(*scope),
         "status": 1,
         "isClosed": True,
         "fullyAllocated": True,
@@ -356,3 +357,37 @@ def rows(
 ) -> list[tuple[object, ...]]:
     """``sql`` against connection ``name``'s local raw file, ``raw_extensiv_<name>``."""
     return source_rows(root, f"extensiv.{name}", sql)
+
+
+CONNECTION = ExtensivConnection(
+    str(CUSTOMER), str(FACILITY), ZONE, date(2026, 1, 1), None
+)
+EXTENSIV = source(EXTENSIV_CONNECTION, CONNECTION)
+TABLES = (
+    "orders",
+    "orders__items",
+    "orders__packages",
+    "receivers",
+    "receivers__items",
+    "stock",
+)
+
+
+def counts(root: Path) -> dict[str, object]:
+    return {
+        table: rows(
+            root, f"select count(*) from raw_extensiv_{EXTENSIV_CONNECTION}.{table}"
+        )[0][0]
+        for table in TABLES
+    }
+
+
+def columns(root: Path, table: str) -> set[str]:
+    return {
+        str(name)
+        for (name,) in rows(
+            root,
+            "select column_name from information_schema.columns "
+            f"where table_name = '{table}'",
+        )
+    }

@@ -26,7 +26,7 @@ past the last ID read, so a record changed mid-read shifts no other
 one page is read twice and must agree (``stock``).
 A page short of ``totalResults``, or a key sent twice, fails the read.
 JSON numbers with a fraction are read as ``Decimal``, and each value is
-parsed as its declared type before it loads.
+parsed as its declared type before it loads (``values``).
 Extensiv writes times in the facility's zone without an offset; each is
 converted to UTC (an hour that a fall-back repeats reads as its first).
 Only the columns ``tables`` declares load: names, streets and notes are
@@ -35,14 +35,12 @@ error answer fails the read.
 """
 
 import base64
-import json
 import math
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal, InvalidOperation
-from functools import cache, partial
+from datetime import date, datetime, timedelta
+from functools import partial
 from typing import cast
 from zoneinfo import ZoneInfo
 
@@ -66,15 +64,11 @@ from analytics_ingestion.extensiv.tables import (
     SPECS,
     STOCK,
 )
+from analytics_ingestion.extensiv.values import exact_numbers, id_or_none, typed
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.rest import Row, TableSpec, resource
-from analytics_ingestion.kit.schema import (
-    DECIMAL_PRECISION,
-    DECIMAL_SCALE,
-    DECLARED_ONLY,
-    Fields,
-)
+from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import SettingsFile, text_value
 
 SOURCE = "extensiv"
@@ -116,17 +110,6 @@ def source(name: str, connection: ExtensivConnection) -> windowed.WindowedSource
 
 def session() -> Client:
     return Client(request_timeout=REQUEST_TIMEOUT_SECONDS, raise_for_status=False)
-
-
-def exact_numbers(response: Response) -> Response:
-    """A dlt response action: the body's JSON numbers with a fraction read as
-    ``Decimal``, not float, so amounts keep every digit. The body is decoded
-    once, on first use, for both the records and the paginator."""
-    decoded = cache(
-        lambda: cast(object, json.loads(response.text, parse_float=Decimal))
-    )
-    vars(response)["json"] = lambda **_kwargs: decoded()
-    return response
 
 
 @configspec
@@ -194,7 +177,7 @@ def require_sole_customer(auth: ExtensivAuth, customer: int) -> None:
     found = embedded.get(CUSTOMER_REL)
     records = cast(list[object], found) if isinstance(found, list) else []
     seen = [
-        _id_or_none(
+        id_or_none(
             (json_object((json_object(record) or {}).get("readOnly")) or {}).get(
                 "customerId"
             )
@@ -294,7 +277,7 @@ class ExtensivPaginator(BasePaginator):
             found: object = record
             for step in self.after.split("."):
                 found = (json_object(found) or {}).get(step)
-            key = _id_or_none(found)
+            key = id_or_none(found)
             if key is None:
                 raise ValueError(f"Extensiv {self.path} sent a record without its ID")
             if self.last is not None and key <= self.last:
@@ -404,98 +387,7 @@ def _stock_key(record: object) -> tuple[int | None, str]:
     row = json_object(record) or {}
     item = json_object(row.get("itemIdentifier")) or {}
     qualifier = row.get("qualifier")
-    return _id_or_none(item.get("id")), "" if qualifier is None else str(qualifier)
-
-
-def utc(value: object, zone: ZoneInfo) -> datetime | None:
-    """A facility-local time as Extensiv writes it, in UTC. A time with an
-    offset keeps it; a repeated fall-back hour reads as its first."""
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        raise ValueError("is not text")
-    try:
-        moment = datetime.fromisoformat(value)
-    except ValueError:
-        raise ValueError("is not an ISO time") from None
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=zone)
-    return moment.astimezone(UTC)
-
-
-def _typed(row: Row, fields: Fields, zone: ZoneInfo, where: str) -> Row:
-    """``row``'s values as their declared types, with times in UTC, so keys
-    compare as they load. A value that does not fit fails the read, naming
-    the field but never the value."""
-    for name, (kind, _) in fields.items():
-        try:
-            row[name] = _parsed(row[name], kind, zone)
-        except ValueError as error:
-            raise ValueError(f"Extensiv {where} sent a {name} that {error}") from None
-    return row
-
-
-def _parsed(value: object, kind: str, zone: ZoneInfo) -> object:
-    """``value`` as a ``kind`` column holds it. A list or object fails
-    everywhere: dlt would load it as an undeclared table."""
-    if value is None:
-        return None
-    if isinstance(value, dict | list):
-        raise ValueError("is a list or object")
-    if kind == "timestamp":
-        return utc(value, zone)
-    if kind == "bool":
-        if not isinstance(value, bool):
-            raise ValueError("is not true or false")
-        return value
-    if kind == "text":
-        if isinstance(value, bool):
-            raise ValueError("is not text")
-        return str(value)
-    if isinstance(value, bool):
-        raise ValueError("is not a number")
-    try:
-        number = Decimal(cast(str | int | Decimal, value))
-    except (InvalidOperation, TypeError):
-        raise ValueError("is not a number") from None
-    if kind == "bigint":
-        return _whole(number)
-    return _amount(number)
-
-
-def _whole(number: Decimal) -> int:
-    """``number`` if a ``bigint`` column holds it unchanged: DuckDB would
-    refuse a larger one at load, leaving a package every later run retries."""
-    if not number.is_finite() or number != number.to_integral_value():
-        raise ValueError("is not a whole number")
-    if not -(2**63) <= number < 2**63:
-        raise ValueError("is out of range")
-    return int(number)
-
-
-def _id_or_none(value: object) -> int | None:
-    """An ID, whether sent as a number or as text, or None if ``value`` is
-    not one."""
-    if value is None or isinstance(value, bool | dict | list):
-        return None
-    try:
-        return _whole(Decimal(cast(str | int | Decimal, value)))
-    except (InvalidOperation, TypeError, ValueError):
-        return None
-
-
-def _amount(number: Decimal) -> Decimal:
-    """``number`` if ``decimal(DECIMAL_PRECISION, DECIMAL_SCALE)`` holds it
-    unchanged."""
-    _, digits, exponent = number.as_tuple()
-    if not isinstance(exponent, int):
-        raise ValueError("is not a number")
-    cut = -DECIMAL_SCALE - exponent
-    if cut > 0 and any(digits[-cut:]):
-        raise ValueError(f"has more than {DECIMAL_SCALE} decimal places")
-    if len(digits) + exponent > DECIMAL_PRECISION - DECIMAL_SCALE:
-        raise ValueError("is too large")
-    return number
+    return id_or_none(item.get("id")), "" if qualifier is None else str(qualifier)
 
 
 def _unqualified_as_empty(item: object) -> object:
@@ -522,7 +414,7 @@ def _shape(
     def shape(item: object) -> Row:
         if spec is STOCK:
             item = _unqualified_as_empty(item)
-        row = _typed(spec.row(item), spec.fields, zone, spec.name)
+        row = typed(spec.row(item), spec.fields, zone, spec.name)
         if spec is STOCK:
             if row["facility_id"] != facility:
                 raise ValueError(f"Extensiv stock is outside facility {facility}")
@@ -536,7 +428,7 @@ def _shape(
         for child, fields in spec.nested.items():
             ids: set[tuple[object, ...]] = set()
             for line in cast(list[Row], row[child]):
-                _ = _typed(line, fields, zone, f"{spec.name} {child}")
+                _ = typed(line, fields, zone, f"{spec.name} {child}")
                 key = spec.nested_required.get(child, ())
                 _once(ids, line, key, f"{spec.name} {child}")
         return row
