@@ -11,6 +11,8 @@ Accepted by the owner on 2026-12-04. Extends
 windowed refreshes split out a daily audit schedule, all companion audit
 schedules carry human descriptions and contract tags, and clients may name
 their time of day in `client.yaml`.
+[0088](0088-turn-audit-schedules-on-with-their-refresh.md) amends the
+starting state: an audit schedule starts running and follows its refresh.
 
 ## Context
 

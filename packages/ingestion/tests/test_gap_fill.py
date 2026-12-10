@@ -12,6 +12,7 @@ import pytest
 from analytics_client_config import Refresh
 
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
+from tests.dagster_runs import turn_on_refresh
 from tests.duckdb_reads import coverage
 from tests.test_partitioned import (
     EVENTS,
@@ -46,6 +47,7 @@ def _ticks(
     with dg.build_schedule_context(
         instance=instance, scheduled_execution_time=at
     ) as context:
+        turn_on_refresh(instance, schedule)
         return list(schedule.evaluate_tick(context).run_requests or [])
 
 

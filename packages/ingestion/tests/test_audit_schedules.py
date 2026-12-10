@@ -71,7 +71,7 @@ def test_sub_daily_windowed_source_pairs_narrow_refresh_with_daily_audit(
         SCHEDULE_ROLE: DAILY_AUDIT_ROLE,
         TIME_SETTING: "sources.roster.schedule.audits.daily.at",
     }
-    assert daily.default_status == dg.DefaultScheduleStatus.STOPPED
+    assert refresh.default_status == dg.DefaultScheduleStatus.STOPPED
     assert daily.execution_timezone == "America/New_York"
     assert str(daily.cron_schedule).endswith(f" {REFRESH_HOUR} * * *")
     assert (refresh.description or "").strip()
@@ -207,3 +207,34 @@ def test_snapshot_and_timed_refreshes_have_no_daily_audit(
     assert str(schedules["fake_weekly_audit_schedule"].cron_schedule).endswith(
         f" {NIGHTLY_HOUR} * * 0"
     )
+
+
+@pytest.mark.usefixtures("env")
+def test_audit_schedules_start_on_and_run_only_while_the_refresh_is_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    defs = definitions(
+        monkeypatch,
+        tmp_path,
+        Recorder((*TABLES, SNAPSHOT), weekly=frozenset({"lists"})),
+        Refresh("hourly"),
+    )
+    schedules = _schedules(defs)
+    at = datetime(2026, 7, 10, 15, tzinfo=UTC)
+    assert (
+        schedules["fake_refresh_schedule"].default_status
+        == dg.DefaultScheduleStatus.STOPPED
+    )
+    for name in ("fake_daily_audit_schedule", "fake_weekly_audit_schedule"):
+        audit = schedules[name]
+        assert audit.default_status == dg.DefaultScheduleStatus.RUNNING
+        with (
+            dg.instance_for_test() as instance,
+            dg.build_schedule_context(
+                instance=instance, scheduled_execution_time=at
+            ) as context,
+        ):
+            off = audit.evaluate_tick(context)
+        assert not off.run_requests
+        assert off.skip_message == "fake_refresh_schedule is off"
+        assert len(evaluate_schedule(audit, at).requests) == 1

@@ -36,13 +36,20 @@ first whether an upgrade needs any step.
     (`days_per_run=2`), `meta_ads_hourly` (`days_per_run=7`),
     `meta_ads_breakdowns` (`rerun_days=3` + 7d `weekly_rereads`), and
     `impact_radius` (30d `weekly_rereads`).
-  Upgrade step: a client that schedules `shopify_orders`,
-  `shopify_customers`, `shopify_discounts`, `meta_ads_objects`,
-  `meta_ads_breakdowns` or `impact_radius` gets a new
-  `<source>_weekly_audit_schedule`, stopped at first. Start it in Dagster
-  after the restart: until then deleted orders, customers, discounts and
-  Meta ad objects stay in raw, and the breakdown and Impact rereads past the
-  daily look-back do not run.
+  A client that schedules `shopify_orders`, `shopify_customers`,
+  `shopify_discounts`, `meta_ads_objects`, `meta_ads_breakdowns` or
+  `impact_radius` gets a new `<source>_weekly_audit_schedule`, which turns
+  on with the source (next entry). Upgrade step: none.
+- A source's daily and weekly audit schedules turn on with it. Each starts
+  running and runs only while the source's refresh schedule is on; while the
+  refresh is off its ticks skip, saying so
+  ([ADR 0088](docs/adrs/0088-turn-audit-schedules-on-with-their-refresh.md)).
+  Turning on `<source>_refresh_schedule` is now the one step, and an audit
+  schedule a release adds to a running source runs at its next tick. Dagster
+  shows an audit schedule as running while its source is off, so a tool reads
+  whether a source is on from the schedule whose `analytics/schedule-role` is
+  `refresh`. Upgrade step: none, unless someone stopped an audit schedule by
+  hand: it stays stopped until started in Dagster.
 
 ## 5.5.0
 
