@@ -28,10 +28,11 @@ ship-to city, state, postal code and country. Each value is parsed as its
 column's type before it loads: identities and statuses are whole numbers,
 quantities, weights and invoice amounts exact decimals (JSON numbers are
 read as decimals, never floats), and times UTC timestamps. An ID sent as
-text reads as the same number. A value that does not fit fails the read,
-naming the field but not the value: a list or object, a time that is not
-one, or an amount with more than 9 decimal places, which the raw
-`decimal(38, 9)` column would round.
+text reads as the same number, in paging and scope checks too. A value
+that does not fit fails the read, naming the field but not the value: a
+list or object, a time that is not one, an ID outside the 64-bit range the
+raw `bigint` column holds, or an amount with more than 9 decimal places,
+which the raw `decimal(38, 9)` column would round.
 
 Order lines and packages come with the order (`detail=All`,
 `itemdetail=All`), so there are no per-order requests. Extensiv leaves
@@ -69,11 +70,15 @@ the secret.
   (`readOnly.orderId=gt=<id>`), so a record that is changed mid-read
   moves no other across pages; a record changed after its page was read
   is in a later window, since its last-modified time moves. They stop on a
-  page that holds every record left. Extensiv can't sort stock, so stock
-  pages by `pgnum` up to `totalResults` and fails if that total changes
-  between pages. Neither asks for the empty page after the last. A page
-  with fewer or more rows than `totalResults` promises, a page out of ID
-  order, or a record sent twice in a read fails the read.
+  page that holds every record left. An ID not past the one before it,
+  even inside a page, fails the read, since paging past it could skip a
+  record. Extensiv can't sort stock, so stock pages by `pgnum` up to
+  `totalResults`. There a record removed and another added mid-read would
+  keep the total and skip an item, so stock on more than one page is read
+  twice, and the read fails unless both passes list the same items in the
+  same order. Neither asks for the empty page after the last. A page with
+  fewer or more rows than `totalResults` promises, or a record sent twice
+  in a read, fails the read.
 - **Errors.** dlt retries 429s and server errors. Any other error answer
   fails the read rather than loading nothing.
 

@@ -17,8 +17,9 @@ while still counting them, as an incomplete answer would, a path in
 ``between_pages``, to change the records under a read. Stock filters only
 by ``facilityId``, as Extensiv's does. A text value equal to ``EXACT`` or
 ``TOO_PRECISE`` is sent as that JSON number: more digits than a float keeps,
-and more decimal places than a raw amount keeps. ``unsorted`` ignores the
-``gt`` bound, as an API that does not honor it would.
+and more decimal places than a raw amount keeps. ``ignores_after`` ignores
+the ``gt`` bound and ``unsorted`` the sort, as an API that does not honor
+them would.
 """
 
 import base64
@@ -212,6 +213,7 @@ class FakeExtensiv:
         self.between_pages: list[Callable[[], object]] = []
         self.refuse_login = False
         self.expires_in = 3600
+        self.ignores_after = False
         self.unsorted = False
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.headers: list[str] = []
@@ -271,10 +273,9 @@ class FakeExtensiv:
             "orders": (ORDER_REL, self.orders, "orderId"),
             "inventory/receivers": (RECEIVER_REL, self.receivers, "receiverId"),
         }[path]
-        rows = sorted(
-            (row for row in held if self._matches(row, params["rql"])),
-            key=lambda row: cast(int, _read_only(row)[key]),
-        )
+        rows = [row for row in held if self._matches(row, params["rql"])]
+        if not self.unsorted:
+            rows.sort(key=lambda row: int(cast(str, _read_only(row)[key])))
         return self._page(
             params, rows, lambda found: {"_embedded": {rel: found}} if found else {}
         )
@@ -291,8 +292,8 @@ class FakeExtensiv:
                     return False
             elif "=gt=" in term:
                 field, after = term.split("=gt=")
-                key = cast(int, read_only[field.split(".")[1]])
-                if key <= int(after) and not self.unsorted:
+                key = int(cast(str, read_only[field.split(".")[1]]))
+                if key <= int(after) and not self.ignores_after:
                     return False
             elif not self.leak:
                 field, wanted = term.split("==")

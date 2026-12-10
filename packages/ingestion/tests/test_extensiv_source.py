@@ -171,7 +171,10 @@ def test_lists_page_past_the_last_id_read_and_never_past_the_end(
     ]
     assert {(ask["pgnum"], ask["pgsiz"]) for ask in asked} == {("1", "2")}
     assert len(extensiv.asked("inventory/receivers")) == 1
+    # Stock on more than one page is read twice, and both passes must agree.
     assert [ask["pgnum"] for ask in extensiv.asked("inventory/stocksummaries")] == [
+        "1",
+        "2",
         "1",
         "2",
     ]
@@ -386,7 +389,7 @@ def test_a_page_that_ignores_the_id_bound_fails_rather_than_repeating(
 ) -> None:
     monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
     extensiv = FakeExtensiv().install(throttled_adapter)
-    extensiv.unsorted = True
+    extensiv.ignores_after = True
 
     with pytest.raises(PipelineStepFailed, match="sent a page out of readOnly.orderId"):
         _ = load(EXTENSIV, environment(tmp_path), (START, END), ["orders"])
@@ -394,18 +397,76 @@ def test_a_page_that_ignores_the_id_bound_fails_rather_than_repeating(
     assert len(extensiv.asked("orders")) == 2
 
 
-def test_stock_that_changes_between_pages_fails_the_read(
+def test_stock_that_shifts_between_pages_fails_the_read(
     tmp_path: Path,
     throttled_adapter: ThrottledAdapter,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Stock pages by number, so a total that changes mid-read fails it."""
+    """Stock pages by number. An item removed and another added after the
+    first page keep the total but skip item 43, so the two passes differ."""
     monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
     extensiv = FakeExtensiv().install(throttled_adapter)
-    extensiv.between_pages.append(lambda: extensiv.stock.append(stock(44)))
 
-    with pytest.raises(PipelineStepFailed, match="changed its total from 3 to 4"):
+    def shift() -> None:
+        del extensiv.stock[0]
+        extensiv.stock.append(stock(44))
+
+    extensiv.between_pages.append(shift)
+
+    with pytest.raises(PipelineStepFailed, match="stock changed while it was read"):
         _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+
+def test_a_page_out_of_id_order_fails_before_paging_past_it(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Paging past the last ID of [1, 3, 2, 5] would skip order 4."""
+    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 4)
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    extensiv.unsorted = True
+    extensiv.orders = [extensiv.orders[i] for i in (0, 2, 1, 4, 3)]
+
+    with pytest.raises(PipelineStepFailed, match="sent a page out of readOnly.orderId"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["orders"])
+
+    assert len(extensiv.asked("orders")) == 1
+
+
+def test_ids_sent_as_text_page_and_scope_as_numbers(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    for record in extensiv.orders:
+        read_only = cast(Record, record["readOnly"])
+        read_only["orderId"] = str(read_only["orderId"])
+    found = cast(Record, extensiv.customers[0]["readOnly"])
+    found["customerId"] = str(found["customerId"])
+
+    report = load(EXTENSIV, environment(tmp_path), (START, END), ["orders", "stock"])
+
+    assert (report["orders_rows"], report["stock_rows"]) == (5, 3)
+
+
+@pytest.mark.parametrize("value", [2**63, -(2**63) - 1, "9223372036854775808"])
+def test_an_id_too_large_for_bigint_fails_without_repeating_it(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, value: object
+) -> None:
+    """DuckDB would refuse it at load, leaving a package every later run
+    retries before reading Extensiv again."""
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    cast(Record, extensiv.stock[0]["itemIdentifier"])["id"] = value
+
+    with pytest.raises(
+        PipelineStepFailed, match="item_identifier__id that is out of range"
+    ) as failed:
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+    assert "922337203685477580" not in "".join(traceback.format_exception(failed.value))
 
 
 def test_stock_sent_twice_fails_without_repeating_its_key(

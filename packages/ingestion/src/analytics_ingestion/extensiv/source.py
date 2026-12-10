@@ -21,8 +21,9 @@ token expires) and is then a dlt ``rest_api`` config for Extensiv's lists:
 
 Every request names the connection's customer and facility, and a record of
 any other fails the read before anything loads. Orders and receivers page
-past the last ID read, so a record changed mid-read shifts no other; stock
-pages by ``pgnum`` and fails if its total changes (``ExtensivPaginator``).
+past the last ID read, so a record changed mid-read shifts no other
+(``ExtensivPaginator``); stock pages by ``pgnum``, and stock on more than
+one page is read twice and must agree (``stock``).
 A page short of ``totalResults``, or a key sent twice, fails the read.
 JSON numbers with a fraction are read as ``Decimal``, and each value is
 parsed as its declared type before it loads.
@@ -37,7 +38,7 @@ import base64
 import json
 import math
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -45,6 +46,7 @@ from functools import cache, partial
 from typing import cast
 from zoneinfo import ZoneInfo
 
+import dlt
 from analytics_client_config import ExtensivConnection
 from dlt.common.configuration import configspec
 from dlt.extract.resource import DltResource
@@ -67,7 +69,12 @@ from analytics_ingestion.extensiv.tables import (
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.rest import Row, TableSpec, resource
-from analytics_ingestion.kit.schema import DECIMAL_PRECISION, DECIMAL_SCALE, Fields
+from analytics_ingestion.kit.schema import (
+    DECIMAL_PRECISION,
+    DECIMAL_SCALE,
+    DECLARED_ONLY,
+    Fields,
+)
 from analytics_ingestion.kit.settings_file import SettingsFile, text_value
 
 SOURCE = "extensiv"
@@ -184,8 +191,10 @@ def require_sole_customer(auth: ExtensivAuth, customer: int) -> None:
     found = embedded.get(CUSTOMER_REL)
     records = cast(list[object], found) if isinstance(found, list) else []
     seen = [
-        (json_object((json_object(record) or {}).get("readOnly")) or {}).get(
-            "customerId"
+        _id_or_none(
+            (json_object((json_object(record) or {}).get("readOnly")) or {}).get(
+                "customerId"
+            )
         )
         for record in records
     ]
@@ -216,20 +225,21 @@ def read(
     )
     resources: list[str | EndpointResource | DltResource] = []
     for spec in SPECS:
-        params: dict[str, object] = {"pgsiz": PAGE_SIZE}
+        shape = _shape(spec, connection, zone)
         if spec is STOCK:
-            params["rql"] = f"facilityId=={connection.facility_id}"
-        else:
-            params["rql"] = f"{scope};{MODIFIED}=ge={low};{MODIFIED}=lt={high}"
-            params["sort"] = SORT[spec.name]
-            params.update(DETAIL[spec.name])
-        check = None
-        if spec is STOCK:
-            check = partial(require_sole_customer, auth, int(connection.customer_id))
-        # A fresh paginator each read: it keeps the page it is on.
-        paginator = ExtensivPaginator(PAGE_SIZE, spec.path, SORT.get(spec.name), check)
+            resources.append(stock(auth, connection, shape))
+            continue
+        params: dict[str, object] = {
+            "pgsiz": PAGE_SIZE,
+            "pgnum": 1,
+            "rql": f"{scope};{MODIFIED}=ge={low};{MODIFIED}=lt={high}",
+            "sort": SORT[spec.name],
+            **DETAIL[spec.name],
+        }
+        # A fresh paginator each read: it keeps the last ID read.
+        paginator = ExtensivPaginator(PAGE_SIZE, spec.path, SORT[spec.name])
         paged = replace(spec, paginator=paginator)
-        resources.append(resource(paged, params, _shape(spec, connection, zone)))
+        resources.append(resource(paged, params, shape))
     config: RESTAPIConfig = {
         "client": {
             "base_url": BASE_URL,
@@ -244,41 +254,25 @@ def read(
 
 
 class ExtensivPaginator(BasePaginator):
-    """Pages a list ``size`` records at a time and never asks past the end.
+    """Pages a list sorted by an ID (``after``, such as ``readOnly.orderId``)
+    ``size`` records at a time, asking each next page for IDs past the last
+    one read, so a record that leaves or joins the list mid-read moves no
+    other across pages. It stops on a page that holds every record left, so
+    it never asks past the end. A page short of what ``totalResults``
+    promises fails, so an incomplete answer never loads as complete, and so
+    does an ID not past the one before it, which paging past would skip."""
 
-    A list sorted by an ID (``after``, such as ``readOnly.orderId``) asks
-    each next page for IDs past the last one read, so a record that leaves
-    or joins the list mid-read moves no other across pages; it stops on a
-    page that holds every record left. Stock cannot be sorted, so it pages
-    by ``pgnum`` up to ``ceil(totalResults / size)`` and fails if its total
-    changes between pages. Either way a page short of what ``totalResults``
-    promises fails, so an incomplete answer never loads as complete, and a
-    page out of ID order fails rather than being asked for again.
-    ``check`` runs before the first request."""
-
-    def __init__(
-        self,
-        size: int,
-        path: str,
-        after: str | None = None,
-        check: Callable[[], None] | None = None,
-    ) -> None:
+    def __init__(self, size: int, path: str, after: str) -> None:
         super().__init__()
         self.size = size
         self.path = path
         self.after = after
-        self.check = check
-        self.page = 1
         self.last: int | None = None
-        self.total: int | None = None
         self.rql = ""
 
     def init_request(self, request: Request) -> None:
-        if self.check is not None:
-            self.check()
-        self.page, self.last, self.total = 1, None, None
+        self.last = None
         self.rql = str(self._params(request).get("rql", ""))
-        self._ask(request)
 
     def update_state(
         self, response: Response, data: list[object] | None = None
@@ -287,43 +281,28 @@ class ExtensivPaginator(BasePaginator):
         total = None if body is None else body.get("totalResults")
         if type(total) is not int:
             raise ValueError(f"Extensiv {self.path} answered without totalResults")
-        if self.after is None and self.total not in (None, total):
+        records = data or []
+        if len(records) != min(total, self.size):
             raise ValueError(
-                f"Extensiv {self.path} changed its total from {self.total} to "
-                f"{total} between pages; its records moved during the read"
+                f"Extensiv {self.path} said a page holds {min(total, self.size)} "
+                f"records but sent {len(records)}"
             )
-        self.total = total
-        # Pages by number skip the ones read; pages past an ID start fresh.
-        left = total - (self.page - 1) * self.size if self.after is None else total
-        sent = len(data or [])
-        if sent != min(left, self.size):
-            raise ValueError(
-                f"Extensiv {self.path} said a page holds {min(left, self.size)} "
-                f"records but sent {sent}"
-            )
-        if self.after is None:
-            self._has_next_page = self.page < math.ceil(total / self.size)
-            self.page += 1
-        else:
-            self._has_next_page = total > self.size
-            if records := data or []:
-                first, last = self._id(records[0]), self._id(records[-1])
-                if self.last is not None and first <= self.last or last < first:
-                    raise ValueError(
-                        f"Extensiv {self.path} sent a page out of {self.after} order"
-                    )
-                self.last = last
+        for record in records:
+            found: object = record
+            for step in self.after.split("."):
+                found = (json_object(found) or {}).get(step)
+            key = _id_or_none(found)
+            if key is None:
+                raise ValueError(f"Extensiv {self.path} sent a record without its ID")
+            if self.last is not None and key <= self.last:
+                raise ValueError(
+                    f"Extensiv {self.path} sent a page out of {self.after} order"
+                )
+            self.last = key
+        self._has_next_page = total > self.size
 
     def update_request(self, request: Request) -> None:
-        self._ask(request)
-
-    def _id(self, record: object) -> int:
-        found: object = record
-        for step in cast(str, self.after).split("."):
-            found = (json_object(found) or {}).get(step)
-        if type(found) is not int:
-            raise ValueError(f"Extensiv {self.path} sent a record without its ID")
-        return found
+        self._params(request)["rql"] = f"{self.rql};{self.after}=gt={self.last}"
 
     def _params(self, request: Request) -> dict[str, str]:
         # dlt's rest_api sends the endpoint's params as a dict.
@@ -331,11 +310,82 @@ class ExtensivPaginator(BasePaginator):
         request.params = params
         return params
 
-    def _ask(self, request: Request) -> None:
-        params = self._params(request)
-        params["pgnum"] = str(self.page)
-        if self.last is not None:
-            params["rql"] = f"{self.rql};{self.after}=gt={self.last}"
+
+def stock(
+    auth: ExtensivAuth, connection: ExtensivConnection, shape: Callable[[object], Row]
+) -> DltResource:
+    """Stock, a snapshot that replaces the last. Extensiv can't sort it, so
+    it pages by number, and a record removed and another added mid-read
+    would skip one while keeping the total. So stock on more than one page
+    is read twice, and the read fails unless both passes list the same
+    items in the same order. Stock rows name no customer, so it is read only
+    when the account's user sees this customer alone."""
+    customer, facility = int(connection.customer_id), int(connection.facility_id)
+
+    def records() -> Iterator[object]:
+        require_sole_customer(auth, customer)
+        found = _stock_pass(auth, facility)
+        if len(found) > PAGE_SIZE:
+            again = _stock_pass(auth, facility)
+            if list(map(_stock_key, found)) != list(map(_stock_key, again)):
+                raise ValueError(
+                    "Extensiv stock changed while it was read: its pages shifted, "
+                    "so an item may be missing"
+                )
+            found = again
+        yield found
+
+    return dlt.resource(
+        records,
+        name=STOCK.name,
+        primary_key=list(STOCK.key),
+        write_disposition="replace",
+        columns=STOCK.columns(),
+        schema_contract=DECLARED_ONLY,
+    ).add_map(shape)
+
+
+def _stock_pass(auth: ExtensivAuth, facility: int) -> list[object]:
+    """Every page of the facility's stock, by ``pgnum``, never past the end.
+    A page short of what ``totalResults`` promises fails."""
+    found: list[object] = []
+    page, pages = 1, 1
+    while page <= pages:
+        response = session().session.get(
+            BASE_URL + STOCK.path,
+            headers={"Accept": HAL},
+            params={
+                "pgsiz": PAGE_SIZE,
+                "pgnum": page,
+                "rql": f"facilityId=={facility}",
+            },
+            auth=auth,
+        )
+        if not response.ok:
+            raise ValueError(
+                f"Extensiv {STOCK.path} failed: HTTP {response.status_code}"
+            )
+        body = json_object(cast(object, exact_numbers(response).json())) or {}
+        total, listed = body.get("totalResults"), body.get(STOCK.selector, [])
+        if type(total) is not int or not isinstance(listed, list):
+            raise ValueError(f"Extensiv {STOCK.path} answered without its records")
+        held = min(total - (page - 1) * PAGE_SIZE, PAGE_SIZE)
+        if len(cast(list[object], listed)) != held:
+            raise ValueError(
+                f"Extensiv {STOCK.path} said a page holds {held} records but sent "
+                f"{len(cast(list[object], listed))}"
+            )
+        found += cast(list[object], listed)
+        pages = math.ceil(total / PAGE_SIZE)
+        page += 1
+    return found
+
+
+def _stock_key(record: object) -> tuple[object, object]:
+    row = json_object(record) or {}
+    return (json_object(row.get("itemIdentifier")) or {}).get("id"), row.get(
+        "qualifier"
+    )
 
 
 def utc(value: object, zone: ZoneInfo) -> datetime | None:
@@ -390,10 +440,29 @@ def _parsed(value: object, kind: str, zone: ZoneInfo) -> object:
     except (InvalidOperation, TypeError):
         raise ValueError("is not a number") from None
     if kind == "bigint":
-        if number != number.to_integral_value():
-            raise ValueError("is not a whole number")
-        return int(number)
+        return _whole(number)
     return _amount(number)
+
+
+def _whole(number: Decimal) -> int:
+    """``number`` if a ``bigint`` column holds it unchanged: DuckDB would
+    refuse a larger one at load, leaving a package every later run retries."""
+    if not number.is_finite() or number != number.to_integral_value():
+        raise ValueError("is not a whole number")
+    if not -(2**63) <= number < 2**63:
+        raise ValueError("is out of range")
+    return int(number)
+
+
+def _id_or_none(value: object) -> int | None:
+    """An ID, whether sent as a number or as text, or None if ``value`` is
+    not one."""
+    if value is None or isinstance(value, bool | dict | list):
+        return None
+    try:
+        return _whole(Decimal(cast(str | int | Decimal, value)))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
 
 
 def _amount(number: Decimal) -> Decimal:
