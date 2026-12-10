@@ -44,7 +44,8 @@ def require_sole_customer(client: Session, token: str, customer: int) -> None:
         )
         for record in records
     ]
-    if body.get("totalResults") != 1 or seen != [customer]:
+    total = body.get("totalResults")
+    if type(total) is not int or total != 1 or seen != [customer]:
         raise ValueError(
             "Extensiv stock names no customer, and this account's user does not "
             f"see customer {customer} alone; stock is not read"

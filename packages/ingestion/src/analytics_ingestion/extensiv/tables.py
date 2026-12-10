@@ -74,7 +74,7 @@ ORDERS = TableSpec(
     selector=_selector(ORDER_REL),
     key=("read_only__order_id",),
     window="read_only__last_modified_date",
-    required=(CUSTOMER, FACILITY),
+    required=(CUSTOMER, FACILITY, "read_only__last_modified_date"),
     description=(
         "Warehouse orders by last-modified time, merged on read_only__order_id. "
         "Each read keeps the order as it was then."
@@ -164,7 +164,7 @@ RECEIVERS = TableSpec(
     selector=_selector(RECEIVER_REL),
     key=("read_only__receiver_id",),
     window="read_only__last_modified_date",
-    required=(CUSTOMER, FACILITY),
+    required=(CUSTOMER, FACILITY, "read_only__last_modified_date"),
     description=(
         "Receipts of stock into the warehouse by last-modified time, merged on "
         "read_only__receiver_id."

@@ -81,7 +81,7 @@
     "read_only__last_modified_date": {
       "data_type": "timestamp",
       "description": "When the order last changed; the window field. In UTC.",
-      "nullable": true
+      "nullable": false
     },
     "read_only__order_id": {
       "data_type": "bigint",
@@ -371,7 +371,7 @@
     "read_only__last_modified_date": {
       "data_type": "timestamp",
       "description": "When the receiver last changed; the window field. In UTC.",
-      "nullable": true
+      "nullable": false
     },
     "read_only__receiver_id": {
       "data_type": "bigint",

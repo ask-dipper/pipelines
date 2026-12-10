@@ -191,6 +191,30 @@ def test_a_stock_page_short_of_a_full_page_fails_before_a_split(
     assert len(extensiv.asked("inventory/stocksummaries")) == 1
 
 
+def test_a_customer_count_that_is_not_a_number_reads_no_stock(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    extensiv.customer_total = True  # Equal to 1 in Python.
+
+    with pytest.raises(PipelineStepFailed, match="stock is not read"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+    assert extensiv.asked("inventory/stocksummaries") == []
+
+
+@pytest.mark.parametrize("table", ["orders", "receivers"])
+def test_a_record_without_its_modified_time_fails_the_read(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, table: str
+) -> None:
+    """A reread would otherwise replace a known time with none."""
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    record = (extensiv.orders if table == "orders" else extensiv.receivers)[0]
+    del cast(Record, record["readOnly"])["lastModifiedDate"]
+
+    with pytest.raises(PipelineStepFailed, match="read_only__last_modified_date"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), [table])
+
+
 def test_stock_outside_its_item_range_fails(
     tmp_path: Path,
     throttled_adapter: ThrottledAdapter,

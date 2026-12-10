@@ -39,7 +39,9 @@ Order lines and packages come with the order (`detail=All`;
 `packages` out of some shipped orders; such an order loads with none. A list
 that is present but not a list of objects fails the read, since merging the
 order would otherwise delete its packages or lines. So does a line or
-package without its ID, or one sent twice in a record.
+package without its ID, or one sent twice in a record. An order or receipt
+without its last-modified time fails the read too, since merging it would
+replace a known time with none.
 
 ## How it reads
 

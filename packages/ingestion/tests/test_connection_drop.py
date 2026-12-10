@@ -2,7 +2,7 @@
 state and coverage go, and a source whose staging every connection shares
 keeps that staging until its last connection goes."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import dagster as dg
@@ -219,3 +219,15 @@ def test_a_pipe_wipe_leaves_a_connection_under_its_name() -> None:
 
         assert wipe(instance, pipe_owned("extensiv")) == ["/".join(pipe)]
         assert instance.get_asset_keys() == [dg.AssetKey(east)]
+
+
+def test_a_connection_wipe_leaves_a_pipe_asset_named_like_it() -> None:
+    pipe = ["raw", "extensiv", "pipe_extensiv_raw"]
+    east = [*pipe, "orders"]
+    named = replace(pipe_owned("extensiv"), assets=tuple(pipe), pipe=False)
+    with dg.instance_for_test() as instance:
+        for key in (pipe, east):
+            instance.report_runless_asset_event(dg.AssetMaterialization(key))
+
+        assert wipe(instance, named) == ["/".join(east)]
+        assert instance.get_asset_keys() == [dg.AssetKey(pipe)]

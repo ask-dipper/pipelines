@@ -199,6 +199,12 @@ def stock(item: int, facility: int = FACILITY) -> Record:
     }
 
 
+def _modified(read_only: Record) -> datetime:
+    """A record's last-modified time; one sent without it falls inside the
+    tests' window, as a malformed answer would."""
+    return datetime.fromisoformat(str(read_only.get("lastModifiedDate", "2026-01-05")))
+
+
 def customer(key: int) -> Record:
     return {"readOnly": {"customerId": key}, "companyInfo": {"companyName": "Brand"}}
 
@@ -224,6 +230,7 @@ class FakeExtensiv:
         self.unsorted = False
         self.empty_past_end = False
         self.ignores_range = False
+        self.customer_total: object = None
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.headers: list[str] = []
         self.logins: list[tuple[str, Record]] = []
@@ -268,7 +275,7 @@ class FakeExtensiv:
         if path == "customers":
             return 200, json.dumps(
                 {
-                    "totalResults": len(self.customers),
+                    "totalResults": self.customer_total or len(self.customers),
                     "_embedded": {CUSTOMER_REL: self.customers},
                 }
             )
@@ -314,7 +321,7 @@ class FakeExtensiv:
 
     def _matches(self, row: Record, rql: str) -> bool:
         read_only = _read_only(row)
-        modified = datetime.fromisoformat(str(read_only["lastModifiedDate"]))
+        modified = _modified(read_only)
         for term in rql.split(";"):
             if term.startswith("readOnly.lastModifiedDate=ge="):
                 if modified < datetime.fromisoformat(term.rsplit("=", 1)[1]):
