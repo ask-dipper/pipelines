@@ -67,5 +67,6 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=_declared,
     rerun_days=30,
+    days_per_run=14,
     rows="Google Ads report stats",
 )

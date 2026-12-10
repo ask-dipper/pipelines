@@ -149,7 +149,7 @@
           "days_per_run": 7
         },
         "google_ads_load": {
-          "days_per_run": 7
+          "days_per_run": 14
         },
         "google_search_console_load": {
           "days_per_run": 7
@@ -161,16 +161,16 @@
           "days_per_run": 7
         },
         "klaviyo_load": {
-          "days_per_run": 7
+          "days_per_run": 1
         },
         "loop_returns_load": {
-          "days_per_run": 4
+          "days_per_run": 2
         },
         "meta_ads_breakdowns_load": {
           "days_per_run": 2
         },
         "meta_ads_hourly_load": {
-          "days_per_run": 2
+          "days_per_run": 7
         },
         "meta_ads_insights_load": {
           "days_per_run": 7
@@ -188,7 +188,7 @@
           "days_per_run": 7
         },
         "roster_load": {
-          "days_per_run": 7
+          "days_per_run": 3
         },
         "shopify_costs_load": {
           "days_per_run": 7
@@ -209,7 +209,7 @@
           "days_per_run": 14
         },
         "shopify_orders_load": {
-          "days_per_run": 3
+          "days_per_run": 1
         },
         "shopify_sessions_load": {
           "days_per_run": 14
@@ -818,9 +818,19 @@
             "rule": "a Klaviyo metric id"
           },
           {
+            "name": "included_metric_ids",
+            "label": "Included metric IDs",
+            "description": "Metrics whose events are loaded, comma-separated. Cannot be combined with excluded_metric_ids. Leave both out to load every event.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            "rule": "Klaviyo metric ids separated by commas"
+          },
+          {
             "name": "excluded_metric_ids",
             "label": "Excluded metric IDs",
-            "description": "Metrics whose events are not loaded, comma-separated, such as a bulk sync. Leave it out to load every event.",
+            "description": "Metrics whose events are not loaded, comma-separated, such as a bulk sync. Cannot be combined with included_metric_ids. Leave both out to load every event.",
             "secret": false,
             "kind": "text",
             "required": false,

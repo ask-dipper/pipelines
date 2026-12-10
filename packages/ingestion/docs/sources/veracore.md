@@ -96,11 +96,12 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   as a rejected sign-in, never fails another's job.
 - A connection's `schedule` block adds
   `veracore_<connection>_refresh_schedule`, stopped at first. A daily or
-  weekly tick reads yesterday and today as one window, with offers and stock.
-- A refresh faster than daily reads today's warehouse orders, packages and
-  cancellations again in full on every tick: a sign-in and about three
-  requests, more on a day of 5,000 or more orders. It leaves offers and stock
-  to `veracore_<connection>_daily_audit_schedule`, which reads yesterday and
+  weekly tick reads the last 3 days and today as one window, with offers and
+  stock.
+- A refresh faster than daily incrementally reads today's warehouse orders,
+  packages and cancellations: a sign-in and about three requests, more on a
+  day of 5,000 or more orders. It leaves offers and stock to
+  `veracore_<connection>_daily_audit_schedule`, which reads the last 3 days and
   today with both once a day, at `schedule.audits.daily.at` or between 06:00
   and 06:59. VeraCore asks that inventory be read once a day, after the day's
   orders, not through the day.

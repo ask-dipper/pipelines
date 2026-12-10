@@ -69,12 +69,16 @@ def filtered(rows: list[Row], filtering: str) -> list[Row]:
     return kept
 
 
-def unreadable(ids: str) -> str:
+def unreadable(node_id: str) -> str:
     return json.dumps(
         {
             "error": {
-                "message": f"(#100) Some of the aliases do not exist: {ids}",
+                "message": (
+                    f"Unsupported get request. Object with ID '{node_id}' "
+                    "does not exist."
+                ),
                 "code": 100,
+                "error_subcode": 33,
             }
         }
     )
@@ -106,13 +110,14 @@ class Meta(requests.Session):
         self.errors = errors or {}
         self.requests: list[requests.PreparedRequest] = []
 
-    def lookups(self) -> list[list[str]]:
-        """The ids of each lookup at the root, in order."""
-        return [
-            parse_qs(urlsplit(r.url or "").query)["ids"][0].split(",")
-            for r in self.requests
-            if urlsplit(r.url or "").path == "/v27.0/"
-        ]
+    def lookups(self) -> list[str]:
+        """The node id of each direct object lookup, in order."""
+        found: list[str] = []
+        for r in self.requests:
+            path = urlsplit(r.url or "").path.removeprefix("/v27.0/").strip("/")
+            if path and not path.startswith(ACCOUNT):
+                found.append(path)
+        return found
 
     def query(self, edge: str) -> list[dict[str, list[str]]]:
         return [
@@ -126,7 +131,23 @@ class Meta(requests.Session):
         url = urlsplit(request.url or "")
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         if url.path == "/v27.0/":
-            return self.lookup(request, query)
+            return reply(
+                request,
+                json.dumps(
+                    {
+                        "error": {
+                            "message": (
+                                "The ids query parameter is deprecated in v26.0+."
+                            ),
+                            "code": 100,
+                        }
+                    }
+                ),
+                400,
+            )
+        rel = url.path.removeprefix("/v27.0/").strip("/")
+        if rel and not rel.startswith(ACCOUNT):
+            return self.lookup(request, rel)
         edge = url.path.removeprefix(f"/v27.0/{ACCOUNT}").strip("/")
         if edge in self.errors:
             status, error = self.errors[edge]
@@ -173,12 +194,11 @@ class Meta(requests.Session):
         return reply(request, json.dumps(page))
 
     def lookup(
-        self, request: requests.PreparedRequest, query: dict[str, str]
+        self, request: requests.PreparedRequest, node_id: str
     ) -> requests.Response:
-        ids = query["ids"].split(",")
-        if any(found not in self.objects for found in ids):
-            return reply(request, unreadable(query["ids"]), 400)
-        return reply(request, json.dumps({found: self.objects[found] for found in ids}))
+        if node_id not in self.objects:
+            return reply(request, unreadable(node_id), 400)
+        return reply(request, json.dumps(self.objects[node_id]))
 
 
 def reply(

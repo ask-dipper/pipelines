@@ -209,9 +209,10 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         loader=_orders_loader,
         declared_columns=_orders_declared,
         history_trim=_orders_trim,
-        days_per_run=3,
+        days_per_run=1,
         max_runtime=timedelta(hours=6),
         incremental=True,
+        weekly=frozenset({"order_ids"}),
         rows="Shopify order updates",
     ),
     SourceDeclaration(
@@ -221,6 +222,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         loader=_customers_loader,
         declared_columns=_customers_declared,
         incremental=True,
+        weekly=frozenset({"customer_ids"}),
         rows="Shopify customer updates",
     ),
     SourceDeclaration(
@@ -244,6 +246,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         loader=_discounts_loader,
         declared_columns=_discounts_declared,
         incremental=True,
+        weekly=frozenset({"discount_ids"}),
         rows="Shopify discount updates",
     ),
     _report("sessions", history_trim=True),

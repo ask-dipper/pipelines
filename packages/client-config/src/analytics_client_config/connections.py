@@ -10,7 +10,11 @@ from typing import cast
 
 from analytics_client_config.lanes import Lane
 from analytics_client_config.reader import ConfigError, Reader
-from analytics_client_config.schedules import Refresh, refresh
+from analytics_client_config.schedules import (
+    Refresh,
+    allowed_audit_slots,
+    refresh,
+)
 from analytics_client_config.tables import SheetTab, SqlTable, sheet_tab, sql_table
 
 # Settings every SQL connection takes beside its own.
@@ -134,7 +138,7 @@ def bigquery_connection(source: Reader, lane: Lane) -> BigQueryConnection:
         billing_project=source.text("billing_project", _PROJECT),
         location=source.text("location", _LOCATION),
         history_start=source.day("history_start"),
-        schedule=refresh(source, lane),
+        schedule=refresh(source, lane, audits=allowed_audit_slots(lane, windowed=True)),
         tables=_tables(source, sql_table),
     )
 
@@ -146,6 +150,6 @@ def snowflake_connection(source: Reader, lane: Lane) -> SnowflakeConnection:
         schema=source.text("schema", _SNOWFLAKE_NAME),
         warehouse=source.text("warehouse", _SNOWFLAKE_NAME),
         history_start=source.day("history_start"),
-        schedule=refresh(source, lane),
+        schedule=refresh(source, lane, audits=allowed_audit_slots(lane, windowed=True)),
         tables=_tables(source, sql_table),
     )

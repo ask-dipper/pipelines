@@ -246,3 +246,36 @@ def test_excluded_metrics_must_be_ids_separated_by_commas(
     with pytest.raises(ValueError, match="excluded_metric_ids"):
         _ = load(KLAVIYO, environment(tmp_path, settings), WINDOW, ["events"])
     assert not klaviyo.requests
+
+
+def test_included_metrics_reads_only_listed_metrics_without_listing_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pages: dict[str, list[Page]] = {
+        "events@M1": [{"data": [event("E1", [], "M1")]}],
+        "events@M3": [{"data": [event("E3", [], "M3")]}],
+    }
+    klaviyo = FakeKlaviyo(pages, reports=REPORTS).install(monkeypatch)
+    settings: dict[str, object] = {"api_key": KEY, "included_metric_ids": "M3,M1"}
+
+    _ = load(KLAVIYO, environment(tmp_path, settings), WINDOW, ["events"])
+
+    assert rows(tmp_path, "select id from raw_klaviyo.events order by id") == [
+        ("E1",),
+        ("E3",),
+    ]
+    assert not any(r.url and "/api/metrics" in r.url for r in klaviyo.requests)
+
+
+def test_included_and_excluded_metrics_cannot_both_be_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    klaviyo = fake(monkeypatch)
+    settings: dict[str, object] = {
+        "api_key": KEY,
+        "included_metric_ids": "M1",
+        "excluded_metric_ids": "M2",
+    }
+    with pytest.raises(ValueError, match="not both"):
+        _ = load(KLAVIYO, environment(tmp_path, settings), WINDOW, ["events"])
+    assert not klaviyo.requests

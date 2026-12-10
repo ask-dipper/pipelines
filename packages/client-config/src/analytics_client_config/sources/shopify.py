@@ -21,12 +21,12 @@ from analytics_client_config.sources import (
     SourceDeclaration,
     refreshed_source,
     report_source,
-    windowed_source,
+    weekly_windowed_source,
 )
 
 CONNECTOR = "shopify"
 CUSTOMERS_LANE: Lane = "hourly"
-_CUSTOMER_AUDITS = allowed_audit_slots(CUSTOMERS_LANE, windowed=True)
+_CUSTOMER_AUDITS = allowed_audit_slots(CUSTOMERS_LANE, windowed=True, weekly_audit=True)
 
 _METAFIELD: Schema = {
     "type": "object",
@@ -69,14 +69,17 @@ ORDERS = SourceDeclaration(
     name="shopify_orders",
     connector=CONNECTOR,
     lane="sub_hourly",
-    parse=lambda reader: parse_windowed(reader, "sub_hourly", history_trim=True),
+    parse=lambda reader: parse_windowed(
+        reader, "sub_hourly", history_trim=True, weekly_audit=True
+    ),
     schema=windowed_schema(
         "sub_hourly",
         "The first day of order updates, in the reporting time zone.",
         history_trim=True,
-        audits=allowed_audit_slots("sub_hourly", windowed=True),
+        audits=allowed_audit_slots("sub_hourly", windowed=True, weekly_audit=True),
     ),
     history_trim=True,
+    weekly_audit=True,
     kind="windowed",
     sample=SAMPLE_WINDOW,
 )
@@ -101,11 +104,12 @@ CUSTOMERS = SourceDeclaration(
         ("history_start",),
         empty=False,
     ),
+    weekly_audit=True,
     sample=SAMPLE_WINDOW,
 )
 PRODUCTS = refreshed_source("shopify_products", "hourly", connector=CONNECTOR)
 INVENTORY = refreshed_source("shopify_inventory", "hourly", connector=CONNECTOR)
-DISCOUNTS = windowed_source(
+DISCOUNTS = weekly_windowed_source(
     "shopify_discounts",
     "hourly",
     "The first day of discount updates, in the reporting time zone.",

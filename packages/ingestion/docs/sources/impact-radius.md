@@ -45,7 +45,9 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   minutes before the end of that day's last read, and pairs with
   `impact_radius_daily_audit_schedule`, which queues behind active loads once
   a day to reread yesterday and today. At `daily` or `weekly`, the refresh
-  reads yesterday and today with no daily audit schedule.
+  reads yesterday and today with no daily audit schedule. At every cadence
+  the block also adds `impact_radius_weekly_audit_schedule`, stopped at
+  first, which rereads the last 30 days of actions early each Sunday.
 - A first load is a Dagster backfill of the days you want, run from the
   asset's page. Impact keeps actions for 750 days.
 - Coverage (`impact_radius` in `pipelines.coverage`) moves to a window's end
@@ -75,6 +77,8 @@ In `client.yaml`, under `sources.impact_radius`:
 - `schedule.refresh`: optional; `hourly` or slower.
 - `schedule.audits.daily.at`: optional quoted `"HH:MM"` time of day for
   `impact_radius_daily_audit_schedule` when `schedule.refresh` is `hourly`.
+- `schedule.audits.weekly.at`: optional quoted `"HH:MM"` time of day for
+  `impact_radius_weekly_audit_schedule` on Sunday.
 
 `impact_radius.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `account_sid`,
 `auth_token` and `campaign_id`, the numeric program ID as a string (see

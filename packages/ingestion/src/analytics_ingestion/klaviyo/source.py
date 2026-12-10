@@ -154,7 +154,9 @@ def _activity(
     """Events, attributions and conversion profiles from one read of the
     window's pages of events, and the flow series report."""
     start, end = window
-    found = pages(client, start, end, settings.excluded_metric_ids)
+    found = pages(
+        client, window, settings.excluded_metric_ids, settings.included_metric_ids
+    )
     events = dlt.resource(found, name="event_pages")
 
     def step(
