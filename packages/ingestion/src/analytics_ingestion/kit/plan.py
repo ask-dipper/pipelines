@@ -4,7 +4,7 @@ its ``Plan``, and the asset key of each of the source's tables."""
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 import dagster as dg
@@ -12,14 +12,12 @@ from analytics_client_config import Refresh
 
 from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
 from analytics_ingestion.kit.incremental import complete_days
+from analytics_ingestion.kit.reads import WEEKLY_RERUN_DAYS, Slots
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 
 # Default days a backfill or plain catch-up run reads as one window: fewer
 # runs to start than one a day, few enough days to fit a load's max runtime.
 DAYS_PER_RUN = 7
-# A weekly refresh runs every seven days, so it reads at least the last seven
-# days before the current partition to overlap the previous tick.
-WEEKLY_RERUN_DAYS = 7
 
 
 @dataclass(frozen=True)
@@ -41,16 +39,9 @@ class Plan:
     settings: str | None = None
     # Whether scheduled runs after a day's first read on from the last one.
     incremental: bool = False
-    # Windowed tables a faster-than-daily refresh leaves to the daily audit.
-    daily: frozenset[str] = frozenset()
-    # Snapshot tables the refresh leaves to a weekly run of their own.
-    weekly: frozenset[str] = frozenset()
-    # Whether snapshot tables that prune a windowed table (``Table.prunes``)
-    # run on the weekly audit instead of every daily run.
-    prune_weekly: bool = False
-    # Windowed tables the weekly run reads again, each over this many days
-    # before the current one; one run reads them all over the most days.
-    weekly_rereads: Mapping[str, int] = field(default_factory=dict[str, int])
+    # Which scheduled run reads each table that the refresh does not, or
+    # not only (``Reads``).
+    slots: Slots = Slots()
     # Shared upstream API budget name (``analytics/api-budget``), when several
     # sources draw from one quota and should take turns in the run queue.
     api_budget: str | None = None
@@ -76,20 +67,6 @@ class Plan:
         if self.schedule is not None and self.schedule.refresh == "weekly":
             return max(self.rerun_days, WEEKLY_RERUN_DAYS)
         return self.rerun_days
-
-
-def resolve_plan(source: WindowedSource, plan: Plan) -> Plan:
-    """Resolve ``prune_weekly`` against ``source`` and validate table sets."""
-    if plan.prune_weekly:
-        pruners = frozenset(t.name for t in source.tables if t.prunes is not None)
-        plan = replace(plan, weekly=plan.weekly | pruners)
-    if plan.weekly - snapshot_keys(source).keys():
-        raise ValueError(f"{source.name}: only snapshot tables can be weekly")
-    if plan.daily - windowed_keys(source).keys():
-        raise ValueError(f"{source.name}: only windowed tables can be daily")
-    if plan.weekly_rereads.keys() - windowed_keys(source).keys():
-        raise ValueError(f"{source.name}: only windowed tables can be reread weekly")
-    return plan
 
 
 def table_keys(
@@ -151,12 +128,14 @@ def gap_start(
 @dataclass(frozen=True)
 class Days:
     """A source's daily partitions, the days each plain run reads again,
-    its windowed tables, and the most days one backfill or catch-up run takes."""
+    its windowed tables, the most days one backfill or catch-up run takes,
+    and the windowed tables only the weekly audit reads."""
 
     daily: dg.DailyPartitionsDefinition
     rerun_days: int
     windowed: Mapping[str, dg.AssetKey]
     days_per_run: int = DAYS_PER_RUN
+    weekly: frozenset[dg.AssetKey] = frozenset()
 
 
 class NeedsHistory(Exception):
@@ -173,8 +152,11 @@ def catch_up(
     the last day every table in ``keys`` has loaded, or from an earlier day a
     table still needs (``gap_start``), through today. Raises NeedsHistory when a
     table has never loaded a day, or when that span is more than
-    ``days_per_run`` days besides the ones read again."""
+    ``days_per_run`` days besides the ones read again. A table only the
+    weekly audit reads is days behind by design, so it sets the span only
+    when no other table is in ``keys``; it is read over the others' span."""
     keys = tuple(keys)
+    keys = tuple(key for key in keys if key not in days.weekly) or keys
     found = [instance.get_materialized_partitions(key) for key in keys]
     if not found or not all(found):
         raise NeedsHistory("has never loaded its days")

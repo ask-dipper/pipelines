@@ -40,10 +40,41 @@ first whether an upgrade needs any step.
   its name matches. Upgrade step: none.
 - `kit.rest.TableSpec` can declare nested lists (`nested` and `lists`),
   which load as nested tables with declared columns. Upgrade step: none.
+- TikTok Ads loads more: the creative library's `videos` and `images`, the
+  `identities` ads post as, `spark_ad_posts` (posts authorized for Spark
+  Ads), an ad's image IDs in `ads__image_ids`, `ad_hourly_report`, and daily
+  audience reports by age and gender, device platform and placement
+  (`ad_age_gender_daily_report`, `ad_platform_daily_report`,
+  `ad_placement_daily_report`). `ad_daily_report` gains 2- and 6-second
+  views, 25/50/75% views, average watch time, follows and profile visits,
+  and `ads` gains `identity_type`, `identity_authorized_bc_id` and
+  `tiktok_item_id`. Each new table has a staging model, with
+  `stg_tiktok_ads__ad_images` linking ads to library images. It stays one
+  source, `tiktok_ads`, with one `client.yaml` block; an hourly refresh
+  reads the daily and hourly reports and leaves the audience reports and
+  snapshots to the daily audit. Upgrade step for a client that lists
+  `tiktok_ads`: its token needs the Creative Management and TikTok Accounts
+  scopes beside Ads Management and Reporting
+  ([credentials](packages/ingestion/docs/credentials/tiktok-ads.md)), or
+  loads fail on the new lists; then run `tiktok_ads_load` once, so the new
+  raw tables exist before the next dbt build.
 - Fix: `meta_ads_objects` reads `ad_videos` through the ad account's
   `/{ad_account_id}/advideos` edge with `id IN` filtering instead of direct
   `GET /{video_id}` node lookups, avoiding HTTP 400 code 10 permission errors
   on creatives that reference non-library/page-owned videos. Upgrade step: none.
+- A source declaration says which scheduled run reads each table in one
+  field, `reads`, replacing `weekly`, `weekly_rereads`, `daily` and
+  `prune_weekly` on `SourceDeclaration` and `Plan`
+  ([ADR 0089](docs/adrs/0089-let-a-table-say-which-scheduled-run-reads-it.md),
+  #341). A windowed table may now wait for the weekly audit, and the
+  pruning snapshots of Shopify orders, customers and discounts, Klaviyo and
+  Postscript are found by rule instead of listed by name. No schedule, job
+  or table changes for a client. Upgrade step: none.
+- Breaking for a `client.yaml` written since the last release: a BigQuery
+  table's own `tables.<table>.schedule` no longer accepts `audits` on a
+  snapshot table, or `audits.weekly` on a table with `prune_deletes: false`,
+  where no such audit schedule exists to time. Upgrade step: remove the
+  setting; `analytics-client-config check` names it.
 - Table-level schedule routing, Klaviyo `flow_daily` fix, and per-table BigQuery jobs:
   - Added `daily` (windowed tables excluded from sub-daily refreshes and loaded on the daily audit) and `prune_weekly` (automatically routes `Table.prunes` snapshots to the Sunday weekly audit) to `SourceDeclaration` and `Plan`.
   - Moved `shopify_discounts.discount_codes` to the daily audit (`daily=frozenset({"discount_codes"})`), so hourly refreshes load only `discounts` while coverage waits for `discount_codes`.

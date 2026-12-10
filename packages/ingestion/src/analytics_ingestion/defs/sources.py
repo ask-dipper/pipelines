@@ -9,6 +9,7 @@ Dagster consumer.
 
 import os
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from datetime import date
 from typing import Protocol, cast, runtime_checkable
 
@@ -19,6 +20,7 @@ from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.defs.retention import guard_load
 from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
+from analytics_ingestion.kit.reads import table_slots
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     IngestionRegistry,
@@ -80,10 +82,6 @@ def _plan(
         ),
         settings=settings,
         incremental=declaration.incremental,
-        daily=declaration.daily,
-        weekly=declaration.weekly,
-        prune_weekly=declaration.prune_weekly,
-        weekly_rereads=declaration.weekly_rereads,
         api_budget=declaration.api_budget,
         table_schedules=table_schedules,
         rows=declaration.rows,
@@ -120,6 +118,7 @@ def build_source_definitions(
             plan = _plan(declaration, options, job, settings=settings_override)
             source = declaration.loader(config, env, conn_name)
             source = _guarded(declaration, options, config, source)
+            plan = replace(plan, slots=table_slots(source, declaration.reads))
             found.append(partitioned_capture(config, env, source, plan))
         return dg.Definitions.merge(*found)
 
@@ -135,6 +134,7 @@ def build_source_definitions(
     source = _guarded(
         declaration, options, config, declaration.loader(config, env, None)
     )
+    plan = replace(plan, slots=table_slots(source, declaration.reads))
     return partitioned_capture(config, env, source, plan)
 
 

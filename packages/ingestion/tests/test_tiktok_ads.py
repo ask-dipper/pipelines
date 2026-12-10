@@ -2,18 +2,20 @@
 against an offline fake of v1.3 behind dlt's own HTTP session."""
 
 import json
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import cast
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
 
 from analytics_ingestion.kit.windowed import Metadata, load
+from analytics_ingestion.tiktok_ads.listings import LISTINGS
+from analytics_ingestion.tiktok_ads.reports import REPORTS
 from analytics_ingestion.tiktok_ads.source import (
     CHUNK_DAYS,
-    ENTITY_FIELDS,
     REPORT,
     chunks,
     windowed,
@@ -37,6 +39,23 @@ def query(request: requests.PreparedRequest) -> dict[str, str]:
 
 def endpoint(request: requests.PreparedRequest) -> str:
     return urlsplit(request.url or "").path.removeprefix("/open_api/v1.3/")
+
+
+def names(text: str) -> list[str]:
+    """A JSON list of names, as TikTok's report parameters hold them."""
+    return cast(list[str], json.loads(text))
+
+
+def split(row: Row, dimensions: Sequence[str]) -> Row:
+    """A fake daily row as a report with ``dimensions`` answers it: the hour
+    starts the row's day, and any other breakdown is NONE."""
+    found = cast(dict[str, object], row["dimensions"])
+    day = found.get("stat_time_day")
+    filled = {name: day if name == "stat_time_hour" else "NONE" for name in dimensions}
+    return {
+        **row,
+        "dimensions": filled | {k: found[k] for k in dimensions if k in found},
+    }
 
 
 def nothing(_start: date, _end: date) -> list[Row]:
@@ -70,33 +89,43 @@ class TikTok:
         params = query(request)
         page = int(params["page"])
         if endpoint(request) == "report/integrated/get/":
-            rows = self.report(
-                date.fromisoformat(params["start_date"]),
-                date.fromisoformat(params["end_date"]),
-            )
+            dimensions = names(params["dimensions"])
+            rows = [
+                split(row, dimensions)
+                for row in self.report(
+                    date.fromisoformat(params["start_date"]),
+                    date.fromisoformat(params["end_date"]),
+                )
+            ]
             pages = [
                 rows[i : i + self.page_size]
                 for i in range(0, len(rows), self.page_size)
             ]
         else:
             pages = self.entities.get(endpoint(request), [])
+        # Identities come under their own key; every other list under "list".
+        selector = "identity_list" if endpoint(request) == "identity/get/" else "list"
         return json.dumps(
             {
                 "code": self.code,
                 "message": "OK" if self.code == 0 else "Too many requests",
                 "request_id": "fixture",
                 "data": {
-                    "list": pages[page - 1] if page <= len(pages) else [],
+                    selector: pages[page - 1] if page <= len(pages) else [],
                     "page_info": {"page": page, "total_page": len(pages)},
                 },
             }
         )
 
-    def report_ranges(self) -> list[tuple[str, str]]:
+    def report_ranges(self, table: str = REPORT) -> list[tuple[str, str]]:
+        """Days of each request for ``table``, a report."""
+        dimensions = list(REPORTS[table].dimensions)
         return [
             (query(r)["start_date"], query(r)["end_date"])
             for r in self.requests
-            if endpoint(r) == "report/integrated/get/" and query(r)["page"] == "1"
+            if endpoint(r) == "report/integrated/get/"
+            and query(r)["page"] == "1"
+            and names(query(r)["dimensions"]) == dimensions
         ]
 
 
@@ -302,7 +331,9 @@ def test_rate_limits_are_retried_with_a_timeout(
     report = read(write_settings(tmp_path))
 
     assert report["campaigns_rows"] == 0
-    assert len(timeouts) == 5  # One retry, then three entities and one report chunk.
+    # One retry, then each listing, the hourly report's eight days and one
+    # chunk of each other report.
+    assert len(timeouts) == 1 + len(LISTINGS) + 8 + len(REPORTS) - 1
     assert all(timeout is not None for timeout in timeouts)
 
 
@@ -319,4 +350,4 @@ def test_every_table_is_created_even_when_empty(
         "select table_name from information_schema.tables "
         "where table_schema = 'raw_tiktok_ads' and table_name not like '_dlt%' "
         "order by 1",
-    ) == sorted((name,) for name in [*ENTITY_FIELDS, REPORT])
+    ) == sorted((name,) for name in [*LISTINGS, *REPORTS, "ads__image_ids"])

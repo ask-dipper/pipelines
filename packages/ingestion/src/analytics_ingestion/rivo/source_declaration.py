@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from analytics_client_config import ClientConfig
 
+from analytics_ingestion.kit.reads import Reads
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
@@ -47,6 +48,6 @@ SOURCE = SourceDeclaration(
     declared_columns=_declared,
     rerun_days=3,
     max_runtime=timedelta(hours=2),
-    weekly_rereads={"points_events": 35},
+    reads=(Reads(frozenset({"points_events"}), weekly_days=35),),
     rows="Rivo loyalty tables",
 )

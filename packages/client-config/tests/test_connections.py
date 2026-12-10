@@ -3,10 +3,14 @@ and Google Sheets, each a named block parsed into a typed connection or
 refused with the setting's path."""
 
 from datetime import date
+from typing import cast
 
 import pytest
+import yaml
+from jsonschema import Draft202012Validator, ValidationError, validate
 
 from analytics_client_config import (
+    DEFAULT_REGISTRY,
     ConfigError,
     Refresh,
     SqlTable,
@@ -318,47 +322,6 @@ def test_two_tabs_that_would_share_a_job_name_are_refused() -> None:
         _ = parse(MINIMAL + clash, "client.yaml")
 
 
-EXTENSIV = (
-    "sources:\n  extensiv:\n    east:\n"
-    "      customer_id: '12'\n      facility_id: '3'\n"
-    "      time_zone: America/New_York\n      history_start: 2025-01-01\n"
-)
-
-
-@pytest.mark.parametrize(
-    ("old", "new", "message"),
-    [
-        (
-            "customer_id: '12'",
-            "customer_id: abc",
-            r"extensiv\.east\.customer_id must match",
-        ),
-        (
-            "facility_id: '3'",
-            "facility_id: '0'",
-            r"extensiv\.east\.facility_id must match",
-        ),
-        (
-            "time_zone: America/New_York",
-            "time_zone: Mars/Olympus",
-            r"extensiv\.east\.time_zone must be an IANA time zone",
-        ),
-    ],
-)
-def test_extensiv_settings_name_the_bad_field(old: str, new: str, message: str) -> None:
-    with pytest.raises(ConfigError, match=message):
-        _ = parse(MINIMAL + EXTENSIV.replace(old, new), "client.yaml")
-
-
-def test_extensiv_set_directly_says_to_name_the_account() -> None:
-    flat = "sources:\n  extensiv: {customer_id: '12', history_start: 2025-01-01}\n"
-
-    with pytest.raises(
-        ConfigError, match="list each connection under a connection name"
-    ):
-        _ = parse(MINIMAL + flat, "client.yaml")
-
-
 def test_two_bigquery_tables_that_would_share_a_job_name_are_refused() -> None:
     clash = (
         "sources:\n  bigquery:\n"
@@ -404,3 +367,54 @@ def test_bigquery_table_may_set_its_own_schedule() -> None:
     assert conn.tables["orders"].schedule.refresh == "hourly"
     assert conn.tables["reference"].schedule is not None
     assert conn.tables["reference"].schedule.refresh == "weekly"
+
+
+def _bigquery_table(table: dict[str, object]) -> tuple[str, dict[str, object]]:
+    sample = cast(dict[str, object], bigquery.SOURCE.sample["goodday"])
+    body: dict[str, object] = {**sample, "tables": {"t": table}}
+    text = MINIMAL + yaml.safe_dump({"sources": {"bigquery": {"goodday": body}}})
+    return text, body
+
+
+WINDOW: dict[str, object] = {"window_column": "updated_at", "primary_key": ["id"]}
+DAILY_AUDIT = {"refresh": "hourly", "audits": {"daily": {"at": "04:00"}}}
+WEEKLY_AUDIT = {"refresh": "hourly", "audits": {"weekly": {"at": "02:00"}}}
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        {**WINDOW, "schedule": DAILY_AUDIT},
+        {**WINDOW, "schedule": WEEKLY_AUDIT},
+        {**WINDOW, "prune_deletes": False, "schedule": DAILY_AUDIT},
+        {"schedule": {"refresh": "hourly"}},
+    ],
+)
+def test_a_tables_schedule_times_the_audits_the_table_has(
+    table: dict[str, object],
+) -> None:
+    text, body = _bigquery_table(table)
+    block = DEFAULT_REGISTRY.blocks["sources.bigquery.<connection>"]
+    validate(body, block, cls=Draft202012Validator)
+    assert parse(text).sources.connections_of(bigquery.SOURCE)["goodday"].tables["t"]
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        # A snapshot has no audit schedule of its own to time.
+        {"schedule": DAILY_AUDIT},
+        {"keep_history": True, "schedule": WEEKLY_AUDIT},
+        # Without its keys listed, a windowed table has no weekly audit.
+        {**WINDOW, "prune_deletes": False, "schedule": WEEKLY_AUDIT},
+    ],
+)
+def test_a_tables_schedule_cannot_time_an_audit_the_table_lacks(
+    table: dict[str, object],
+) -> None:
+    text, body = _bigquery_table(table)
+    block = DEFAULT_REGISTRY.blocks["sources.bigquery.<connection>"]
+    with pytest.raises(ValidationError):
+        validate(body, block, cls=Draft202012Validator)
+    with pytest.raises(ConfigError, match=r"tables\.t\.schedule\.audits"):
+        _ = parse(text)

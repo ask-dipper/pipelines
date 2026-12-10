@@ -21,6 +21,7 @@ from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.plan import DAYS_PER_RUN
+from analytics_ingestion.kit.reads import Slots
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from tests.client_files import client
 from tests.dagster_runs import turn_on_refresh
@@ -118,8 +119,7 @@ def definitions(
         schedule,
         days_per_run=recorder.days_per_run,
         incremental=recorder.incremental,
-        weekly=recorder.weekly,
-        weekly_rereads=recorder.weekly_rereads,
+        slots=Slots(weekly=recorder.weekly, weekly_days=recorder.weekly_rereads),
         api_budget=recorder.api_budget,
     )
     return partitioned_capture(config, dict(os.environ), source, plan)
@@ -460,7 +460,7 @@ def test_a_weekly_table_does_not_hold_back_coverage(
         ).success
 
     assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 2, 4, tzinfo=UTC)}
-    with pytest.raises(ValueError, match="only snapshot tables"):
+    with pytest.raises(ValueError, match="needs its days"):
         _ = definitions(monkeypatch, tmp_path, Recorder(weekly=frozenset({"events"})))
 
 

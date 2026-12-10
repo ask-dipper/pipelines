@@ -94,7 +94,7 @@ Each table inherits the connection's `schedule` unless it sets its own
 `tables.<table>.schedule`. Windowed tables are daily partitions in the
 reporting time zone from `history_start`; at `hourly`, their refresh reads
 today incrementally and pairs with a daily audit, and `<table>_keys` runs on a
-Sunday weekly audit (`prune_weekly=True`). Snapshot tables are unpartitioned
+Sunday weekly audit (the declaration's `prunes` rule). Snapshot tables are unpartitioned
 assets, read in full by every run that includes them. Every job of a connection
 carries `analytics/exclusive-resource=bigquery-<name>`, so the queued run
 coordinator serializes the connection's writers, and a failed window or

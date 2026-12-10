@@ -116,7 +116,7 @@ def _full_refresh_requests(
     reading, a run of the windowed tables from there."""
     now = tick(context)
     run_key = f"{plan.job.name}:{now.isoformat()}"
-    chosen = _non_weekly_selection(source, plan.weekly)
+    chosen = _non_weekly_selection(source, plan.slots.weekly)
     if daily is None:
         yield dg.RunRequest(
             run_key=run_key, asset_selection=chosen, tags=REFRESH_PRIORITY
@@ -129,15 +129,14 @@ def _full_refresh_requests(
     rerun_days = plan.refresh_rerun_days
     default_first = keys[max(0, len(keys) - 1 - rerun_days)]
     span_days = max(plan.days_per_run, rerun_days + 1, WEEKLY_RERUN_DAYS)
-    windowed = windowed_keys(source).values()
+    windowed = _narrow_selection(source, plan.slots.weekly)
     days = TickDays(daily, keys, span_days, max(plan.days_per_run, rerun_days))
     ranges = tick_spans(context.instance, days, windowed, default_first)
     for index, (first, last) in enumerate(ranges):
         tags = {RANGE_START: first, RANGE_END: last, **REFRESH_PRIORITY}
         if index < len(ranges) - 1:
-            selection = _narrow_selection(source, plan.weekly)
             yield dg.RunRequest(
-                run_key=f"{run_key}:repair", asset_selection=selection, tags=tags
+                run_key=f"{run_key}:repair", asset_selection=windowed, tags=tags
             )
         else:
             yield dg.RunRequest(run_key=run_key, asset_selection=chosen, tags=tags)
@@ -156,15 +155,17 @@ def refresh_schedule(
     job = plan.job.name
     cadence = plan.schedule or Refresh("daily")
     narrow = daily is not None and cadence.refresh not in TIMED
-    narrow_selection = (
-        _narrow_selection(source, plan.weekly | plan.daily) if narrow else []
-    )
+    slow = plan.slots.weekly | plan.slots.daily
+    narrow_selection = _narrow_selection(source, slow) if narrow else []
 
     def evaluate(
         context: dg.ScheduleEvaluationContext,
     ) -> Iterator[dg.RunRequest | dg.SkipReason]:
         if (skip := busy(context, job)) is not None:
             yield skip
+            return
+        if narrow and not narrow_selection:
+            yield dg.SkipReason("The daily audit reads every table of this job")
             return
         if narrow:
             assert daily is not None
@@ -197,7 +198,8 @@ def daily_audit_schedule(
     starts running and skips while the refresh schedule is off."""
     job = plan.job.name
     cadence = plan.schedule or Refresh("daily")
-    chosen = _non_weekly_selection(source, plan.weekly)
+    chosen = _non_weekly_selection(source, plan.slots.weekly)
+    audited = _narrow_selection(source, plan.slots.weekly)
 
     def evaluate(
         context: dg.ScheduleEvaluationContext,
@@ -212,9 +214,7 @@ def daily_audit_schedule(
         span_days = max(plan.days_per_run, plan.rerun_days + 1, WEEKLY_RERUN_DAYS)
         before = max(plan.days_per_run, plan.rerun_days)
         days = TickDays(daily, keys, span_days, before)
-        recovery = lookback_start(
-            context.instance, days, windowed_keys(source).values()
-        )
+        recovery = lookback_start(context.instance, days, audited)
         first = default_first if recovery is None else min(default_first, recovery)
         first, last = day_range(keys, first, before)
         return dg.RunRequest(
@@ -245,14 +245,18 @@ def weekly_audit_schedule(
 ) -> dg.ScheduleDefinition:
     """``<job without _load>_weekly_audit_schedule``: one run early each
     Sunday (or ``schedule.audits.weekly.at``) of the weekly tables and the
-    windowed tables reread weekly, over today and the longest reread span,
-    queuing behind a running load. It starts running and skips while the
-    refresh schedule is off."""
+    windowed tables read weekly, over today and the longest span of days any
+    of them asks for, or from the last day a windowed table that only this
+    audit reads has loaded, when a missed Sunday left that earlier. It queues
+    behind a running load, starts running and skips while the refresh
+    schedule is off."""
     job = plan.job.name
     cadence = plan.schedule or Refresh("daily")
-    chosen = plan.weekly | plan.weekly_rereads.keys()
+    slots = plan.slots
+    chosen = slots.weekly | slots.weekly_days.keys()
     weekly = table_keys(source, (t for t in source.tables if t.name in chosen))
-    days = max(plan.weekly_rereads.values(), default=0)
+    only_weekly = [weekly[name] for name in slots.weekly & slots.weekly_days.keys()]
+    days = max(slots.weekly_days.values(), default=0)
     tags = {
         "dagster/max_runtime": str(int(WEEKLY_MAX_RUNTIME.total_seconds())),
         **BACKGROUND_PRIORITY,
@@ -266,12 +270,15 @@ def weekly_audit_schedule(
         now = tick(context)
         run_key = f"{job}:weekly_audit:{now.isoformat()}"
         span: dict[str, str] = {}
-        if daily is not None and plan.weekly_rereads:
+        if daily is not None and slots.weekly_days:
             keys = daily.get_partition_keys(current_time=now)
             if not keys:
                 return dg.SkipReason("Before the source's first day")
-            span = {RANGE_START: keys[max(0, len(keys) - 1 - days)]}
-            span[RANGE_END] = keys[-1]
+            first = keys[max(0, len(keys) - 1 - days)]
+            for key in only_weekly:
+                loaded = context.instance.get_materialized_partitions(key)
+                first = min(first, max(loaded, default=first))
+            span = {RANGE_START: first, RANGE_END: keys[-1]}
         return dg.RunRequest(
             run_key=run_key,
             asset_selection=list(weekly.values()),
@@ -304,7 +311,7 @@ def plan_schedules(
     timers = [refresh_schedule(source, plan, daily, time_zone)]
     if daily is not None and plan.schedule.refresh not in TIMED:
         timers.append(daily_audit_schedule(source, plan, daily, time_zone))
-    if plan.weekly or plan.weekly_rereads:
+    if plan.slots.weekly or plan.slots.weekly_days:
         timers.append(weekly_audit_schedule(source, plan, daily, time_zone))
     return timers
 
@@ -375,11 +382,7 @@ def table_definitions(
                 plan,
                 job=Load(job_name, plan.job.dataset),
                 schedule=cadence,
-                weekly=plan.weekly & group_names,
-                daily=plan.daily & group_names,
-                weekly_rereads={
-                    k: v for k, v in plan.weekly_rereads.items() if k in group_names
-                },
+                slots=plan.slots.only(frozenset(group_names)),
                 table_schedules=None,
                 schedule_setting=block,
                 rows=f"{source.name}.{table.name}",

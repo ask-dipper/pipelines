@@ -21,7 +21,7 @@ def _rows(plan: Plan) -> str:
 def _with_snapshots(source: WindowedSource, plan: Plan, reads: str) -> str:
     """``reads``, after reloading the source's snapshot tables if it has any
     the refresh and daily audit reload."""
-    if snapshot_keys(source, plan.weekly):
+    if snapshot_keys(source, plan.slots.weekly):
         return f"{SNAPSHOTS} and {reads[0].lower()}{reads[1:]}"
     return reads
 
@@ -52,11 +52,13 @@ def daily_audit_description(source: WindowedSource, plan: Plan) -> str:
 def weekly_audit_description(plan: Plan) -> str:
     """Operator description for ``<prefix>_weekly_audit_schedule``."""
     parts: list[str] = []
-    if plan.weekly:
-        parts.append(f"reload {', '.join(sorted(plan.weekly))}")
+    slots = plan.slots
+    if reloaded := sorted(slots.weekly - slots.weekly_days.keys()):
+        parts.append(f"reload {', '.join(reloaded)}")
     parts.extend(
-        f"reread the last {_days(days)} of {table}"
-        for table, days in sorted(plan.weekly_rereads.items())
+        f"{'read' if table in slots.weekly else 'reread'} the last "
+        f"{_days(days)} of {table}"
+        for table, days in sorted(slots.weekly_days.items())
     )
     text = " and ".join(parts)
     return f"{text[0].upper()}{text[1:]} every Sunday."

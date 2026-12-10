@@ -9,6 +9,7 @@ from dlt.extract.source import DltSource
 
 from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import Plan
+from analytics_ingestion.kit.reads import Slots
 from analytics_ingestion.kit.schedule_descriptions import (
     daily_audit_description,
     refresh_description,
@@ -74,7 +75,9 @@ def test_only_a_source_with_snapshot_tables_says_it_reloads_them() -> None:
 
 
 def test_the_weekly_audit_names_its_tables_and_their_days() -> None:
-    plan = replace(PLAN, weekly=frozenset({"lists"}), weekly_rereads={"events": 36})
+    plan = replace(
+        PLAN, slots=Slots(weekly=frozenset({"lists"}), weekly_days={"events": 36})
+    )
 
     assert weekly_audit_description(plan) == (
         "Reload lists and reread the last 36 days of events every Sunday."
