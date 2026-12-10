@@ -433,6 +433,27 @@ def test_stock_that_shrinks_to_one_page_mid_read_fails(
         _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
 
 
+def test_stock_checked_by_a_pass_that_repeats_an_item_fails(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The check reads [41, 42, 42, 43] after item 44 is added: the same
+    items as the first pass, but it repeated one and missed another."""
+    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
+    extensiv = FakeExtensiv().install(throttled_adapter)
+
+    def reorder() -> None:
+        extensiv.stock[:] = [extensiv.stock[3], *extensiv.stock[:3]]
+
+    extensiv.between_pages.extend(
+        [lambda: None, lambda: extensiv.stock.append(stock(44)), reorder]
+    )
+
+    with pytest.raises(PipelineStepFailed, match="stock changed while it was read"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+
 def test_stock_read_twice_in_another_order_loads(
     tmp_path: Path,
     throttled_adapter: ThrottledAdapter,

@@ -26,7 +26,8 @@ first whether an upgrade needs any step.
   a client with a custom pipe named `extensiv` or `extensiv_<anything>`
   must rename it before upgrading, since those names now belong to the
   source and the client's settings would fail to load. Rename its entry
-  under `pipes:` and its `pipes/<name>.yaml` or `pipes/<name>.py` file.
+  under `pipes:`, its `pipes/<name>.yaml`, its `pipes/<name>.py` if it has
+  one, and its settings file `<name>.json` if it uses one.
   The renamed pipe loads into a new `raw_<name>` dataset, so its history
   reloads there. Other clients: none.
 - `kit.rest.TableSpec` can declare nested lists (`nested` and `lists`),

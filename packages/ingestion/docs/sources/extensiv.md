@@ -75,8 +75,8 @@ the secret.
   record. Extensiv can't sort stock, so stock pages by `pgnum` up to
   `totalResults`. There a record removed and another added mid-read would
   keep the total and skip an item, so stock on more than one page is read
-  twice, and the read fails unless both passes hold the same items, in any
-  order. A total that changes between stock pages also fails the read.
+  twice, and the read fails unless both passes hold the same items once
+  each, in any order. A total that changes between stock pages also fails the read.
   Pages load as they arrive; a failed check fails the read before stock is
   replaced. Neither asks for the empty page after the last. A page with
   fewer or more rows than `totalResults` promises, or a record sent twice
@@ -89,6 +89,13 @@ window replaces each with its latest state, and reading a window twice
 changes nothing. Stock is replaced in full by every read that includes it.
 Any caller loads it with `kit.windowed.load`; it imports no orchestrator and
 keeps no dlt state of its own.
+
+A connection's raw dataset is named for the connection, not its customer.
+Changing `customer_id` or `facility_id` under the same name would leave the
+old customer's orders and receipts in place beside the new one's, all
+staged as that connection. To read another customer or facility, add a new
+connection, or turn the old one off and drop it with `source_drop`, which
+deletes its raw dataset, before reusing its name.
 
 ## Changes after a row's window
 

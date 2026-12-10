@@ -318,26 +318,27 @@ def stock(
     it pages by number, and a record removed and another added mid-read
     would skip one while keeping the total. So stock on more than one page
     is read twice, and the read fails unless both passes hold the same
-    items, in any order. Pages load as they arrive; a failed check fails the
+    items once each, in any order. Pages load as they arrive; a failed check fails the
     extract, so nothing is replaced. Stock rows name no customer, so stock
     is read only when the account's user sees this customer alone."""
     customer, facility = int(connection.customer_id), int(connection.facility_id)
 
     def records() -> Iterator[list[object]]:
         require_sole_customer(auth, customer)
-        seen: set[tuple[int | None, str]] = set()
+        first: list[tuple[int | None, str]] = []
         pages = 0
         for page in _stock_pages(auth, facility):
-            seen.update(map(_stock_key, page))
+            first += map(_stock_key, page)
             pages += 1
             yield page
         if pages > 1:
-            again = {
+            again = [
                 key
                 for page in _stock_pages(auth, facility)
                 for key in map(_stock_key, page)
-            }
-            if again != seen:
+            ]
+            # A pass that repeats an item can hide one it missed.
+            if len(set(again)) != len(again) or sorted(again) != sorted(first):
                 raise ValueError(
                     "Extensiv stock changed while it was read: its pages shifted, "
                     "so an item may be missing"
@@ -507,9 +508,10 @@ def _shape(
     spec: TableSpec, connection: ExtensivConnection, zone: ZoneInfo
 ) -> Callable[[object], Row]:
     """A dlt map step: one record's declared columns as their types, in the
-    connection's scope, with times in UTC. A record sent twice in a read, or
-    a line or package sent twice in a record, fails the read rather than
-    loading two rows with one key."""
+    connection's scope, with times in UTC. A stock item sent twice in a
+    read, or a line or package sent twice in a record, fails the read rather
+    than loading two rows with one key. Orders and receivers need no such
+    set: ``ExtensivPaginator`` fails on any ID not past the one before."""
     customer = int(connection.customer_id)
     facility = int(connection.facility_id)
     seen: set[tuple[object, ...]] = set()
@@ -526,7 +528,8 @@ def _shape(
                 f"Extensiv {spec.path} returned a record outside customer "
                 f"{customer} and facility {facility}"
             )
-        _once(seen, row, spec.key, spec.name)
+        if spec is STOCK:
+            _once(seen, row, spec.key, spec.name)
         for child, fields in spec.nested.items():
             ids: set[tuple[object, ...]] = set()
             for line in cast(list[Row], row[child]):
