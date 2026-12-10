@@ -34,8 +34,8 @@ list or object, a time that is not one, an ID outside the 64-bit range the
 raw `bigint` column holds, or an amount with more than 9 decimal places,
 which the raw `decimal(38, 9)` column would round.
 
-Order lines and packages come with the order (`detail=All`,
-`itemdetail=All`), so there are no per-order requests. Extensiv leaves
+Order lines and packages come with the order (`detail=All`;
+`itemdetail=None` skips line saved elements, which no column reads), so there are no per-order requests. Extensiv leaves
 `packages` out of some shipped orders; such an order loads with none. A list
 that is present but not a list of objects fails the read, since merging the
 order would otherwise delete its packages or lines. So does a line or
