@@ -1,13 +1,16 @@
 """BigQuery named-connection declaration for client.yaml."""
 
-from analytics_client_config.connections import bigquery_connection
+from analytics_client_config.connections import (
+    bigquery_connection,
+    distinct_table_names,
+)
 from analytics_client_config.schedules import allowed_audit_slots
 from analytics_client_config.schema import (
     COLUMN_PATTERN,
-    TABLES_SCHEMA,
     day_schema,
     object_schema,
     schedule_schema,
+    tables_schema,
     text_schema,
 )
 from analytics_client_config.sources import (
@@ -23,6 +26,7 @@ SOURCE = SourceDeclaration(
     connector="bigquery",
     lane=LANE,
     parse=lambda reader: bigquery_connection(reader, LANE),
+    check_connections=distinct_table_names,
     schema=object_schema(
         {
             "project": text_schema(
@@ -41,9 +45,9 @@ SOURCE = SourceDeclaration(
                 "The first day windowed tables load, in the reporting time zone."
             ),
             "schedule": schedule_schema(
-                LANE, audits=allowed_audit_slots(LANE, windowed=True)
+                LANE, audits=allowed_audit_slots(LANE, windowed=True, weekly_audit=True)
             ),
-            "tables": TABLES_SCHEMA,
+            "tables": tables_schema(LANE, weekly_audit=True),
         },
         (
             "project",
@@ -56,6 +60,7 @@ SOURCE = SourceDeclaration(
         empty=False,
     ),
     takes_connections=True,
+    weekly_audit=True,
     legacy_raw_schemas=(LEGACY_CONNECTION_SCHEMA,),
     sample={
         "goodday": {

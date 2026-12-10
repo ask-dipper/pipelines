@@ -4,6 +4,7 @@ than daily on windowed tables, and an optional Sunday weekly audit for slow
 snapshots or long-window rereads (ADR 0077)."""
 
 from collections.abc import Iterator
+from dataclasses import dataclass, replace
 from datetime import UTC, timedelta
 
 import dagster as dg
@@ -18,6 +19,7 @@ from analytics_ingestion.kit.dagster import (
     NIGHTLY_HOUR,
     REFRESH_HOUR,
     REFRESH_PRIORITY,
+    Load,
     ScheduleSpec,
     audit_schedule_tags,
     busy,
@@ -66,10 +68,10 @@ def _non_weekly_selection(
 
 
 def _narrow_selection(
-    source: WindowedSource, weekly: frozenset[str]
+    source: WindowedSource, exclude: frozenset[str]
 ) -> list[dg.AssetKey]:
-    weekly_keys = table_keys(source, (t for t in source.tables if t.name in weekly))
-    return [k for k in windowed_keys(source).values() if k not in weekly_keys.values()]
+    excluded = table_keys(source, (t for t in source.tables if t.name in exclude))
+    return [k for k in windowed_keys(source).values() if k not in excluded.values()]
 
 
 def _narrow_requests(
@@ -153,7 +155,9 @@ def refresh_schedule(
     job = plan.job.name
     cadence = plan.schedule or Refresh("daily")
     narrow = daily is not None and cadence.refresh not in TIMED
-    narrow_selection = _narrow_selection(source, plan.weekly) if narrow else []
+    narrow_selection = (
+        _narrow_selection(source, plan.weekly | plan.daily) if narrow else []
+    )
 
     def evaluate(
         context: dg.ScheduleEvaluationContext,
@@ -175,7 +179,7 @@ def refresh_schedule(
         cron_schedule=refresh_cron(cadence, name),
         execution_timezone=time_zone,
         execution_fn=evaluate,
-        tags=cadence_tags(source.name),
+        tags=cadence_tags(source.name, plan.schedule_setting),
         default_status=dg.DefaultScheduleStatus.STOPPED,
     )
 
@@ -224,7 +228,7 @@ def daily_audit_schedule(
         cron_schedule=cron("daily", name, REFRESH_HOUR, at=at),
         execution_timezone=time_zone,
         execution_fn=evaluate,
-        tags=audit_schedule_tags(source.name, "daily"),
+        tags=audit_schedule_tags(source.name, "daily", plan.schedule_setting),
         default_status=dg.DefaultScheduleStatus.STOPPED,
     )
 
@@ -276,7 +280,7 @@ def weekly_audit_schedule(
         cron_schedule=cron("weekly", name, NIGHTLY_HOUR, at=at),
         execution_timezone=time_zone,
         execution_fn=evaluate,
-        tags=audit_schedule_tags(source.name, "weekly"),
+        tags=audit_schedule_tags(source.name, "weekly", plan.schedule_setting),
         default_status=dg.DefaultScheduleStatus.STOPPED,
     )
 
@@ -321,25 +325,66 @@ def table_refresh_schedule(
     return job_refresh_schedule(spec, cadence, time_zone)
 
 
+@dataclass(frozen=True)
+class TableJobContext:
+    """Shared tags, daily partitions and time zone for per-table jobs."""
+
+    tags: dict[str, str]
+    daily: dg.DailyPartitionsDefinition | None
+    time_zone: str
+
+
 def table_definitions(
     source: WindowedSource,
     plan: Plan,
-    tags: dict[str, str],
-    time_zone: str,
+    context: TableJobContext,
 ) -> tuple[list[UnresolvedAssetJobDefinition], list[dg.ScheduleDefinition]]:
-    """One startable job and optional refresh schedule per table of ``source``."""
+    """One startable job and optional schedules per listed table of ``source``
+    (ADR 0081). Companion snapshots that prune a table travel with its job."""
     keys = table_keys(source)
     prefix = plan.job.name.removesuffix("_load")
     jobs: list[UnresolvedAssetJobDefinition] = []
     timers: list[dg.ScheduleDefinition] = []
     for table in source.tables:
+        if table.prunes is not None:
+            continue
+        group = (table, *(t for t in source.tables if t.prunes == table.name))
+        group_names = {t.name for t in group}
         job_name = f"{prefix}_{table.name}_load"
         about = f"Load {source.name}.{table.name}."
-        jobs.append(
-            load_job(job_name, dg.AssetSelection.assets(keys[table.name]), tags, about)
+        selection = dg.AssetSelection.assets(*(keys[t.name] for t in group))
+        jobs.append(load_job(job_name, selection, context.tags, about))
+        own = (
+            None
+            if plan.table_schedules is None
+            else plan.table_schedules.get(table.name)
         )
-        if (
-            timer := table_refresh_schedule(source, plan, table.name, time_zone)
+        cadence = own or plan.schedule
+        if cadence is None:
+            continue
+        if context.daily is not None and table.windowed:
+            block = f"sources.{source.name}" + (f".tables.{table.name}" if own else "")
+            sliced_plan = replace(
+                plan,
+                job=Load(job_name, plan.job.dataset),
+                schedule=cadence,
+                weekly=plan.weekly & group_names,
+                daily=plan.daily & group_names,
+                weekly_rereads={
+                    k: v for k, v in plan.weekly_rereads.items() if k in group_names
+                },
+                table_schedules=None,
+                schedule_setting=block,
+                rows=f"{source.name}.{table.name}",
+            )
+            sliced_source = replace(source, tables=group)
+            timers.extend(
+                plan_schedules(
+                    sliced_source, sliced_plan, context.daily, context.time_zone
+                )
+            )
+        elif (
+            timer := table_refresh_schedule(source, plan, table.name, context.time_zone)
         ) is not None:
             timers.append(timer)
     return jobs, timers

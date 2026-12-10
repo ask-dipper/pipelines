@@ -1,7 +1,14 @@
 """JSON Schema helpers for source and pipe blocks in client.yaml (ADR 0049)."""
 
+from typing import cast
+
 from analytics_client_config.lanes import PIPE_LANE, Cadence, Lane, in_lane
-from analytics_client_config.schedules import AT, TIMED, AuditSlot
+from analytics_client_config.schedules import (
+    AT,
+    TIMED,
+    AuditSlot,
+    allowed_audit_slots,
+)
 
 type Schema = dict[str, object]
 
@@ -183,6 +190,18 @@ TABLES_SCHEMA: Schema = {
     "additionalProperties": TABLE_SCHEMA,
     "description": "Each table or view to load, by its source name.",
 }
+
+
+def tables_schema(lane: Lane, *, weekly_audit: bool = False) -> Schema:
+    """``TABLES_SCHEMA``, with an optional per-table ``schedule`` in ``lane``."""
+    audits = allowed_audit_slots(lane, windowed=True, weekly_audit=weekly_audit)
+    props = cast(dict[str, Schema], TABLE_SCHEMA["properties"])
+    table_with_schedule: Schema = {
+        **TABLE_SCHEMA,
+        "properties": {**props, "schedule": schedule_schema(lane, audits=audits)},
+    }
+    return {**TABLES_SCHEMA, "additionalProperties": table_with_schedule}
+
 
 PIPE_SCHEMA: Schema = object_schema(
     {

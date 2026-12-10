@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import date
-from typing import cast
+from typing import Protocol, cast
 
 from analytics_client_config.lanes import Lane
 from analytics_client_config.reader import ConfigError, Reader
@@ -97,20 +97,24 @@ def sheets_connection(source: Reader, lane: Lane) -> SheetsConnection:
     )
 
 
-def distinct_tab_names(source: Reader, found: Mapping[str, object]) -> None:
-    """Refuses two tabs whose ``<connection>_<table>`` is one name, such as
-    tab ``d_products`` of ``c`` and tab ``products`` of ``c_d``: that name
-    names each tab's job and schedule. ``found`` holds the source's parsed
-    ``SheetsConnection``s."""
+class _WithTables(Protocol):
+    @property
+    def tables(self) -> Mapping[str, object]: ...
+
+
+def distinct_table_names(source: Reader, found: Mapping[str, object]) -> None:
+    """Refuses two listed tables whose ``<connection>_<table>`` is one name,
+    such as table ``d_products`` of ``c`` and table ``products`` of ``c_d``:
+    that name names each table's job and schedule."""
     named: dict[str, str] = {}
-    for connection, settings in cast(Mapping[str, SheetsConnection], found).items():
+    for connection, settings in cast(Mapping[str, _WithTables], found).items():
         for table in settings.tables:
             path = f"{source.path}.{connection}.tables.{table}"
             other = named.setdefault(f"{connection}_{table}", path)
             if other != path:
                 raise ConfigError(
                     f"{source.origin}: {path} and {other} share the name "
-                    f"{connection}_{table}, which names each tab's job and "
+                    f"{connection}_{table}, which names each table's job and "
                     "schedule; rename one"
                 )
 
@@ -132,14 +136,15 @@ def _tables[T](source: Reader, parse: Callable[[Reader], T]) -> dict[str, T]:
 
 def bigquery_connection(source: Reader, lane: Lane) -> BigQueryConnection:
     source.only("project", "dataset", "billing_project", "location", *_SHARED)
+    audits = allowed_audit_slots(lane, windowed=True, weekly_audit=True)
     return BigQueryConnection(
         project=source.text("project", _PROJECT),
         dataset=source.text("dataset", _COLUMN),
         billing_project=source.text("billing_project", _PROJECT),
         location=source.text("location", _LOCATION),
         history_start=source.day("history_start"),
-        schedule=refresh(source, lane, audits=allowed_audit_slots(lane, windowed=True)),
-        tables=_tables(source, sql_table),
+        schedule=refresh(source, lane, audits=audits),
+        tables=_tables(source, lambda t: sql_table(t, lane, weekly_audit=True)),
     )
 
 

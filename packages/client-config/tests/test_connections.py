@@ -314,7 +314,54 @@ def test_two_tabs_that_would_share_a_job_name_are_refused() -> None:
         match=(
             r"^client\.yaml: sources\.google_sheets\.c_d\.tables\.products and "
             r"sources\.google_sheets\.c\.tables\.d_products share the name "
-            r"c_d_products, which names each tab's job and schedule; rename one$"
+            r"c_d_products, which names each table's job and schedule; rename one$"
         ),
     ):
         _ = parse(MINIMAL + clash, "client.yaml")
+
+
+def test_two_bigquery_tables_that_would_share_a_job_name_are_refused() -> None:
+    clash = (
+        "sources:\n  bigquery:\n"
+        "    c:\n"
+        "      project: p\n      dataset: d\n      billing_project: b\n"
+        "      location: US\n      history_start: 2025-01-01\n"
+        "      tables: {d_orders:}\n"
+        "    c_d:\n"
+        "      project: p\n      dataset: d2\n      billing_project: b\n"
+        "      location: US\n      history_start: 2025-01-01\n"
+        "      tables: {orders:}\n"
+    )
+
+    with pytest.raises(
+        ConfigError,
+        match=(
+            r"^client\.yaml: sources\.bigquery\.c_d\.tables\.orders and "
+            r"sources\.bigquery\.c\.tables\.d_orders share the name "
+            r"c_d_orders, which names each table's job and schedule; rename one$"
+        ),
+    ):
+        _ = parse(MINIMAL + clash, "client.yaml")
+
+
+def test_bigquery_table_may_set_its_own_schedule() -> None:
+    raw = (
+        "sources:\n  bigquery:\n"
+        "    wh:\n"
+        "      project: p\n      dataset: d\n      billing_project: b\n"
+        "      location: US\n      history_start: 2025-01-01\n"
+        "      schedule: {refresh: daily}\n"
+        "      tables:\n"
+        "        orders:\n"
+        "          window_column: updated_at\n"
+        "          primary_key: [id]\n"
+        "          schedule: {refresh: hourly, audits: {daily: {at: '05:00'}}}\n"
+        "        reference:\n"
+        "          schedule: {refresh: weekly}\n"
+    )
+    config = parse(MINIMAL + raw, "client.yaml")
+    conn = config.sources.connections_of(bigquery.SOURCE)["wh"]
+    assert conn.tables["orders"].schedule is not None
+    assert conn.tables["orders"].schedule.refresh == "hourly"
+    assert conn.tables["reference"].schedule is not None
+    assert conn.tables["reference"].schedule.refresh == "weekly"

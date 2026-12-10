@@ -55,6 +55,7 @@ def _windowed_schedule(schedule: dict[str, object]) -> dict[str, object]:
 def test_allowed_audit_slots_and_weekly_audit_sources() -> None:
     assert isinstance(WEEKLY_AUDIT_SOURCES, frozenset)
     assert set(WEEKLY_AUDIT_SOURCES) == {
+        "bigquery",
         "impact_radius",
         "klaviyo",
         "meta_ads_breakdowns",

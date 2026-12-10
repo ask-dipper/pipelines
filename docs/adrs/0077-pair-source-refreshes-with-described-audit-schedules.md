@@ -68,9 +68,10 @@ from running narrow refreshes without their lookback or cleanup.
     pass (using the overlap cursor on timestamp-filtered sources) and missed
     days recover up to the recovery cap.
   - **Daily audit** runs the full load a `daily` refresh would run: every
-    non-weekly table (windowed tables plus daily snapshots and pruning sweeps)
-    over `[today - rerun_days, today]` (plus recovery), without a narrow read
-    cursor. Without a client time, it runs in the `06:00` hour
+    non-weekly table (windowed tables—including windowed tables declared in
+    `daily` that sub-daily refreshes skip—plus daily snapshots and pruning
+    sweeps) over `[today - rerun_days, today]` (plus recovery), without a
+    narrow read cursor. Without a client time, it runs in the `06:00` hour
     (`REFRESH_HOUR`) of the reporting time zone, at a minute derived from its
     name.
   - Pure snapshot sources (`shopify_products`, `shopify_inventory`, `okendo`,

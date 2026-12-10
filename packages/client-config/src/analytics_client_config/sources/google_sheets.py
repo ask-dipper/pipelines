@@ -1,6 +1,6 @@
 """Google Sheets named-connection declaration for client.yaml."""
 
-from analytics_client_config.connections import distinct_tab_names, sheets_connection
+from analytics_client_config.connections import distinct_table_names, sheets_connection
 from analytics_client_config.schema import (
     NAME_PATTERN,
     Schema,
@@ -44,7 +44,7 @@ SOURCE = SourceDeclaration(
     connector="google_sheets",
     lane=LANE,
     parse=lambda reader: sheets_connection(reader, LANE),
-    check_connections=distinct_tab_names,
+    check_connections=distinct_table_names,
     schema=object_schema(
         {
             "schedule": schedule_schema(LANE),

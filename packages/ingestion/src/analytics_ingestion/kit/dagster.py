@@ -118,20 +118,23 @@ def schedule_tags(block: str, cadences: tuple[Cadence, ...]) -> dict[str, str]:
     }
 
 
-def audit_schedule_tags(listing: str, slot: AuditSlot) -> dict[str, str]:
+def audit_schedule_tags(
+    listing: str, slot: AuditSlot, block: str | None = None
+) -> dict[str, str]:
     """The tags of a daily or weekly audit schedule whose time of day
-    ``sources.<listing>.schedule.audits.<slot>.at`` sets (ADR 0077)."""
+    ``<block or sources.<listing>>.schedule.audits.<slot>.at`` sets (ADR 0077)."""
     role = DAILY_AUDIT_ROLE if slot == "daily" else WEEKLY_AUDIT_ROLE
+    prefix = block or f"sources.{listing}"
     return {
         SCHEDULE_ROLE: role,
-        TIME_SETTING: f"sources.{listing}.schedule.audits.{slot}.at",
+        TIME_SETTING: f"{prefix}.schedule.audits.{slot}.at",
     }
 
 
-def cadence_tags(listing: str) -> dict[str, str]:
-    """The tags of the schedule that ``sources.<listing>.schedule`` times,
-    where ``listing`` is a source or ``<source>.<connection>``."""
-    return schedule_tags(f"sources.{listing}", allowed(listing.split(".")[0]))
+def cadence_tags(listing: str, block: str | None = None) -> dict[str, str]:
+    """The tags of the schedule that ``<block or sources.<listing>>.schedule``
+    times, where ``listing`` is a source or ``<source>.<connection>``."""
+    return schedule_tags(block or f"sources.{listing}", allowed(listing.split(".")[0]))
 
 
 def dataset_tag(dataset: str) -> dict[str, str]:

@@ -103,6 +103,7 @@ from analytics_ingestion.kit.migrations import PendingMigrationError
 from analytics_ingestion.kit.partitioned_schedules import (
     RANGE_END,
     RANGE_START,
+    TableJobContext,
     plan_schedules,
     table_definitions,
 )
@@ -111,6 +112,7 @@ from analytics_ingestion.kit.plan import (
     NeedsHistory,
     Plan,
     catch_up,
+    resolve_plan,
     snapshot_keys,
     windowed_keys,
 )
@@ -162,10 +164,7 @@ def partitioned_capture(
     if not config.enabled(source.name):
         return dg.Definitions()
     require_source_files(env, source, plan.settings)
-    if plan.weekly - snapshot_keys(source).keys():
-        raise ValueError(f"{source.name}: only snapshot tables can be weekly")
-    if plan.weekly_rereads.keys() - windowed_keys(source).keys():
-        raise ValueError(f"{source.name}: only windowed tables can be reread weekly")
+    plan = resolve_plan(source, plan)
     zone = config.reporting_time_zone
     days = None
     assets: list[dg.AssetsDefinition] = []
@@ -184,7 +183,8 @@ def partitioned_capture(
         assets.append(snapshot_assets(source, first.astimezone(UTC), plan.weekly, days))
     tags = _source_tags(source, plan)
     if plan.table_schedules is not None:
-        jobs, timers = table_definitions(source, plan, tags, zone)
+        ctx = TableJobContext(tags, None if days is None else days.daily, zone)
+        jobs, timers = table_definitions(source, plan, ctx)
         return dg.Definitions(assets=assets, jobs=jobs, schedules=timers or None)
     about = f"Load {source.name}: every table, or the table assets selected."
     capture = load_job(plan.job.name, assets, tags, about)

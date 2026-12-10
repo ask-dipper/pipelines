@@ -18,7 +18,7 @@ requests a minute and 225 a day; dlt's session waits out a rate limit.
 """
 
 from collections.abc import Iterator, Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import cast
 
 from dlt.common.schema.typing import TColumnSchema
@@ -111,7 +111,7 @@ FLOW_DAILY = Table(
     ),
     ("flow_id", "flow_message_id", "send_channel", "day"),
     "Flow performance by day, per message and channel.",
-    "day",
+    merge=True,
 )
 
 
@@ -203,33 +203,43 @@ FLOW_GROUPS = (
 )
 
 
+# Klaviyo's flow-series report accepts at most a year per request.
+MAX_FLOW_REPORT_DAYS = 365
+
+
 def flow_daily(
     client: RESTClient, metric: str, days: tuple[date, date]
 ) -> Iterator[dict[str, object]]:
     """The flow series report by day, ``days`` both included, as rows of
-    ``FLOW_DAILY``."""
+    ``FLOW_DAILY``, chunked to at most ``MAX_FLOW_REPORT_DAYS`` per request."""
     start, end = days
-    attributes = {
-        "statistics": [name for name, _ in STATISTICS],
-        "timeframe": {
-            "start": f"{start.isoformat()}T00:00:00",
-            "end": f"{end.isoformat()}T23:59:59",
-        },
-        "interval": "daily",
-        "group_by": list(FLOW_GROUPS),
-        "conversion_metric_id": metric,
-    }
-    for page in _report(client, "flow-series-reports", attributes):
-        found = page.get("date_times")
-        if not isinstance(found, list):
-            raise ValueError("The Klaviyo flow series report returned no date_times")
-        moments = [str(moment) for moment in cast(list[object], found)]
-        for result in _results(page):
-            groupings = resource_object(result.get("groupings"))
-            values = resource_object(result.get("statistics"))
-            for index, moment in enumerate(moments):
-                yield {
-                    **{name: groupings.get(name) for name in FLOW_GROUPS},
-                    "day": date.fromisoformat(moment[:10]),
-                    **_statistics(values, index),
-                }
+    chunk_start = start
+    while chunk_start <= end:
+        chunk_end = min(chunk_start + timedelta(days=MAX_FLOW_REPORT_DAYS - 1), end)
+        attributes = {
+            "statistics": [name for name, _ in STATISTICS],
+            "timeframe": {
+                "start": f"{chunk_start.isoformat()}T00:00:00",
+                "end": f"{chunk_end.isoformat()}T23:59:59",
+            },
+            "interval": "daily",
+            "group_by": list(FLOW_GROUPS),
+            "conversion_metric_id": metric,
+        }
+        for page in _report(client, "flow-series-reports", attributes):
+            found = page.get("date_times")
+            if not isinstance(found, list):
+                raise ValueError(
+                    "The Klaviyo flow series report returned no date_times"
+                )
+            moments = [str(moment) for moment in cast(list[object], found)]
+            for result in _results(page):
+                groupings = resource_object(result.get("groupings"))
+                values = resource_object(result.get("statistics"))
+                for index, moment in enumerate(moments):
+                    yield {
+                        **{name: groupings.get(name) for name in FLOW_GROUPS},
+                        "day": date.fromisoformat(moment[:10]),
+                        **_statistics(values, index),
+                    }
+        chunk_start = chunk_end + timedelta(days=1)

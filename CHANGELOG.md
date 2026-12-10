@@ -14,6 +14,12 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Table-level schedule routing, Klaviyo `flow_daily` fix, and per-table BigQuery jobs:
+  - Added `daily` (windowed tables excluded from sub-daily refreshes and loaded on the daily audit) and `prune_weekly` (automatically routes `Table.prunes` snapshots to the Sunday weekly audit) to `SourceDeclaration` and `Plan`.
+  - Moved `shopify_discounts.discount_codes` to the daily audit (`daily=frozenset({"discount_codes"})`), so hourly refreshes load only `discounts` while coverage waits for `discount_codes`.
+  - Moved `klaviyo.flow_daily` to an unpartitioned merge snapshot chunked to <=365 days per request, so hourly refreshes and 1-day event history backfills spend 0 flow-series requests and stay within Klaviyo's 225/day report limit.
+  - Generalized `job_per_table` to windowed sources (carrying each table's `<table>_keys` pruning snapshot and full refresh/daily-audit/weekly-audit schedules) and enabled `job_per_table=True`, `prune_weekly=True`, and per-table `schedule` overrides in `client.yaml` for `bigquery`.
+  Upgrade step: clients using `bigquery` now have one job per listed table (`bigquery_<connection>_<table>_load`) instead of `bigquery_<connection>_load`, with per-table refresh, daily audit, and Sunday weekly audit schedules starting `STOPPED`. Enable the new per-table schedules in Dagster after restarting.
 - Fix: `google_ads` `shopping_product_daily` defaults omitted
   `segments.product_item_id` values (such as unattributed Performance Max rows)
   to `""` instead of failing the load, and raises `days_per_run` to `14`.
