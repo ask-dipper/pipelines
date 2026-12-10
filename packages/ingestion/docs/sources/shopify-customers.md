@@ -120,10 +120,12 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   customers (plus any recoverable gap) from five minutes before the end of
   that day's last read, skipping while a run of the job is active, and pair
   with `shopify_customers_daily_audit_schedule`, which queues behind active
-  loads once a day to reread yesterday and today and list every customer ID
-  and accessible field (on a 300,000-customer store the full ID listing is
-  about 1,200 requests). At `daily` or `weekly`, the refresh runs both steps
-  together with no daily audit schedule.
+  loads once a day to reread yesterday and today and list every accessible
+  field. At `daily` or `weekly`, the refresh runs both steps together with no
+  daily audit schedule. At every cadence the block also adds
+  `shopify_customers_weekly_audit_schedule`, stopped at first, which alone
+  lists every customer ID, early each Sunday (on a 300,000-customer store
+  about 1,200 requests), so a deleted customer leaves raw within a week.
 - Coverage (`shopify_customers` in `pipelines.coverage`) moves to a window's
   end once `customers` has every day through it.
 

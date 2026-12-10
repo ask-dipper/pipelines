@@ -123,7 +123,9 @@ rate limit:
 - Every table except `ad_accounts` and the three id listings in
   `meta_ads_objects` is a daily-partitioned asset (`raw/<source>/<table>`) in
   the client's reporting time zone, from `history_start` through today. Those
-  four snapshots are unpartitioned and read in full by each refresh. A
+  four snapshots are unpartitioned: `ad_accounts` is read in full by each
+  daily or weekly refresh, and the three id listings only by
+  `meta_ads_objects_weekly_audit_schedule`, early each Sunday. A
   creative, image or video asset reads its parents for the day without storing
   them.
 - Each source exposes a startable `<source>_load` job
@@ -145,16 +147,19 @@ rate limit:
 | `meta_ads_hourly` | 2 | 7 |
 
 - Because Meta revises conversions for up to seven days (`7d_click`),
-  `meta_ads_insights` and `meta_ads_breakdowns` reread the last seven days and
-  today (`meta_ads_breakdowns` on every refresh; `meta_ads_insights` on its
-  daily audit when `hourly`, or on every refresh when `daily`/`weekly`). At
+  `meta_ads_insights` rereads the last seven days and today (on its daily
+  audit when `hourly`, or on every refresh when `daily`/`weekly`).
+  `meta_ads_breakdowns` rereads the last three days and today on every
+  refresh, and the last seven on `meta_ads_breakdowns_weekly_audit_schedule`,
+  early each Sunday. At
   `hourly`, `meta_ads_objects` runs a narrow incremental refresh of today's
-  updated ad objects (plus recovery) using `READ_FROM` while leaving its four
-  snapshots to `meta_ads_objects_daily_audit_schedule`; `meta_ads_insights`
+  updated ad objects (plus recovery) using `READ_FROM` while leaving
+  `ad_accounts` to `meta_ads_objects_daily_audit_schedule`; `meta_ads_insights`
   and `meta_ads_hourly` read today (day-grain) on hourly ticks and reread
   their `rerun_days` on `<source>_daily_audit_schedule`. At `daily` or `weekly`,
-  `<source>_refresh_schedule` reads snapshots and `rerun_days` directly with no
-  daily audit schedule. Every scheduled run also extends back to the earliest
+  `<source>_refresh_schedule` reads `ad_accounts` and `rerun_days` directly
+  with no daily audit schedule. Both weekly audit schedules are stopped at
+  first. Every scheduled run also extends back to the earliest
   incomplete or missed day, a bounded span at a time, so missed ticks do not
   leave silent gaps.
 - For coverage ([ADR 0041](../../../../docs/adrs/0041-publish-source-coverage-from-ingestion.md)),

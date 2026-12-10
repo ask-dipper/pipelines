@@ -140,9 +140,12 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   incomplete or missed prior day, a bounded span at a time) from five minutes
   before the end of that day's last read, skipping while a run is active, and
   pairs with `shopify_orders_daily_audit_schedule`, which queues behind active
-  loads once a day to list every `order_id` and reread yesterday and today. At
-  `daily` or `weekly`, `shopify_orders_refresh_schedule` reads both tables over
-  yesterday and today with no daily audit schedule.
+  loads once a day to reread yesterday and today. At `daily` or `weekly`,
+  `shopify_orders_refresh_schedule` reads `orders` over yesterday and today
+  with no daily audit schedule. At every cadence the block also adds
+  `shopify_orders_weekly_audit_schedule`, stopped at first, which alone lists
+  every `order_id`, early each Sunday, so a deleted order leaves raw within a
+  week.
 - Coverage (`shopify_orders` in `pipelines.coverage`) moves to a window's
   end once `orders` has every day through it. `order_ids` only removes
   deleted orders, so it does not hold coverage back.
