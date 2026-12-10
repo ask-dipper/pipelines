@@ -171,7 +171,7 @@ RECEIVERS = TableSpec(
         "read_only__receiver_id": _id("Extensiv receiver ID; merge key."),
         **_SCOPE,
         "read_only__status": _id("Receiver status: 0 open, 1 closed, 2 canceled."),
-        "read_only__receiver_type": _id("Receiver type."),
+        "read_only__receiver_type": _id("Receiver type: 0 receipt, 1 return."),
         "read_only__creation_date": _time("When the receiver was created."),
         "read_only__last_modified_date": _time(
             "When the receiver last changed; the window field."

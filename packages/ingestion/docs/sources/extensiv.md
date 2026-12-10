@@ -18,7 +18,7 @@ Three tables and their nested tables in the connection's dataset,
 | Table | Endpoint | Kind | Key |
 | --- | --- | --- | --- |
 | `orders`, `orders__items`, `orders__packages` | `GET orders` | Windowed on `read_only__last_modified_date`, when the order last changed | `read_only__order_id` |
-| `receivers`, `receivers__items` | `GET inventory/receivers` | Windowed on `read_only__last_modified_date`, when the receipt last changed | `read_only__receiver_id` |
+| `receivers`, `receivers__items` | `GET inventory/receivers?receiverType=4`, receipts and returns | Windowed on `read_only__last_modified_date`, when the receipt last changed | `read_only__receiver_id` |
 | `stock` | `GET inventory/stocksummaries` | Snapshot: each item's quantities in the facility | `item_identifier__id`, `qualifier` |
 
 Only the columns declared in `extensiv.tables` load. Every other field is

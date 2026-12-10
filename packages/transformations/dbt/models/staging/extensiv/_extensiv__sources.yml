@@ -387,7 +387,7 @@ sources:
     - name: read_only__receiver_type
       config:
         meta: {pii: false}
-      description: 'Receiver type.'
+      description: 'Receiver type: 0 receipt, 1 return.'
       data_type: bigint
     - name: read_only__status
       config:

@@ -89,9 +89,12 @@ HAL = "application/hal+json"
 # read. Extensiv refuses to sort stock, which fits on a page or two.
 SORT = {"orders": "readOnly.orderId", "receivers": "readOnly.receiverId"}
 # What a windowed list also asks for: its lines and, for orders, packages.
+# Lines come with each record; no loaded column reads their saved
+# elements. Receiver type 4 lists receipts and returns; Extensiv's default,
+# 0, leaves returns out.
 DETAIL = {
-    "orders": {"detail": "All", "itemdetail": "All"},
-    "receivers": {"detail": "All", "itemDetail": "All"},
+    "orders": {"detail": "All", "itemdetail": "None"},
+    "receivers": {"detail": "All", "itemDetail": "None", "receiverType": 4},
 }
 # The field orders and receivers are windowed on, as RQL names it.
 MODIFIED = "readOnly.lastModifiedDate"

@@ -100,8 +100,10 @@ def test_a_window_signs_in_once_and_asks_only_for_its_scope_and_days(
     assert (asked["sort"], asked["detail"], asked["itemdetail"]) == (
         "readOnly.orderId",
         "All",
-        "All",
+        "None",
     )
+    [receipts] = extensiv.asked("inventory/receivers")
+    assert (receipts["receiverType"], receipts["itemDetail"]) == ("4", "None")
     [stock] = extensiv.asked("inventory/stocksummaries")
     assert stock["rql"] == f"facilityId=={FACILITY}"
 
@@ -151,6 +153,20 @@ def test_a_window_asks_for_each_facility_day_it_touches_across_dst(
         assert asked["rql"].endswith(
             f"readOnly.lastModifiedDate=ge={low};readOnly.lastModifiedDate=lt={high}"
         )
+
+
+def test_receipts_include_returns(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    _ = FakeExtensiv().install(throttled_adapter)
+
+    _ = load(EXTENSIV, environment(tmp_path), (START, END), ["receivers"])
+
+    assert rows(
+        tmp_path,
+        f"select read_only__receiver_id, read_only__receiver_type "
+        f"from raw_extensiv_{EXTENSIV_CONNECTION}.receivers order by 1",
+    ) == [(2, 0), (4, 1)]
 
 
 def test_lists_page_past_the_last_id_read_and_never_past_the_end(

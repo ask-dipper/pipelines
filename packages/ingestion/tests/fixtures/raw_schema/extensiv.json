@@ -380,7 +380,7 @@
     },
     "read_only__receiver_type": {
       "data_type": "bigint",
-      "description": "Receiver type.",
+      "description": "Receiver type: 0 receipt, 1 return.",
       "nullable": true
     },
     "read_only__status": {

@@ -151,13 +151,14 @@ def order(
     }
 
 
-def receiver(key: int, modified: str) -> Record:
+def receiver(key: int, modified: str, kind: int = 0) -> Record:
+    """A receipt; ``kind`` 1 is a return."""
     return {
         "readOnly": {
             "receiverId": key,
             **_scope(CUSTOMER, FACILITY),
             "status": 1,
-            "receiverType": 1,
+            "receiverType": kind,
             "creationDate": local(1, 8),
             "lastModifiedDate": modified,
         },
@@ -205,7 +206,10 @@ class FakeExtensiv:
 
     def __init__(self) -> None:
         self.orders: list[Record] = [order(key, local(key)) for key in range(1, 6)]
-        self.receivers: list[Record] = [receiver(key, local(key)) for key in (2, 4)]
+        self.receivers: list[Record] = [
+            receiver(2, local(2)),
+            receiver(4, local(4), kind=1),
+        ]
         self.stock: list[Record] = [stock(41), stock(42), stock(43)]
         self.customers: list[Record] = [customer(CUSTOMER)]
         self.leak = False
@@ -276,6 +280,11 @@ class FakeExtensiv:
             "inventory/receivers": (RECEIVER_REL, self.receivers, "receiverId"),
         }[path]
         rows = [row for row in held if self._matches(row, params["rql"])]
+        if path == "inventory/receivers":
+            # Extensiv lists normal receipts unless asked for another type;
+            # 4 is every receipt and return.
+            kinds = {"0": {0}, "1": {1}, "4": {0, 1}}[params.get("receiverType", "0")]
+            rows = [row for row in rows if _read_only(row)["receiverType"] in kinds]
         if not self.unsorted:
             rows.sort(key=lambda row: int(cast(str, _read_only(row)[key])))
         return self._page(
