@@ -35,7 +35,7 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import dlt
-from analytics_client_config import SheetTab
+from analytics_client_config.sources.google_sheets import SheetTab
 from dlt.common.normalizers.naming.snake_case import NamingConvention
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource

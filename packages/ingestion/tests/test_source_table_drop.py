@@ -6,8 +6,9 @@ from pathlib import Path
 
 import dagster as dg
 import pytest
-from analytics_client_config import SheetTab, SqlTable
+from analytics_client_config import SqlTable
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
+from analytics_client_config.sources.google_sheets import SheetTab
 
 from analytics_ingestion.definitions import defs
 from analytics_ingestion.defs.source_table_drop import JOB_NAME, METADATA, job
