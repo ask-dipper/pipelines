@@ -27,6 +27,8 @@ models:
     +meta:
       owner: Analytics Platform
     staging:
+      extensiv:
+        +enabled: "{{ ',extensiv.' in ',' ~ env_var('ANALYTICS_ENABLED_SOURCES') }}"
       fairing:
         +enabled: "{{ 'fairing' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       ga4:
@@ -115,6 +117,8 @@ models:
 sources:
   analytics_toolkit:
     staging:
+      extensiv:
+        +enabled: "{{ ',extensiv.' in ',' ~ env_var('ANALYTICS_ENABLED_SOURCES') }}"
       fairing:
         +enabled: "{{ 'fairing' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       ga4:

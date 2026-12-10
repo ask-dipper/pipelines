@@ -1,6 +1,440 @@
 {
   "schema": "<DBT_NAMESPACE>_staging",
   "by_source": {
+    "extensiv": {
+      "stg_extensiv__order_items": [
+        {
+          "name": "connection",
+          "type": "varchar"
+        },
+        {
+          "name": "order_item_id",
+          "type": "bigint"
+        },
+        {
+          "name": "order_id",
+          "type": "bigint"
+        },
+        {
+          "name": "item_index",
+          "type": "bigint"
+        },
+        {
+          "name": "external_id",
+          "type": "varchar"
+        },
+        {
+          "name": "item_id",
+          "type": "bigint"
+        },
+        {
+          "name": "sku",
+          "type": "varchar"
+        },
+        {
+          "name": "unit",
+          "type": "varchar"
+        },
+        {
+          "name": "quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "original_quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "secondary_quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "is_fully_allocated",
+          "type": "boolean"
+        },
+        {
+          "name": "is_insert",
+          "type": "boolean"
+        },
+        {
+          "name": "invoice_sale_price",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "weight_lb",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "weight_kg",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "qualifier",
+          "type": "varchar"
+        }
+      ],
+      "stg_extensiv__orders": [
+        {
+          "name": "connection",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "bigint"
+        },
+        {
+          "name": "reference_number",
+          "type": "varchar"
+        },
+        {
+          "name": "external_id",
+          "type": "varchar"
+        },
+        {
+          "name": "purchase_order",
+          "type": "varchar"
+        },
+        {
+          "name": "billing_code",
+          "type": "varchar"
+        },
+        {
+          "name": "customer_id",
+          "type": "bigint"
+        },
+        {
+          "name": "facility_id",
+          "type": "bigint"
+        },
+        {
+          "name": "facility_name",
+          "type": "varchar"
+        },
+        {
+          "name": "order_status",
+          "type": "varchar"
+        },
+        {
+          "name": "is_closed",
+          "type": "boolean"
+        },
+        {
+          "name": "is_fully_allocated",
+          "type": "boolean"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "modified_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "picked_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "packed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "processed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "earliest_ship_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "ship_cancel_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "carrier",
+          "type": "varchar"
+        },
+        {
+          "name": "carrier_service",
+          "type": "varchar"
+        },
+        {
+          "name": "carrier_scac_code",
+          "type": "varchar"
+        },
+        {
+          "name": "tracking_number",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_city",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_state",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_postal_code",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_country",
+          "type": "varchar"
+        },
+        {
+          "name": "units",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "total_weight",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "total_volume",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "invoice_shipping_and_handling",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "invoice_tax",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "invoice_discount",
+          "type": "decimal(38, 9)"
+        }
+      ],
+      "stg_extensiv__packages": [
+        {
+          "name": "connection",
+          "type": "varchar"
+        },
+        {
+          "name": "package_id",
+          "type": "bigint"
+        },
+        {
+          "name": "order_id",
+          "type": "bigint"
+        },
+        {
+          "name": "package_type_id",
+          "type": "bigint"
+        },
+        {
+          "name": "package_definition",
+          "type": "varchar"
+        },
+        {
+          "name": "carton_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ucc128_sequence",
+          "type": "bigint"
+        },
+        {
+          "name": "length",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "width",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "height",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "weight",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "is_cash_on_delivery",
+          "type": "boolean"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_extensiv__receiver_items": [
+        {
+          "name": "connection",
+          "type": "varchar"
+        },
+        {
+          "name": "receive_item_id",
+          "type": "bigint"
+        },
+        {
+          "name": "receiver_id",
+          "type": "bigint"
+        },
+        {
+          "name": "item_index",
+          "type": "bigint"
+        },
+        {
+          "name": "item_id",
+          "type": "bigint"
+        },
+        {
+          "name": "sku",
+          "type": "varchar"
+        },
+        {
+          "name": "unit",
+          "type": "varchar"
+        },
+        {
+          "name": "quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "secondary_quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "location_name",
+          "type": "varchar"
+        },
+        {
+          "name": "is_on_hold",
+          "type": "boolean"
+        },
+        {
+          "name": "weight_lb",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "weight_kg",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "qualifier",
+          "type": "varchar"
+        },
+        {
+          "name": "fully_shipped_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_extensiv__receivers": [
+        {
+          "name": "connection",
+          "type": "varchar"
+        },
+        {
+          "name": "receiver_id",
+          "type": "bigint"
+        },
+        {
+          "name": "reference_number",
+          "type": "varchar"
+        },
+        {
+          "name": "purchase_order",
+          "type": "varchar"
+        },
+        {
+          "name": "customer_id",
+          "type": "bigint"
+        },
+        {
+          "name": "facility_id",
+          "type": "bigint"
+        },
+        {
+          "name": "facility_name",
+          "type": "varchar"
+        },
+        {
+          "name": "receiver_status",
+          "type": "varchar"
+        },
+        {
+          "name": "receiver_type",
+          "type": "bigint"
+        },
+        {
+          "name": "carrier",
+          "type": "varchar"
+        },
+        {
+          "name": "bill_of_lading",
+          "type": "varchar"
+        },
+        {
+          "name": "trailer_number",
+          "type": "varchar"
+        },
+        {
+          "name": "seal_number",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "modified_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "expected_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "arrived_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_extensiv__stock": [
+        {
+          "name": "connection",
+          "type": "varchar"
+        },
+        {
+          "name": "facility_id",
+          "type": "bigint"
+        },
+        {
+          "name": "item_id",
+          "type": "bigint"
+        },
+        {
+          "name": "sku",
+          "type": "varchar"
+        },
+        {
+          "name": "total_received_quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "on_hand_quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "allocated_quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "on_hold_quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "available_quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "qualifier",
+          "type": "varchar"
+        }
+      ]
+    },
     "fairing": {
       "stg_fairing__questions": [
         {

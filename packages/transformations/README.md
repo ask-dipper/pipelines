@@ -107,7 +107,7 @@ build. Loop amounts keep their own currency label.
 
 ### Sources with named connections (ADR 0067)
 
-A source marked `meta: {connections: true}`, VeraCore today, loads each named
+A source marked `meta: {connections: true}`, VeraCore and Extensiv today, loads each named
 connection in client.yaml, `<source>.<name>`, into its own dataset,
 `raw_<source>_<name>`. Its staging models read the tables through
 `union_connections('<source>', '<table>')` (`macros/connections.sql`)

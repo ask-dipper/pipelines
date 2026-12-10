@@ -45,6 +45,12 @@ SNOWFLAKE = {
     "history_start": "2024-01-01",
     "tables": {"t": None},
 }
+EXTENSIV = {
+    "customer_id": "12",
+    "facility_id": "3",
+    "time_zone": "America/New_York",
+    "history_start": "2025-01-01",
+}
 CONNECTIONS = CONNECTION_SOURCES
 
 
@@ -154,6 +160,10 @@ GOOD: list[tuple[str, Block]] = [
         {"history_start": "2025-01-01", "schedule": {"refresh": "every_30_minutes"}},
     ),
     ("sources.bigquery.<connection>", CONNECTION),
+    ("sources.extensiv.<connection>", EXTENSIV),
+    ("sources.extensiv.<connection>", EXTENSIV | {"schedule": {"refresh": "weekly"}}),
+    ("sources.extensiv.<connection>", EXTENSIV | {"time_zone": "EST5EDT"}),
+    ("sources.extensiv.<connection>", EXTENSIV | {"time_zone": "Etc/GMT-14"}),
     ("sources.snowflake.<connection>", SNOWFLAKE),
     (
         "sources.snowflake.<connection>",
@@ -212,6 +222,14 @@ BAD: list[tuple[str, Block]] = [
         },
     ),
     ("sources.google_search_console", {"site_url": "sc-domain:example.com"}),
+    ("sources.extensiv.<connection>", None),
+    ("sources.extensiv.<connection>", EXTENSIV | {"customer_id": "0"}),
+    ("sources.extensiv.<connection>", EXTENSIV | {"facility_id": "3a"}),
+    (
+        "sources.extensiv.<connection>",
+        {k: v for k, v in EXTENSIV.items() if k != "time_zone"},
+    ),
+    ("sources.extensiv.<connection>", EXTENSIV | {"schedule": {"refresh": "hourly"}}),
     ("sources.veracore.<connection>", None),
     ("sources.veracore.<connection>", {"schedule": {"refresh": "daily"}}),
     (

@@ -11,13 +11,18 @@ A row keeps only the declared columns, its objects flattened as dlt names
 them (``kit.parse.declared``), and the load fails on any other column or
 type (``kit.schema.DECLARED_ONLY``). The key and the ``required`` columns
 are not null: a record without one fails the read before anything loads.
+A list inside a record can load as a nested table, ``<name>__<child>``,
+with declared columns of its own (``nested``, ``lists`` and
+``nested_required``).
 
 Every ``rest_api`` source declares its lists this way but VeraCore, whose
-lists load nested tables and a table without a key (``veracore.tables``).
+lists include a table without a key and an unpaged list that is halved when
+refused (``veracore.tables``).
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import cast
 
 from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.sources.rest_api.typing import (
@@ -56,12 +61,34 @@ class TableSpec:
     paginator: PaginatorConfig | None = None
     # Whether dlt reads the list beside the source's others.
     parallelized: bool = False
+    # Nested tables, ``<name>__<child>``, by child: their columns, and the
+    # path to their list in the record. A list inside an object is moved to
+    # the root, so its table hangs off the root table. A record without the
+    # list, or with it null, has no child rows; any other non-list fails.
+    nested: Mapping[str, Fields] = field(default_factory=dict[str, Fields])
+    lists: Mapping[str, tuple[str, ...]] = field(
+        default_factory=dict[str, tuple[str, ...]]
+    )
+    # Columns every child row of a nested table has, such as its ID.
+    nested_required: Mapping[str, tuple[str, ...]] = field(
+        default_factory=dict[str, tuple[str, ...]]
+    )
 
     @property
     def manifest(self) -> Table:
         """The table as the source's manifest lists it."""
         return Table(
-            self.name, self.key, self.window, self.description, prunes=self.prunes
+            self.name,
+            self.key,
+            self.window,
+            self.description,
+            nested={
+                f"{self.name}__{child}": [
+                    (name, kind) for name, (kind, _) in fields.items()
+                ]
+                for child, fields in self.nested.items()
+            },
+            prunes=self.prunes,
         )
 
     def columns(self) -> TTableSchemaColumns:
@@ -69,19 +96,72 @@ class TableSpec:
         null."""
         return columns(self.fields, (*self.key, *self.required))
 
+    def nested_columns(self, child: str) -> TTableSchemaColumns:
+        """Nested table ``child``'s hints; only its ``nested_required``
+        columns are not null."""
+        return columns(self.nested[child], self.nested_required.get(child, ()))
+
     def row(self, item: object) -> Row:
-        """The declared columns of one record. A record that is not an
-        object, or lacks a key or required column, fails the read."""
+        """The declared columns of one record and its nested rows. A record
+        that is not an object, or lacks a key or required column, fails the
+        read."""
         record = json_object(item)
         if record is None:
             raise ValueError(f"{self.path} returned a record that is not an object")
-        row = declared(record, self.fields)
-        missing = [name for name in (*self.key, *self.required) if row[name] is None]
+        row = self._declared(record, self.fields, (*self.key, *self.required))
+        for child, path in self.lists.items():
+            row[child] = [
+                self._declared(
+                    entry,
+                    self.nested[child],
+                    self.nested_required.get(child, ()),
+                    child,
+                )
+                for entry in self._entries(record, path)
+            ]
+        return row
+
+    def _declared(
+        self,
+        record: dict[str, object],
+        fields: Fields,
+        required: tuple[str, ...],
+        child: str = "",
+    ) -> Row:
+        """``record``'s declared columns; ``child`` names its nested table."""
+        row = declared(record, fields)
+        missing = [name for name in required if row[name] is None]
         if missing:
+            owner = f"{child} row" if child else "record"
             raise ValueError(
-                f"{self.path} returned a record without {', '.join(missing)}"
+                f"{self.path} returned a {owner} without {', '.join(missing)}"
             )
         return row
+
+    def _entries(
+        self, record: dict[str, object], path: tuple[str, ...]
+    ) -> list[dict[str, object]]:
+        """The objects of the list at ``path``; none when it or an object on
+        the way is absent or null. A merge replaces a parent's children, so
+        any other value fails rather than reading as an empty list."""
+        malformed = ValueError(f"{self.path} returned a malformed {'.'.join(path)}")
+        found: object = record
+        for step in path:
+            if found is None:
+                return []
+            holder = json_object(found)
+            if holder is None:
+                raise malformed
+            found = holder.get(step)
+        if found is None:
+            return []
+        if not isinstance(found, list):
+            raise malformed
+        entries = [json_object(entry) for entry in cast(list[object], found)]
+        objects = [entry for entry in entries if entry is not None]
+        if len(objects) != len(entries):
+            raise malformed
+        return objects
 
 
 def resource(
@@ -114,6 +194,10 @@ def resource(
         # dlt passes a one-argument step the record alone.
         "processing_steps": [{"map": shape or spec.row}],
     }
+    if spec.nested:
+        built["nested_hints"] = {
+            child: {"columns": spec.nested_columns(child)} for child in spec.nested
+        }
     if spec.parallelized:
         built["parallelized"] = True
     return built

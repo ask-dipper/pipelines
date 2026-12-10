@@ -14,6 +14,32 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- New source: Extensiv (3PL Warehouse Manager, formerly 3PL Central), with
+  named connections, one per customer at one facility. Connection `<name>`
+  reads `extensiv_<name>.json` (`client_id`, `client_secret`,
+  `user_login_id`) and loads orders with their lines and packages, receipts
+  with their lines, and current stock into `raw_extensiv_<name>`. Its block
+  under `sources.extensiv.<name>` takes `customer_id`, `facility_id`,
+  `time_zone` and `history_start`, and staging adds six `stg_extensiv__*`
+  models. Names, streets, contact details and notes never load. See
+  [Extensiv](packages/ingestion/docs/sources/extensiv.md). Upgrade step:
+  a client with a custom pipe named `extensiv` or `extensiv_<anything>`
+  must rename it before upgrading, since those names now belong to the
+  source and the client's settings would fail to load. Rename its entry
+  under `pipes:`, its `pipes/<name>.yaml`, its `pipes/<name>.py` if it has
+  one, and its settings file `<name>.json` if it uses one.
+  The renamed pipe loads into a new `raw_<name>` dataset, so its history
+  reloads there. Point its dbt sources at the new dataset, and drop the old
+  pipe's dataset as [Pipes](packages/ingestion/docs/pipes.md) describes
+  before adding an Extensiv connection with the old name, which would
+  otherwise load into it. Other clients: none.
+- Fix: dropping a client pipe forgets only its own asset,
+  `raw/<pipe>/pipe_<pipe>_raw`, not every asset under `raw/<pipe>`, which a
+  source's named connection with the same name could share; dropping a
+  source or connection forgets only the tables under it, never a pipe asset
+  its name matches. Upgrade step: none.
+- `kit.rest.TableSpec` can declare nested lists (`nested` and `lists`),
+  which load as nested tables with declared columns. Upgrade step: none.
 - TikTok Ads loads more: the creative library's `videos` and `images`, the
   `identities` ads post as, `spark_ad_posts` (posts authorized for Spark
   Ads), an ad's image IDs in `ads__image_ids`, `ad_hourly_report`, and daily

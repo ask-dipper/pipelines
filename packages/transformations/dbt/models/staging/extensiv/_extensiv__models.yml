@@ -1,0 +1,650 @@
+models:
+- name: stg_extensiv__orders
+  description: 'Warehouse orders Extensiv holds for the connection''s customer at its facility, as last read. Times are UTC.'
+  config:
+    meta:
+      grain: One row per Extensiv order
+      key:
+      - connection
+      - order_id
+  data_tests:
+  - unique_combination:
+      name: extensiv__orders_unique_key
+      arguments:
+        columns:
+        - connection
+        - order_id
+  columns:
+  - name: connection
+    data_type: varchar
+    description: 'The Extensiv connection, the name under extensiv in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_id
+    data_type: bigint
+    description: 'Extensiv order ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: reference_number
+    data_type: varchar
+    description: 'The order''s reference number, usually the store''s order name.'
+    config:
+      meta: {pii: false}
+  - name: external_id
+    data_type: varchar
+    description: 'The order''s ID in the system that sent it.'
+    config:
+      meta: {pii: false}
+  - name: purchase_order
+    data_type: varchar
+    description: 'Purchase order number.'
+    config:
+      meta: {pii: false}
+  - name: billing_code
+    data_type: varchar
+    description: 'Billing code.'
+    config:
+      meta: {pii: false}
+  - name: customer_id
+    data_type: bigint
+    description: 'The Extensiv customer ID; always the connection''s.'
+    config:
+      meta: {pii: false}
+  - name: facility_id
+    data_type: bigint
+    description: 'The Extensiv facility ID; always the connection''s.'
+    config:
+      meta: {pii: false}
+  - name: facility_name
+    data_type: varchar
+    description: 'The facility''s name.'
+    config:
+      meta: {pii: false}
+  - name: order_status
+    data_type: varchar
+    description: 'open, closed or canceled, as last read.'
+    config:
+      meta: {pii: false}
+  - name: is_closed
+    data_type: boolean
+    description: 'Whether the order is closed.'
+    config:
+      meta: {pii: false}
+  - name: is_fully_allocated
+    data_type: boolean
+    description: 'Whether every line is allocated.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'When the order was created, UTC.'
+    config:
+      meta: {pii: false}
+  - name: modified_at
+    data_type: timestamp
+    description: 'When the order last changed, UTC.'
+    config:
+      meta: {pii: false}
+  - name: picked_at
+    data_type: timestamp
+    description: 'When picking finished, UTC.'
+    config:
+      meta: {pii: false}
+  - name: packed_at
+    data_type: timestamp
+    description: 'When packing finished, UTC.'
+    config:
+      meta: {pii: false}
+  - name: processed_at
+    data_type: timestamp
+    description: 'When the order was processed (shipped), UTC.'
+    config:
+      meta: {pii: false}
+  - name: earliest_ship_at
+    data_type: timestamp
+    description: 'The earliest ship date asked for, UTC.'
+    config:
+      meta: {pii: false}
+  - name: ship_cancel_at
+    data_type: timestamp
+    description: 'The date after which the order must not ship, UTC.'
+    config:
+      meta: {pii: false}
+  - name: carrier
+    data_type: varchar
+    description: 'Carrier, such as UPS.'
+    config:
+      meta: {pii: false}
+  - name: carrier_service
+    data_type: varchar
+    description: 'Carrier service.'
+    config:
+      meta: {pii: false}
+  - name: carrier_scac_code
+    data_type: varchar
+    description: 'Carrier SCAC code.'
+    config:
+      meta: {pii: false}
+  - name: tracking_number
+    data_type: varchar
+    description: 'Tracking number.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_city
+    data_type: varchar
+    description: 'Ship-to city.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_state
+    data_type: varchar
+    description: 'Ship-to state or province.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_postal_code
+    data_type: varchar
+    description: 'Ship-to postal code.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_country
+    data_type: varchar
+    description: 'Ship-to country.'
+    config:
+      meta: {pii: false}
+  - name: units
+    data_type: decimal(38, 9)
+    description: 'Primary units on the order.'
+    config:
+      meta: {pii: false}
+  - name: total_weight
+    data_type: decimal(38, 9)
+    description: 'Total weight.'
+    config:
+      meta: {pii: false}
+  - name: total_volume
+    data_type: decimal(38, 9)
+    description: 'Total volume.'
+    config:
+      meta: {pii: false}
+  - name: invoice_shipping_and_handling
+    data_type: decimal(38, 9)
+    description: 'Shipping and handling on the fulfillment invoice.'
+    config:
+      meta: {pii: false}
+  - name: invoice_tax
+    data_type: decimal(38, 9)
+    description: 'Tax on the fulfillment invoice.'
+    config:
+      meta: {pii: false}
+  - name: invoice_discount
+    data_type: decimal(38, 9)
+    description: 'Discount on the fulfillment invoice.'
+    config:
+      meta: {pii: false}
+- name: stg_extensiv__order_items
+  description: 'The lines of each Extensiv order, as last read.'
+  config:
+    meta:
+      grain: One row per Extensiv order line
+      key:
+      - connection
+      - order_item_id
+  data_tests:
+  - unique_combination:
+      name: extensiv__order_items_unique_key
+      arguments:
+        columns:
+        - connection
+        - order_item_id
+  columns:
+  - name: connection
+    data_type: varchar
+    description: 'The Extensiv connection, the name under extensiv in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_item_id
+    data_type: bigint
+    description: 'Extensiv order line ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_id
+    data_type: bigint
+    description: 'The Extensiv order the line belongs to.'
+    config:
+      meta: {pii: false}
+  - name: item_index
+    data_type: bigint
+    description: 'Position of the line in Extensiv''s list.'
+    config:
+      meta: {pii: false}
+  - name: external_id
+    data_type: varchar
+    description: 'The line''s ID in the system that sent it.'
+    config:
+      meta: {pii: false}
+  - name: item_id
+    data_type: bigint
+    description: 'Extensiv item ID.'
+    config:
+      meta: {pii: false}
+  - name: sku
+    data_type: varchar
+    description: 'SKU.'
+    config:
+      meta: {pii: false}
+  - name: unit
+    data_type: varchar
+    description: 'Unit, such as Each.'
+    config:
+      meta: {pii: false}
+  - name: quantity
+    data_type: decimal(38, 9)
+    description: 'Quantity ordered.'
+    config:
+      meta: {pii: false}
+  - name: original_quantity
+    data_type: decimal(38, 9)
+    description: 'Quantity first ordered, in the primary unit.'
+    config:
+      meta: {pii: false}
+  - name: secondary_quantity
+    data_type: decimal(38, 9)
+    description: 'Quantity in the secondary unit.'
+    config:
+      meta: {pii: false}
+  - name: is_fully_allocated
+    data_type: boolean
+    description: 'Whether the line is allocated.'
+    config:
+      meta: {pii: false}
+  - name: is_insert
+    data_type: boolean
+    description: 'Whether the line is an insert.'
+    config:
+      meta: {pii: false}
+  - name: invoice_sale_price
+    data_type: decimal(38, 9)
+    description: 'Sale price on the invoice.'
+    config:
+      meta: {pii: false}
+  - name: weight_lb
+    data_type: decimal(38, 9)
+    description: 'Weight in pounds.'
+    config:
+      meta: {pii: false}
+  - name: weight_kg
+    data_type: decimal(38, 9)
+    description: 'Weight in kilograms.'
+    config:
+      meta: {pii: false}
+  - name: qualifier
+    data_type: varchar
+    description: 'Item qualifier; empty when there is none.'
+    config:
+      meta: {pii: false}
+- name: stg_extensiv__packages
+  description: 'The packages each Extensiv order shipped in, as last read. A shipped order Extensiv lists without packages has none.'
+  config:
+    meta:
+      grain: One row per Extensiv package
+      key:
+      - connection
+      - package_id
+  data_tests:
+  - unique_combination:
+      name: extensiv__packages_unique_key
+      arguments:
+        columns:
+        - connection
+        - package_id
+  columns:
+  - name: connection
+    data_type: varchar
+    description: 'The Extensiv connection, the name under extensiv in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: package_id
+    data_type: bigint
+    description: 'Extensiv package ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_id
+    data_type: bigint
+    description: 'The Extensiv order the package belongs to.'
+    config:
+      meta: {pii: false}
+  - name: package_type_id
+    data_type: bigint
+    description: 'Package type ID.'
+    config:
+      meta: {pii: false}
+  - name: package_definition
+    data_type: varchar
+    description: 'Package definition, such as a box.'
+    config:
+      meta: {pii: false}
+  - name: carton_id
+    data_type: varchar
+    description: 'Carton ID, the full UCC-128 label when one is used.'
+    config:
+      meta: {pii: false}
+  - name: ucc128_sequence
+    data_type: bigint
+    description: 'Sequence number the UCC-128 carton label is built from.'
+    config:
+      meta: {pii: false}
+  - name: length
+    data_type: decimal(38, 9)
+    description: 'Length.'
+    config:
+      meta: {pii: false}
+  - name: width
+    data_type: decimal(38, 9)
+    description: 'Width.'
+    config:
+      meta: {pii: false}
+  - name: height
+    data_type: decimal(38, 9)
+    description: 'Height.'
+    config:
+      meta: {pii: false}
+  - name: weight
+    data_type: decimal(38, 9)
+    description: 'Weight.'
+    config:
+      meta: {pii: false}
+  - name: is_cash_on_delivery
+    data_type: boolean
+    description: 'Whether it ships cash on delivery.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'When the package was created, UTC.'
+    config:
+      meta: {pii: false}
+- name: stg_extensiv__receivers
+  description: 'Receipts of stock into the connection''s facility for its customer, as last read. Times are UTC.'
+  config:
+    meta:
+      grain: One row per Extensiv receiver
+      key:
+      - connection
+      - receiver_id
+  data_tests:
+  - unique_combination:
+      name: extensiv__receivers_unique_key
+      arguments:
+        columns:
+        - connection
+        - receiver_id
+  columns:
+  - name: connection
+    data_type: varchar
+    description: 'The Extensiv connection, the name under extensiv in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: receiver_id
+    data_type: bigint
+    description: 'Extensiv receiver ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: reference_number
+    data_type: varchar
+    description: 'Reference number.'
+    config:
+      meta: {pii: false}
+  - name: purchase_order
+    data_type: varchar
+    description: 'Purchase order number.'
+    config:
+      meta: {pii: false}
+  - name: customer_id
+    data_type: bigint
+    description: 'The Extensiv customer ID; always the connection''s.'
+    config:
+      meta: {pii: false}
+  - name: facility_id
+    data_type: bigint
+    description: 'The Extensiv facility ID; always the connection''s.'
+    config:
+      meta: {pii: false}
+  - name: facility_name
+    data_type: varchar
+    description: 'The facility''s name.'
+    config:
+      meta: {pii: false}
+  - name: receiver_status
+    data_type: varchar
+    description: 'open, closed or canceled, as last read.'
+    config:
+      meta: {pii: false}
+  - name: receiver_type
+    data_type: bigint
+    description: 'Receiver type: 0 receipt, 1 return.'
+    config:
+      meta: {pii: false}
+  - name: carrier
+    data_type: varchar
+    description: 'Inbound carrier.'
+    config:
+      meta: {pii: false}
+  - name: bill_of_lading
+    data_type: varchar
+    description: 'Bill of lading.'
+    config:
+      meta: {pii: false}
+  - name: trailer_number
+    data_type: varchar
+    description: 'Trailer number.'
+    config:
+      meta: {pii: false}
+  - name: seal_number
+    data_type: varchar
+    description: 'Seal number.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'When the receiver was created, UTC.'
+    config:
+      meta: {pii: false}
+  - name: modified_at
+    data_type: timestamp
+    description: 'When the receiver last changed, UTC.'
+    config:
+      meta: {pii: false}
+  - name: expected_at
+    data_type: timestamp
+    description: 'When the shipment was expected, UTC.'
+    config:
+      meta: {pii: false}
+  - name: arrived_at
+    data_type: timestamp
+    description: 'When the shipment arrived, UTC.'
+    config:
+      meta: {pii: false}
+- name: stg_extensiv__receiver_items
+  description: 'The lines of each Extensiv receiver, as last read.'
+  config:
+    meta:
+      grain: One row per Extensiv receive line
+      key:
+      - connection
+      - receive_item_id
+  data_tests:
+  - unique_combination:
+      name: extensiv__receiver_items_unique_key
+      arguments:
+        columns:
+        - connection
+        - receive_item_id
+  columns:
+  - name: connection
+    data_type: varchar
+    description: 'The Extensiv connection, the name under extensiv in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: receive_item_id
+    data_type: bigint
+    description: 'Extensiv receive line ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: receiver_id
+    data_type: bigint
+    description: 'The Extensiv receiver the line belongs to.'
+    config:
+      meta: {pii: false}
+  - name: item_index
+    data_type: bigint
+    description: 'Position of the line in Extensiv''s list.'
+    config:
+      meta: {pii: false}
+  - name: item_id
+    data_type: bigint
+    description: 'Extensiv item ID.'
+    config:
+      meta: {pii: false}
+  - name: sku
+    data_type: varchar
+    description: 'SKU.'
+    config:
+      meta: {pii: false}
+  - name: unit
+    data_type: varchar
+    description: 'Unit, such as Each.'
+    config:
+      meta: {pii: false}
+  - name: quantity
+    data_type: decimal(38, 9)
+    description: 'Quantity received.'
+    config:
+      meta: {pii: false}
+  - name: secondary_quantity
+    data_type: decimal(38, 9)
+    description: 'Quantity in the secondary unit.'
+    config:
+      meta: {pii: false}
+  - name: location_name
+    data_type: varchar
+    description: 'Where the stock was put away.'
+    config:
+      meta: {pii: false}
+  - name: is_on_hold
+    data_type: boolean
+    description: 'Whether the line is on hold.'
+    config:
+      meta: {pii: false}
+  - name: weight_lb
+    data_type: decimal(38, 9)
+    description: 'Weight in pounds.'
+    config:
+      meta: {pii: false}
+  - name: weight_kg
+    data_type: decimal(38, 9)
+    description: 'Weight in kilograms.'
+    config:
+      meta: {pii: false}
+  - name: qualifier
+    data_type: varchar
+    description: 'Item qualifier; empty when there is none.'
+    config:
+      meta: {pii: false}
+  - name: fully_shipped_at
+    data_type: timestamp
+    description: 'When the received stock had all shipped, UTC.'
+    config:
+      meta: {pii: false}
+- name: stg_extensiv__stock
+  description: 'Each item''s stock in the connection''s facility when last read; each load replaces it in full.'
+  config:
+    meta:
+      grain: One row per Extensiv item and qualifier
+      key:
+      - connection
+      - item_id
+      - qualifier
+  data_tests:
+  - unique_combination:
+      name: extensiv__stock_unique_key
+      arguments:
+        columns:
+        - connection
+        - item_id
+        - qualifier
+  columns:
+  - name: connection
+    data_type: varchar
+    description: 'The Extensiv connection, the name under extensiv in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: facility_id
+    data_type: bigint
+    description: 'The Extensiv facility ID; always the connection''s.'
+    config:
+      meta: {pii: false}
+  - name: item_id
+    data_type: bigint
+    description: 'Extensiv item ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: sku
+    data_type: varchar
+    description: 'SKU.'
+    config:
+      meta: {pii: false}
+  - name: total_received_quantity
+    data_type: decimal(38, 9)
+    description: 'Quantity ever received.'
+    config:
+      meta: {pii: false}
+  - name: on_hand_quantity
+    data_type: decimal(38, 9)
+    description: 'Quantity in the building.'
+    config:
+      meta: {pii: false}
+  - name: allocated_quantity
+    data_type: decimal(38, 9)
+    description: 'Quantity allocated to orders.'
+    config:
+      meta: {pii: false}
+  - name: on_hold_quantity
+    data_type: decimal(38, 9)
+    description: 'Quantity on hold.'
+    config:
+      meta: {pii: false}
+  - name: available_quantity
+    data_type: decimal(38, 9)
+    description: 'Quantity free to allocate.'
+    config:
+      meta: {pii: false}
+  - name: qualifier
+    data_type: varchar
+    description: 'Item qualifier; empty when there is none.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
