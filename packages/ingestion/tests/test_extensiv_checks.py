@@ -10,6 +10,7 @@ import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.extensiv import source as extensiv_source
+from analytics_ingestion.extensiv.tables import CUSTOMER_REL
 from analytics_ingestion.kit.windowed import load
 from tests.conftest import ThrottledAdapter
 from tests.extensiv_fakes import (
@@ -196,6 +197,21 @@ def test_a_customer_count_that_is_not_a_number_reads_no_stock(
 ) -> None:
     extensiv = FakeExtensiv().install(throttled_adapter)
     extensiv.customer_total = True  # Equal to 1 in Python.
+
+    with pytest.raises(PipelineStepFailed, match="stock is not read"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+    assert extensiv.asked("inventory/stocksummaries") == []
+
+
+def test_a_customer_id_that_rounds_to_this_one_reads_no_stock(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    # A float decode rounds this to the connection's customer.
+    found = f'[{{"readOnly": {{"customerId": {CUSTOMER}.0000000000000001}}}}]'
+    extensiv.customer_json = (
+        f'{{"totalResults": 1, "_embedded": {{"{CUSTOMER_REL}": {found}}}}}'
+    )
 
     with pytest.raises(PipelineStepFailed, match="stock is not read"):
         _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])

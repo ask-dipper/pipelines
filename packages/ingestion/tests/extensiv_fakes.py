@@ -231,6 +231,7 @@ class FakeExtensiv:
         self.empty_past_end = False
         self.ignores_range = False
         self.customer_total: object = None
+        self.customer_json = ""
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.headers: list[str] = []
         self.logins: list[tuple[str, Record]] = []
@@ -272,6 +273,8 @@ class FakeExtensiv:
         self.headers.append(str(request.headers.get("Authorization")))
         if path in self.refused:
             return 403, json.dumps({"Message": "Forbidden"})
+        if path == "customers" and self.customer_json:
+            return 200, self.customer_json
         if path == "customers":
             return 200, json.dumps(
                 {

@@ -32,7 +32,7 @@ def require_sole_customer(client: Session, token: str, customer: int) -> None:
     )
     if not response.ok:
         raise ValueError(f"Extensiv customers failed: HTTP {response.status_code}")
-    body = json_object(cast(object, response.json())) or {}
+    body = json_object(cast(object, exact_numbers(response).json())) or {}
     embedded = json_object(body.get("_embedded")) or {}
     found = embedded.get(CUSTOMER_REL)
     records = cast(list[object], found) if isinstance(found, list) else []

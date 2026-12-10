@@ -1,6 +1,6 @@
 """Extensiv reads one window through dlt's REST source, against an offline fake."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
@@ -382,6 +382,26 @@ def test_reading_a_window_twice_gives_the_same_rows(
 
     assert counts(tmp_path) == first
     assert all(count for count in first.values())
+
+
+def test_a_reread_order_replaces_its_row_and_packages_and_keeps_the_rest(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    env = environment(tmp_path)
+    _ = load(EXTENSIV, env, (START, END))
+    read_only = cast(Record, extensiv.orders[0]["readOnly"])
+    read_only.update(status=2, lastModifiedDate=local(9), packages=[])
+
+    _ = load(EXTENSIV, env, (END - timedelta(days=2), END))
+
+    schema = f"raw_extensiv_{EXTENSIV_CONNECTION}"
+    assert rows(
+        tmp_path,
+        f"select o.read_only__order_id, o.read_only__status, count(p._dlt_id) "
+        f"from {schema}.orders o left join {schema}.orders__packages p "
+        "on p._dlt_parent_id = o._dlt_id group by 1, 2 order by 1",
+    ) == [(1, 2, 0), (2, 1, 1), (3, 1, 1), (4, 1, 1), (5, 1, 1)]
 
 
 def test_a_refused_sign_in_names_no_secret(
