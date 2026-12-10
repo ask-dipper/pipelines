@@ -293,7 +293,9 @@ class FakeExtensiv:
 
     def _holds(self, row: Record, rql: str) -> bool:
         """Whether stock ``row`` is in the facility and item range ``rql`` names."""
-        item = int(cast(str, cast(Record, row["itemIdentifier"])["id"]))
+        found = cast(Record, row["itemIdentifier"])["id"]
+        # A row with no item ID falls in no range, only in the facility's all.
+        item = -1 if found is None else int(cast(str, found))
         bounds = {"ge": item, "lt": item + 1}
         for term in rql.split(";"):
             field, _, value = term.partition("==")

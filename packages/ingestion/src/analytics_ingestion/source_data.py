@@ -129,7 +129,9 @@ def pipe_owned(pipe: str) -> Owned:
     """What client pipe ``pipe`` owns."""
     datasets = (pipe_dataset(pipe), check_dataset(pipe))
     resource = pipe_resource_tag(pipe)
-    return Owned(pipe, pipe, datasets, None, resource, ("raw", pipe), pipe=True)
+    # Its one asset; a source's named connections can share raw/<pipe>.
+    asset = ("raw", pipe, f"pipe_{pipe}_raw")
+    return Owned(pipe, pipe, datasets, None, resource, asset, pipe=True)
 
 
 def local_warehouse(env: Mapping[str, str]) -> Path:

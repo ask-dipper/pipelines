@@ -5,16 +5,17 @@ keeps that staging until its last connection goes."""
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import dagster as dg
 import dlt
 import duckdb
 import pytest
 
 from analytics_ingestion import source_data
-from analytics_ingestion.defs.source_drop import job
+from analytics_ingestion.defs.source_drop import job, wipe
 from analytics_ingestion.kit.coverage import publish
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.writes import open_writes
-from analytics_ingestion.source_data import Owned, drop_source, owned
+from analytics_ingestion.source_data import Owned, drop_source, owned, pipe_owned
 from tests.dagster_runs import report
 from tests.source_environment import write_environment
 from tests.test_kit_coverage import NOON
@@ -205,3 +206,15 @@ def _warehouse_drop(
     monkeypatch.setattr(source_data, "drop_staging", staging)
     _ = drop_source(env, what)
     return where.staging
+
+
+def test_a_pipe_wipe_leaves_a_connection_under_its_name() -> None:
+    """A pipe named like a source shares the raw/<name> prefix of the
+    source's connections, so a pipe wipes only its own asset."""
+    pipe, east = ["raw", "extensiv", "pipe_extensiv_raw"], ["raw", "extensiv", "east"]
+    with dg.instance_for_test() as instance:
+        for key in (pipe, [*east, "orders"]):
+            instance.report_runless_asset_event(dg.AssetMaterialization(key))
+
+        assert wipe(instance, pipe_owned("extensiv")) == ["/".join(pipe)]
+        assert instance.get_asset_keys() == [dg.AssetKey([*east, "orders"])]

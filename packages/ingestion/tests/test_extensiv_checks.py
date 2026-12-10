@@ -131,7 +131,38 @@ def test_stock_past_a_page_of_one_item_fails(
     for row, qualifier in zip(extensiv.stock, "abc", strict=True):
         row["qualifier"] = qualifier
 
-    with pytest.raises(PipelineStepFailed, match="more than a page of item 41"):
+    with pytest.raises(PipelineStepFailed, match=r"more than a page of item \[41\]"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+
+def test_one_item_filling_a_page_splits_off_from_the_next(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A first page of one item doesn't show that item fills more than a
+    page; an item after it may be on the next."""
+    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    extensiv.stock = [stock(41), stock(41), stock(42)]
+    extensiv.stock[1]["qualifier"] = "b"
+
+    report = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+    assert report["stock_rows"] == 3
+
+
+def test_stock_without_an_item_id_fails_before_a_split(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A row with no ID falls in no item range, so a split would drop it."""
+    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    cast(Record, extensiv.stock[0]["itemIdentifier"])["id"] = None
+
+    with pytest.raises(PipelineStepFailed, match="stock row without its item ID"):
         _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
 
 

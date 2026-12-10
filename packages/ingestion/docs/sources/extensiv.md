@@ -79,10 +79,11 @@ the secret.
   number would shift when an item leaves or joins mid-read. So stock is
   read in item-ID ranges (`itemId=ge=<id>;itemId=lt=<id>`) of at most one
   page each: the first answer covers every ID, and a range holding more than
-  a page splits at the middle ID of the page it sent until each part fits.
-  Each range is one answer, so an item there throughout the read is never
-  skipped. More than a page of one item, or an item outside the range asked
-  for, fails the read. Pages load as they arrive; a failed check fails the
+  a page splits at the middle ID of the page it sent, or around its one ID,
+  until each part fits. Each range is one answer, so an item there
+  throughout the read is never skipped. More than a page of one item, a row
+  without an item ID in a range that must split, or an item outside the
+  range asked for, fails the read. Pages load as they arrive; a failed check fails the
   read before stock is replaced. Neither asks for the empty page after the
   last. A page with fewer or more rows than `totalResults` promises, or a
   record sent twice in a read, fails the read.

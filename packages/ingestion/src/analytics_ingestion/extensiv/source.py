@@ -337,14 +337,16 @@ def _stock_ranges(
 ) -> Iterator[list[object]]:
     """The facility's stock, one answer per item-ID range ``[low, high)``,
     lowest first. A range holding more than a page splits at the middle ID
-    of the page it sent, so each part is narrower, until every range fits
-    one page. A range of one item can't split, so more than a page of one
-    item fails, as does an item outside the range asked for."""
+    of the page it sent, or around its one ID, so each part is narrower,
+    until every range fits one page. More than a page of one item fails, as
+    does a row without an item ID, which no range holds, or an item outside
+    the range asked for."""
     ranges: list[tuple[int | None, int | None]] = [(None, None)]
     while ranges:
         low, high = ranges.pop()
         records, total = _stock_page(client, bearer(), facility, (low, high))
-        ids = sorted({key for key, _ in map(_stock_key, records) if key is not None})
+        keys = [key for key, _ in map(_stock_key, records)]
+        ids = sorted({key for key in keys if key is not None})
         if ids and not (
             (low is None or ids[0] >= low) and (high is None or ids[-1] < high)
         ):
@@ -356,14 +358,16 @@ def _stock_ranges(
                     f"sent {len(records)}"
                 )
             yield records
-            continue
-        if len(ids) < 2:
-            raise ValueError(
-                f"Extensiv has more than a page of item {ids[0] if ids else None} "
-                "stock, which an item range can't split"
-            )
-        middle = ids[len(ids) // 2]
-        ranges += [(middle, high), (low, middle)]
+        elif None in keys:
+            # A split would drop it; a loaded page fails on it as it's shaped.
+            raise ValueError("Extensiv sent a stock row without its item ID")
+        elif len(ids) > 1:
+            ranges += [(ids[len(ids) // 2], high), (low, ids[len(ids) // 2])]
+        elif ids and (low, high) != (one := ids[0], one + 1):
+            parts = [(one + 1, high), (one, one + 1), (low, one)]
+            ranges += [(a, b) for a, b in parts if a is None or b is None or a < b]
+        else:
+            raise ValueError(f"Extensiv has more than a page of item {ids} stock")
 
 
 def _stock_page(

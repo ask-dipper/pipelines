@@ -33,6 +33,10 @@ first whether an upgrade needs any step.
   pipe's dataset as [Pipes](packages/ingestion/docs/pipes.md) describes
   before adding an Extensiv connection with the old name, which would
   otherwise load into it. Other clients: none.
+- Fix: dropping a client pipe forgets only its own asset,
+  `raw/<pipe>/pipe_<pipe>_raw`, not every asset under `raw/<pipe>`, which a
+  source's named connection with the same name could share. Upgrade step:
+  none.
 - `kit.rest.TableSpec` can declare nested lists (`nested` and `lists`),
   which load as nested tables with declared columns. Upgrade step: none.
 - Fix: `google_ads` `shopping_product_daily` defaults omitted
