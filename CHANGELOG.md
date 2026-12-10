@@ -29,7 +29,10 @@ first whether an upgrade needs any step.
   under `pipes:`, its `pipes/<name>.yaml`, its `pipes/<name>.py` if it has
   one, and its settings file `<name>.json` if it uses one.
   The renamed pipe loads into a new `raw_<name>` dataset, so its history
-  reloads there. Other clients: none.
+  reloads there. Point its dbt sources at the new dataset, and drop the old
+  pipe's dataset as [Pipes](packages/ingestion/docs/pipes.md) describes
+  before adding an Extensiv connection with the old name, which would
+  otherwise load into it. Other clients: none.
 - `kit.rest.TableSpec` can declare nested lists (`nested` and `lists`),
   which load as nested tables with declared columns. Upgrade step: none.
 
