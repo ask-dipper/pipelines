@@ -134,7 +134,7 @@ def test_klaviyo_flow_daily_is_snapshot_and_chunks_multi_year_requests(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``flow_daily`` is unpartitioned (0 requests during 1-day event backfills
-    or hourly refreshes) and chunks long spans to <=365 days per request (#339)."""
+    or hourly refreshes) and chunks long spans to <=60 days per request (#339)."""
     assert KLAVIYO.table("flow_daily").windowed is False
     klaviyo = fake_klaviyo(monkeypatch)
     span = (datetime(2025, 1, 1, 7, tzinfo=UTC), datetime(2026, 2, 5, 7, tzinfo=UTC))
@@ -142,13 +142,17 @@ def test_klaviyo_flow_daily_is_snapshot_and_chunks_multi_year_requests(
     _ = load(KLAVIYO, klaviyo_env(tmp_path), span, ["flow_daily"])
 
     posted = klaviyo.posted()
-    assert len(posted) == 2
+    assert len(posted) == 7
     assert posted[0]["timeframe"] == {
         "start": "2025-01-01T00:00:00",
-        "end": "2025-12-31T23:59:59",
+        "end": "2025-03-01T23:59:59",
     }
     assert posted[1]["timeframe"] == {
-        "start": "2026-01-01T00:00:00",
+        "start": "2025-03-02T00:00:00",
+        "end": "2025-04-30T23:59:59",
+    }
+    assert posted[-1]["timeframe"] == {
+        "start": "2025-12-27T00:00:00",
         "end": "2026-02-04T23:59:59",
     }
 

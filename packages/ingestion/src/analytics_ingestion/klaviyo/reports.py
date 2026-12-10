@@ -203,8 +203,8 @@ FLOW_GROUPS = (
 )
 
 
-# Klaviyo's flow-series report accepts at most a year per request.
-MAX_FLOW_REPORT_DAYS = 365
+# Klaviyo refuses a daily flow series longer than 60 days per request.
+MAX_FLOW_REPORT_DAYS = 60
 
 
 def flow_daily(
