@@ -80,7 +80,11 @@ Every source also needs:
   ([ADR 0069](../../../docs/adrs/0069-give-named-connections-to-connectors.md));
   `SOURCE_NAMES`, `CONNECTORS`, `CONNECTION_CONNECTORS`, and `Sources.enabled`
   follow from the discovered declarations. A declaration whose block needs
-  more than a first day also gives a `sample` block. The test clients that
+  more than a first day defines its settings type and parser in the same
+  module, beside the schema, and also gives a `sample` block. A weekly
+  audit or a history trim is a flag on the declaration (`weekly_audit`,
+  `history_trim`); the parser and schema are handed the audit times that
+  follow. The test clients that
   list every source are built from the samples: `SOURCES` in
   `tests/source_environment.py` here, and transformations'
   `tests/client-all-sources.yaml`, which

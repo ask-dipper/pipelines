@@ -14,7 +14,10 @@ The [sample client](../../examples/sample-client/README.md) has a complete `clie
 | `pipes.py` | The client's own pipes that load on a schedule ([ADR 0050](../../docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)) |
 | `pipe_repository.py` | Checks the client repository’s commit history for pipe names, including pipes since removed. `load` retains the repository path and pipes folder for this lookup; `parse` has no repository. |
 | `platform.py` | Settings around the sources: failed-run alerts, dbt builds and how many days of history a DuckLake keeps ([ADR 0078](../../docs/adrs/0078-keep-a-week-of-ducklake-history.md)) |
-| `tables.py` | The tables a connection lists: BigQuery and Snowflake tables and Google Sheets tabs |
+| `sources/` | One module per connector declaring each of its sources' blocks: the settings type, its parser and its JSON Schema side by side ([ADR 0070](../../docs/adrs/0070-declare-each-source-once-in-each-package.md)). `sources/__init__.py` holds `SourceDeclaration`, which works out a source's lane and audit times once (`rules`) and hands them to both |
+| `options.py` | The blocks several connectors' sources share: `Windowed` and `Refreshed` |
+| `connections.py` | Reading named connections and the tables one lists, whatever the connector |
+| `tables.py` | A table of a SQL connection (`SqlTable`), shared by the connectors that read a SQL warehouse |
 | `migrations.py` | Canonical raw dataset/target names and resolution of the ordered renames in each source's `legacy_raw_schemas`, including `<connection>` templates (`SchemaRename`, `renames_for_source`, `renames_for_config`, `migration_fingerprint`) |
 | `legacy_state.py` | Payload-free detection of pending legacy dlt load packages and atomic status-file helpers (`pending_legacy_roots`, `pending_migration_sources`, `write_pending_status`, `read_pending_status`) |
 | `run_tags.py` | The run and job tags every code location spells the same way |

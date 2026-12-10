@@ -7,12 +7,8 @@ from datetime import date
 import pytest
 
 from analytics_client_config import (
-    BigQueryConnection,
     ConfigError,
     Refresh,
-    SheetsConnection,
-    SheetTab,
-    SnowflakeConnection,
     SqlTable,
     Windowed,
     parse,
@@ -54,7 +50,7 @@ def test_each_connection_parses_its_tables() -> None:
     assert config.enabled("bigquery.goodday")
     assert config.enabled("snowflake.heap")
     assert config.sources.connections_of(bigquery.SOURCE) == {
-        "goodday": BigQueryConnection(
+        "goodday": bigquery.BigQueryConnection(
             project="vendor-project",
             dataset="exports",
             billing_project="billing-project",
@@ -68,7 +64,7 @@ def test_each_connection_parses_its_tables() -> None:
         )
     }
     assert config.sources.connections_of(snowflake.SOURCE) == {
-        "heap": SnowflakeConnection(
+        "heap": snowflake.SnowflakeConnection(
             database="HEAP_SHARE",
             schema="main",
             warehouse="LOADING",
@@ -214,7 +210,9 @@ def test_google_sheets_lists_each_group_of_tabs_by_name() -> None:
     config = parse(MINIMAL + "sources:\n" + SHEETS.format(name="c"))
 
     assert config.sources.connections_of(google_sheets.SOURCE) == {
-        "c": SheetsConnection(None, {"t": SheetTab("t", "s", 0)})
+        "c": google_sheets.SheetsConnection(
+            None, {"t": google_sheets.SheetTab("t", "s", 0)}
+        )
     }
     assert config.sources.enabled == ("google_sheets.c",)
 
@@ -314,7 +312,7 @@ def test_two_tabs_that_would_share_a_job_name_are_refused() -> None:
         match=(
             r"^client\.yaml: sources\.google_sheets\.c_d\.tables\.products and "
             r"sources\.google_sheets\.c\.tables\.d_products share the name "
-            r"c_d_products, which names each tab's job and schedule; rename one$"
+            r"c_d_products, which names each table's job and schedule; rename one$"
         ),
     ):
         _ = parse(MINIMAL + clash, "client.yaml")

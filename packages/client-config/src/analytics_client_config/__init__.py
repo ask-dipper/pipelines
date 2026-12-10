@@ -19,12 +19,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
-from analytics_client_config.connections import (
-    BigQueryConnection,
-    SheetsConnection,
-    SnowflakeConnection,
-    connections,
-)
+from analytics_client_config.connections import connections
 from analytics_client_config.environments import ENVIRONMENTS, RUNTIME_ENVIRONMENTS
 from analytics_client_config.lanes import CADENCES, FASTEST, Cadence, Lane
 from analytics_client_config.legacy_state import (
@@ -43,12 +38,7 @@ from analytics_client_config.migrations import (
     renames_for_config,
     renames_for_source,
 )
-from analytics_client_config.options import (
-    LoopReturns,
-    Refreshed,
-    ShopifyCustomers,
-    Windowed,
-)
+from analytics_client_config.options import Refreshed, Windowed
 from analytics_client_config.pipe_repository import PipeRepository
 from analytics_client_config.pipes import Pipe, parse_pipes
 from analytics_client_config.platform import (
@@ -75,7 +65,7 @@ from analytics_client_config.sources import (
     SourceDeclaration,
     SourceRegistry,
 )
-from analytics_client_config.tables import SheetTab, SqlTable, captures_table
+from analytics_client_config.tables import SqlTable, captures_table
 
 CONFIG_VARIABLE = "ANALYTICS_CLIENT_CONFIG"
 DEFAULT_PATH = Path("/etc/analytics/client.yaml")
@@ -180,14 +170,14 @@ def _sources(reader: Reader, registry: SourceRegistry) -> Sources:
     for name, declaration in registry.declarations.items():
         if declaration.takes_connections:
             found = connections(
-                reader.child(name), declaration.parse, declaration.flat_settings
+                reader.child(name), declaration.read, declaration.flat_settings
             )
             if declaration.check_connections is not None:
                 declaration.check_connections(reader.child(name), found)
             parsed[name] = found
         else:
             parsed[name] = (
-                declaration.parse(reader.child(name)) if reader.has(name) else None
+                declaration.read(reader.child(name)) if reader.has(name) else None
             )
     return Sources(options=parsed, registry=registry)
 
@@ -309,23 +299,17 @@ __all__ = [
     "Audit",
     "AuditSlot",
     "Audits",
-    "BigQueryConnection",
     "Cadence",
     "ClientConfig",
     "ConfigError",
     "Dbt",
     "DuckLakeSettings",
     "Lane",
-    "LoopReturns",
     "Pipe",
     "Refresh",
     "Refreshed",
     "SchemaRename",
-    "ShopifyCustomers",
-    "SheetTab",
-    "SheetsConnection",
     "SlackAlerts",
-    "SnowflakeConnection",
     "SourceDeclaration",
     "SourceRegistry",
     "Sources",

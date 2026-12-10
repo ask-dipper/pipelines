@@ -14,6 +14,16 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Breaking for code that imports `analytics_client_config`: the settings types
+  of single connectors moved out of the package root into the connector's
+  module. Import `BigQueryConnection` from `analytics_client_config.sources.bigquery`,
+  `SnowflakeConnection` from `.sources.snowflake`, `SheetsConnection` and
+  `SheetTab` from `.sources.google_sheets`, `LoopReturns` from
+  `.sources.loop_returns` and `ShopifyCustomers` from `.sources.shopify`.
+  `weekly_windowed_source` is now `windowed_source(..., weekly_audit=True)`, and a
+  `SourceDeclaration`'s `parse` and `schema` take the `Rules` the declaration
+  derives from its lane and flags (#343, #344). client.yaml and `contract.json`
+  are unchanged. Upgrade step: none.
 - Fix: `google_ads` `shopping_product_daily` defaults omitted
   `segments.product_item_id` values (such as unattributed Performance Max rows)
   to `""` instead of failing the load, and raises `days_per_run` to `14`.

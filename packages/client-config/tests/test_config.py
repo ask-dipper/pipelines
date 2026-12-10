@@ -5,10 +5,8 @@ import pytest
 
 from analytics_client_config import (
     ConfigError,
-    LoopReturns,
     Refresh,
     Refreshed,
-    ShopifyCustomers,
     SlackAlerts,
     Windowed,
     load,
@@ -162,7 +160,7 @@ def test_full_file_parses_every_setting() -> None:
     assert config.sources.get(shopify.ORDERS) == Windowed(
         date(2023, 3, 15), Refresh("every_5_minutes")
     )
-    assert config.sources.get(shopify.CUSTOMERS) == ShopifyCustomers(
+    assert config.sources.get(shopify.CUSTOMERS) == shopify.ShopifyCustomers(
         date(2024, 2, 1),
         Refresh("daily"),
         collect_tax_id=True,
@@ -174,7 +172,7 @@ def test_full_file_parses_every_setting() -> None:
     assert config.sources.get(klaviyo.SOURCE) == Windowed(
         date(2024, 6, 1), Refresh("daily")
     )
-    assert config.sources.get(loop_returns.SOURCE) == LoopReturns(
+    assert config.sources.get(loop_returns.SOURCE) == loop_returns.LoopReturns(
         "gid://shopify/Shop/123", date(2024, 6, 1), Refresh("hourly")
     )
     assert config.sources.get(tiktok_ads.SOURCE) == Windowed(

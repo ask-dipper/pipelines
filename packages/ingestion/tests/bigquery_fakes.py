@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from analytics_client_config import BigQueryConnection, SqlTable
+from analytics_client_config import SqlTable
+from analytics_client_config.sources.bigquery import BigQueryConnection
 
 from analytics_ingestion.bigquery import source as module
 from analytics_ingestion.kit.windowed import WindowedSource
