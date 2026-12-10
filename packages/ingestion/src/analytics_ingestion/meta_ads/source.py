@@ -372,16 +372,18 @@ def meta_ads(
 
     def lookup(table: str, ids: Collection[str], fields: Fields) -> list[Row]:
         if table == "ad_images":
-            found = [
-                record(row, "an ad image")
-                for page in pages(
-                    "adimages",
-                    {"hashes": json.dumps(list(ids)), "fields": ",".join(fields)},
-                )
-                for row in page
-            ]
-            return [keep(row, fields) for row in found]
-        return [keep(row, fields) for row in by_id(client, table, ids, fields)]
+            edge, filter_param = "adimages", {"hashes": json.dumps(list(ids))}
+        elif table == "ad_videos":
+            query = [{"field": "id", "operator": "IN", "value": list(ids)}]
+            edge, filter_param = "advideos", {"filtering": json.dumps(query)}
+        else:
+            return [keep(row, fields) for row in by_id(client, table, ids, fields)]
+        params: Row = {**filter_param, "fields": ",".join(fields)}
+        return [
+            keep(record(row, f"a {table} row"), fields)
+            for page in pages(edge, params)
+            for row in page
+        ]
 
     builders: dict[str, Callable[[], list[DltResource]]] = {
         OBJECTS_SOURCE: lambda: _object_resources(account, pages, lookup, window),

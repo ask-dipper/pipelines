@@ -113,6 +113,10 @@ def fixture() -> Meta:
                 {"id": "1234:abc", "hash": "abc", "name": "blanket.jpg", "width": 1080},
                 {"id": "1234:old", "hash": "old", "name": "unused.jpg"},
             ],
+            "advideos": [
+                {"id": "v1", "title": "Blanket reel", "length": 15.2},
+                {"id": "v_old", "title": "Unused reel", "length": 5.0},
+            ],
             "insights": [
                 insight("101", "2026-10-30"),
                 insight("102", "2026-10-30", "0.50"),
@@ -127,7 +131,6 @@ def fixture() -> Meta:
                 "image_hash": "abc",
                 "video_id": "v1",
             },
-            "v1": {"id": "v1", "title": "Blanket reel", "length": 15.2},
         },
     )
 

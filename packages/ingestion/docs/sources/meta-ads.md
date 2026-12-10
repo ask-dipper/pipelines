@@ -90,11 +90,13 @@ writes `ad_accounts`.
   `effective_status` `DELETED` when the latest listing left it out and it
   was last read before that listing began. Its row stays, because insights
   still name it.
-- **Creatives, images and videos** are looked up by id through the window's
-  ads, fifty at a time (`?ids=` and `adimages?hashes=`). Changing an ad's
-  creative changes the ad, so the window finds every creative newly in use.
-  One unreadable id fails Meta's whole lookup, so the lookup is asked again
-  one id at a time and an id Meta will not show this token is skipped.
+- **Creatives, images and videos** are looked up through the window's ads,
+  fifty at a time: creatives by node id (`GET /{id}`, skipping `code 100,
+  subcode 33` unreadable objects), library images through `adimages?hashes=`,
+  and library videos through `advideos` with `id IN` filtering (so non-library
+  or page-owned videos the token cannot inspect directly are omitted instead
+  of failing with code 10). Changing an ad's creative changes the ad, so the
+  window finds every creative newly in use.
 - **Insights** read every ad account day the window touches, in the
   account's time zone: a UTC day touches two Los Angeles days. Each
   breakdown is its own request, because Meta allows these breakdowns only on
