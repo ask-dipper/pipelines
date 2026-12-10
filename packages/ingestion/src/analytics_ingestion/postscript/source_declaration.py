@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from analytics_client_config import ClientConfig
 
+from analytics_ingestion.kit.reads import Reads, prunes
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
@@ -46,6 +47,6 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=_declared,
     max_runtime=timedelta(hours=4),
-    weekly=frozenset({"subscriber_ids"}),
+    reads=(Reads(prunes, "weekly"),),
     rows="Postscript subscribers and keywords",
 )

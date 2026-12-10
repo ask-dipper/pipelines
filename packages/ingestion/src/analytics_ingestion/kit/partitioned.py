@@ -61,26 +61,28 @@ a source knows this module exists.
 * **Schedule.** One refresh schedule at the ``schedule.refresh`` cadence in
   client.yaml, stopped at first, skipping while a run of the job is active.
   When faster than daily on windowed tables, it pairs with
-  ``<job without _load>_daily_audit_schedule``. Snapshot tables too slow to
-  read every day, such as Klaviyo's segment membership, are ``weekly``: both
-  refresh and daily audit leave them out, and
-  ``<job without _load>_weekly_audit_schedule`` reads only them early on
-  Sunday, with up to ``WEEKLY_MAX_RUNTIME``. Both audit schedules queue behind
-  running loads rather than skip; they start running and skip while the
-  refresh schedule is off. Windowed tables whose late data outlasts
-  ``rerun_days``, such as Northbeam's long attribution windows, have
-  ``weekly_rereads``: the refresh and daily audit read them as usual, and the
-  weekly audit reads them again over the days given before the current one.
+  ``<job without _load>_daily_audit_schedule``. A declaration's ``reads``
+  (``kit.reads``, ADR 0089) gives a table a slower run. A windowed table
+  may wait for the daily audit. A table too slow to read every day, such as
+  Klaviyo's segment membership or a snapshot that prunes, is weekly: only
+  ``<job without _load>_weekly_audit_schedule`` reads it, early on Sunday
+  with up to ``WEEKLY_MAX_RUNTIME``, a windowed one over its ``weekly_days``
+  or from the last day it loaded. Both audit schedules queue behind running
+  loads rather than skip; they start running and skip while the refresh
+  schedule is off. A windowed table whose late data outlasts ``rerun_days``,
+  such as Northbeam's, keeps the refresh and has ``weekly_days``: the weekly
+  audit reads it again over those days before the current one.
 * **Evidence.** Rows on each table's materialization, and source coverage
   (``kit.coverage``) only when every table is complete through the claim, so
   a gap, in time or in tables, is never claimed as complete. A windowed run
   claims its window's end once every windowed table has every partition
   through it, held back to each daily snapshot table's last read; a
   snapshot run of a source with no windowed tables claims its read's start,
-  held back the same way. A weekly table never holds a claim back; its own
-  materialization says how old it is. A snapshot that ``prunes`` a windowed
-  table only removes its deleted rows, so it does not hold the claim back
-  either.
+  held back the same way. A windowed table left to the daily audit holds
+  the claim back to its last read. A weekly table, snapshot or windowed,
+  never holds a claim back; its own materialization says how old it is.
+  A snapshot that ``prunes`` a windowed table only removes its deleted
+  rows, so it does not hold the claim back either.
 """
 
 import os
@@ -113,10 +115,10 @@ from analytics_ingestion.kit.plan import (
     NeedsHistory,
     Plan,
     catch_up,
-    resolve_plan,
     snapshot_keys,
     windowed_keys,
 )
+from analytics_ingestion.kit.reads import check_slots
 from analytics_ingestion.kit.runtime import resource_tag
 from analytics_ingestion.kit.windowed import (
     Metadata,
@@ -165,7 +167,7 @@ def partitioned_capture(
     if not config.enabled(source.name):
         return dg.Definitions()
     require_source_files(env, source, plan.settings)
-    plan = resolve_plan(source, plan)
+    check_slots(source, plan.slots)
     zone = config.reporting_time_zone
     days = None
     assets: list[dg.AssetsDefinition] = []
@@ -175,13 +177,17 @@ def partitioned_capture(
         daily = dg.DailyPartitionsDefinition(
             start_date=plan.first_day.isoformat(), timezone=zone, end_offset=1
         )
-        days = Days(daily, plan.rerun_days, windowed_keys(source), plan.days_per_run)
-        assets.append(windowed_assets(source, days, plan.weekly))
+        keys = windowed_keys(source)
+        slow = frozenset(key for name, key in keys.items() if name in plan.slots.weekly)
+        days = Days(daily, plan.rerun_days, keys, plan.days_per_run, slow)
+        assets.append(windowed_assets(source, days, plan.slots.weekly))
     if snapshot_keys(source):
         first = EPOCH
         if plan.first_day is not None:
             first = datetime.combine(plan.first_day, time(), ZoneInfo(zone))
-        assets.append(snapshot_assets(source, first.astimezone(UTC), plan.weekly, days))
+        assets.append(
+            snapshot_assets(source, first.astimezone(UTC), plan.slots.weekly, days)
+        )
     tags = _source_tags(source, plan)
     if plan.table_schedules is not None:
         ctx = TableJobContext(tags, None if days is None else days.daily, zone)
@@ -232,7 +238,9 @@ def windowed_assets(
             span = (context.partition_key_range.start, context.partition_key_range.end)
             window = run_window(context, started)
         metadata = stoppable_load(source, window, list(chosen))
-        loading = {key: key in selected for key in keys.values()}
+        loading = {
+            key: key in selected for key in keys.values() if key not in days.weekly
+        }
         at = held_back(
             context.instance, snapshots, windowed.coverage_end(metadata, window[1])
         )

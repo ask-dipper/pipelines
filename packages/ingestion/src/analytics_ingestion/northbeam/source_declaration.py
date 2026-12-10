@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 from analytics_client_config import ClientConfig
 
+from analytics_ingestion.kit.reads import Reads
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
@@ -49,6 +50,6 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=_declared,
     rerun_days=7,
-    weekly_rereads={"sales": 36},
+    reads=(Reads(frozenset({"sales"}), weekly_days=36),),
     rows="Northbeam attributed sales",
 )

@@ -18,6 +18,19 @@ first whether an upgrade needs any step.
   `/{ad_account_id}/advideos` edge with `id IN` filtering instead of direct
   `GET /{video_id}` node lookups, avoiding HTTP 400 code 10 permission errors
   on creatives that reference non-library/page-owned videos. Upgrade step: none.
+- A source declaration says which scheduled run reads each table in one
+  field, `reads`, replacing `weekly`, `weekly_rereads`, `daily` and
+  `prune_weekly` on `SourceDeclaration` and `Plan`
+  ([ADR 0089](docs/adrs/0089-let-a-table-say-which-scheduled-run-reads-it.md),
+  #341). A windowed table may now wait for the weekly audit, and the
+  pruning snapshots of Shopify orders, customers and discounts, Klaviyo and
+  Postscript are found by rule instead of listed by name. No schedule, job
+  or table changes for a client. Upgrade step: none.
+- Breaking for a `client.yaml` written since the last release: a BigQuery
+  table's own `tables.<table>.schedule` no longer accepts `audits` on a
+  snapshot table, or `audits.weekly` on a table with `prune_deletes: false`,
+  where no such audit schedule exists to time. Upgrade step: remove the
+  setting; `analytics-client-config check` names it.
 - Table-level schedule routing, Klaviyo `flow_daily` fix, and per-table BigQuery jobs:
   - Added `daily` (windowed tables excluded from sub-daily refreshes and loaded on the daily audit) and `prune_weekly` (automatically routes `Table.prunes` snapshots to the Sunday weekly audit) to `SourceDeclaration` and `Plan`.
   - Moved `shopify_discounts.discount_codes` to the daily audit (`daily=frozenset({"discount_codes"})`), so hourly refreshes load only `discounts` while coverage waits for `discount_codes`.

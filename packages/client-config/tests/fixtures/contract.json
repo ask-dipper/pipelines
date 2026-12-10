@@ -934,7 +934,56 @@
                 "window_column",
                 "keep_history"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "not": {
+                    "required": [
+                      "window_column"
+                    ]
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "schedule": {
+                      "not": {
+                        "required": [
+                          "audits"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "prune_deletes"
+                  ],
+                  "properties": {
+                    "prune_deletes": {
+                      "const": false
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "schedule": {
+                      "properties": {
+                        "audits": {
+                          "not": {
+                            "required": [
+                              "weekly"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
           },
           "description": "Each table or view to load, by its source name."
         }

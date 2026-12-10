@@ -9,6 +9,7 @@ from analytics_client_config import ClientConfig, Windowed
 from analytics_client_config.sources import shopify as shopify_config
 
 from analytics_ingestion.kit.history_trim import HistoryTrim
+from analytics_ingestion.kit.reads import Reads, prunes
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
@@ -212,7 +213,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         days_per_run=1,
         max_runtime=timedelta(hours=6),
         incremental=True,
-        weekly=frozenset({"order_ids"}),
+        reads=(Reads(prunes, "weekly"),),
         rows="Shopify order updates",
     ),
     SourceDeclaration(
@@ -222,7 +223,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         loader=_customers_loader,
         declared_columns=_customers_declared,
         incremental=True,
-        weekly=frozenset({"customer_ids"}),
+        reads=(Reads(prunes, "weekly"),),
         rows="Shopify customer updates",
     ),
     SourceDeclaration(
@@ -246,8 +247,10 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         loader=_discounts_loader,
         declared_columns=_discounts_declared,
         incremental=True,
-        daily=frozenset({"discount_codes"}),
-        weekly=frozenset({"discount_ids"}),
+        reads=(
+            Reads(frozenset({"discount_codes"}), "daily"),
+            Reads(prunes, "weekly"),
+        ),
         rows="Shopify discount updates",
     ),
     _report("sessions", history_trim=True),

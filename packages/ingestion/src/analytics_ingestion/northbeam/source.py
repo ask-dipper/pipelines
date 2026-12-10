@@ -23,7 +23,7 @@ results and the attribution models are read.
   ad's, is replaced too; a day Northbeam now returns empty keeps its older
   rows. Accrual revenue keeps arriving for as long as the window, so a
   caller rereads recent days often and the longest window's days weekly
-  (the declaration's ``rerun_days`` and ``weekly_rereads``). The export names each
+  (the declaration's ``rerun_days`` and ``reads``). The export names each
   model; the source adds the model's id, ``attribution_model_id``, from
   Northbeam's list of the models it asked for. Cash rows carry revenue in
   ``rev`` and accrual rows in ``revAttributed``, so both are read. An

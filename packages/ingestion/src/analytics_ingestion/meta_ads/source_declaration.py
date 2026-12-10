@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from analytics_client_config import ClientConfig
 
+from analytics_ingestion.kit.reads import Reads
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
@@ -145,7 +146,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         days_per_run=14,
         max_runtime=timedelta(hours=2),
         incremental=True,
-        weekly=frozenset({"campaign_ids", "ad_set_ids", "ad_ids"}),
+        reads=(Reads(frozenset({"campaign_ids", "ad_set_ids", "ad_ids"}), "weekly"),),
         api_budget=API_BUDGET,
         rows="Meta ad objects",
     ),
@@ -170,11 +171,18 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         rerun_days=3,
         days_per_run=2,
         max_runtime=timedelta(hours=2),
-        weekly_rereads={
-            "ad_insights_age_gender": 7,
-            "ad_insights_placement": 7,
-            "ad_insights_device": 7,
-        },
+        reads=(
+            Reads(
+                frozenset(
+                    {
+                        "ad_insights_age_gender",
+                        "ad_insights_placement",
+                        "ad_insights_device",
+                    }
+                ),
+                weekly_days=7,
+            ),
+        ),
         api_budget=API_BUDGET,
         rows="Meta ad breakdowns",
     ),

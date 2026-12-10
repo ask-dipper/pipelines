@@ -166,6 +166,10 @@ TABLES_SCHEMA: Schema = {
 }
 
 
+_NO_AUDITS: Schema = {"not": {"required": ["audits"]}}
+_NO_WEEKLY_AUDIT: Schema = {"properties": {"audits": {"not": {"required": ["weekly"]}}}}
+
+
 def tables_schema(rules: Rules) -> Schema:
     """``TABLES_SCHEMA``, with an optional per-table ``schedule`` under the
     source's ``rules``."""
@@ -173,6 +177,21 @@ def tables_schema(rules: Rules) -> Schema:
     table_with_schedule: Schema = {
         **TABLE_SCHEMA,
         "properties": {**props, "schedule": schedule_schema(rules)},
+        # A table's schedule times only the audits the table has: none for a
+        # snapshot, no weekly one where no keys are listed to prune with.
+        "allOf": [
+            {
+                "if": {"not": {"required": ["window_column"]}},
+                "then": {"properties": {"schedule": _NO_AUDITS}},
+            },
+            {
+                "if": {
+                    "required": ["prune_deletes"],
+                    "properties": {"prune_deletes": {"const": False}},
+                },
+                "then": {"properties": {"schedule": _NO_WEEKLY_AUDIT}},
+            },
+        ],
     }
     return {**TABLES_SCHEMA, "additionalProperties": table_with_schedule}
 

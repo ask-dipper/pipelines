@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from analytics_client_config import ClientConfig
 
+from analytics_ingestion.kit.reads import Reads, prunes
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
@@ -94,6 +95,6 @@ SOURCE = SourceDeclaration(
     days_per_run=1,
     max_runtime=timedelta(hours=4),
     incremental=True,
-    weekly=frozenset({"segment_members", "profile_ids"}),
+    reads=(Reads(frozenset({"segment_members"}), "weekly"), Reads(prunes, "weekly")),
     rows="Klaviyo events",
 )

@@ -2,7 +2,7 @@
 parses each."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import cast
 
 from analytics_client_config.reader import Reader
@@ -39,6 +39,17 @@ class SqlTable:
         return self.window_column is not None
 
 
+def _table_rules(reader: Reader, rules: Rules) -> Rules:
+    """``rules`` for one table's own ``schedule``, which may time only the
+    audits that table has: none for a snapshot, and no weekly one for a
+    windowed table with ``prune_deletes`` off, whose keys nothing lists."""
+    if not reader.has("window_column"):
+        return replace(rules, audits=())
+    if reader.has("prune_deletes") and reader.raw("prune_deletes") is False:
+        return replace(rules, audits=tuple(a for a in rules.audits if a != "weekly"))
+    return rules
+
+
 def sql_table(reader: Reader, rules: Rules | None = None) -> SqlTable:
     """A table with no settings is a snapshot, which ``keep_history`` keeps
     every read of; a windowed one sets both ``window_column`` and
@@ -48,7 +59,9 @@ def sql_table(reader: Reader, rules: Rules | None = None) -> SqlTable:
     if rules is not None:
         allowed_keys = (*allowed_keys, "schedule")
     reader.only(*allowed_keys)
-    table_schedule = rules.schedule(reader) if rules is not None else None
+    table_schedule = (
+        None if rules is None else _table_rules(reader, rules).schedule(reader)
+    )
     if reader.has("keep_history"):
         reader.only("keep_history", *(("schedule",) if rules is not None else ()))
         return SqlTable(

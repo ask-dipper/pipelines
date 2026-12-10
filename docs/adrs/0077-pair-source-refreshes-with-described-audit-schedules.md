@@ -13,6 +13,9 @@ schedules carry human descriptions and contract tags, and clients may name
 their time of day in `client.yaml`.
 [0088](0088-turn-audit-schedules-on-with-their-refresh.md) amends the
 starting state: an audit schedule starts running and follows its refresh.
+[0089](0089-let-a-table-say-which-scheduled-run-reads-it.md) amends which
+scheduled run reads a table: one `reads` field, and a windowed table may
+wait for the weekly audit.
 
 ## Context
 

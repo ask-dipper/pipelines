@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 from analytics_client_config import ClientConfig
 
+from analytics_ingestion.kit.reads import Reads
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
@@ -49,6 +50,6 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=None,
     incremental=True,
-    weekly_rereads={"actions": 30},
+    reads=(Reads(frozenset({"actions"}), weekly_days=30),),
     rows="Impact actions",
 )
