@@ -1,8 +1,7 @@
-"""Klaviyo's windowed tables: events and what they bring along, and flow
-figures, against an offline fake."""
+"""Klaviyo's windowed tables, events and what they bring along, against an
+offline fake."""
 
 from pathlib import Path
-from typing import cast
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -93,32 +92,6 @@ def test_profile_ids_prune_the_profiles_klaviyo_deleted_or_merged(
     assert rows(tmp_path, "select count(*) from raw_klaviyo.profiles") == [(0,)]
 
 
-def test_flow_figures_cover_the_account_days_the_window_touches(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    klaviyo = fake(monkeypatch)
-
-    _ = load(KLAVIYO, environment(tmp_path), WINDOW, ["flow_daily"])
-
-    # 07:00 UTC is midnight in Denver, so the window is one account day.
-    [attributes] = klaviyo.posted()
-    assert attributes["timeframe"] == {
-        "start": "2026-11-10T00:00:00",
-        "end": "2026-11-10T23:59:59",
-    }
-    assert attributes["interval"] == "daily"
-    assert attributes["conversion_metric_id"] == "PO1"
-    assert "flow_message_name" in cast(list[str], attributes["group_by"])
-    assert rows(
-        tmp_path,
-        "select flow_message_name, day::varchar, recipients, conversions "
-        "from raw_klaviyo.flow_daily order by day",
-    ) == [
-        ("Welcome email", "2026-11-10", 10.0, 1.0),
-        ("Welcome email", "2026-11-11", 20.0, 0.0),
-    ]
-
-
 def test_windowed_tables_merge_and_snapshots_replace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -137,7 +110,6 @@ def test_windowed_tables_merge_and_snapshots_replace(
         ("M2", "Clicked Email")
     ]
     assert rows(tmp_path, "select count(*) from raw_klaviyo.events") == [(3,)]
-    assert rows(tmp_path, "select count(*) from raw_klaviyo.flow_daily") == [(2,)]
 
 
 def test_tables_without_a_conversion_never_look_for_its_metric(
@@ -166,7 +138,6 @@ def test_events_and_attributions_merge_without_deduplicating(
     assert deduplicated == {
         "event_attributions": True,
         "events": True,
-        "flow_daily": False,
         "profiles": False,
     }
 

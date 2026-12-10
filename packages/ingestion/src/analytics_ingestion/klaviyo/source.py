@@ -2,6 +2,11 @@
 
 ``KLAVIYO`` is the source's public interface: its manifest, ``TABLES``, and
 ``kit.windowed.load``. It imports no orchestrator and keeps no cursor.
+``KLAVIYO_FLOW_REPORTS`` is a second source of one windowed table, the flow
+series report for the account's days the window touches
+(``klaviyo.reports``). Klaviyo allows that report 225 requests a day, and a
+month of it reads as fast as a day, so its consumer reads it in longer
+windows than a day of events can take.
 
 ``read`` returns one dlt resource per table, each reading Klaviyo's JSON:API
 through dlt's REST client (``klaviyo.api``):
@@ -17,9 +22,7 @@ through dlt's REST client (``klaviyo.api``):
   large account it takes far longer than the rest.
 * **Windowed** tables, merged on their keys: events, their attributions and
   the profiles behind conversions, by event ``datetime`` in ``[start,
-  end)`` (``klaviyo.events``), and the flow series report for the account's
-  days the window touches (``klaviyo.reports``). Reading a window twice is
-  harmless.
+  end)`` (``klaviyo.events``). Reading a window twice is harmless.
 
 The conversion metric, from ``klaviyo.json`` or the account's one metric
 named Placed Order, is looked up only when a table that needs it is read.
@@ -69,7 +72,7 @@ from analytics_ingestion.klaviyo.reports import (
     flow_daily,
 )
 
-__all__ = ["KLAVIYO", "SOURCE", "TABLES", "read"]
+__all__ = ["KLAVIYO", "KLAVIYO_FLOW_REPORTS", "SOURCE", "TABLES", "read"]
 
 TABLES: tuple[Table, ...] = (
     *(entity_table(entity) for entity in ENTITIES),
@@ -78,7 +81,6 @@ TABLES: tuple[Table, ...] = (
     ATTRIBUTIONS,
     PROFILES_TABLE,
     PROFILE_IDS,
-    FLOW_DAILY,
 )
 _BY_NAME = {table.name: table for table in TABLES}
 Rows = Iterator[dict[str, object]]
@@ -152,8 +154,7 @@ def _activity(
     window: tuple[datetime, datetime],
 ) -> Iterator[DltResource]:
     """Events, attributions and conversion profiles from one read of the
-    window's pages of events, and the flow series report."""
-    start, end = window
+    window's pages of events."""
     found = pages(
         client, window, settings.excluded_metric_ids, settings.included_metric_ids
     )
@@ -171,9 +172,6 @@ def _activity(
     def conversions(page: Mapping[str, object]) -> Rows:
         yield from profile_rows(client, page, metric())
 
-    def flows() -> Rows:
-        yield from flow_daily(client, metric(), account_days(client, start, end))
-
     for name, rows in (
         (EVENTS_TABLE.name, event_rows),
         (ATTRIBUTIONS.name, attribution_rows),
@@ -181,7 +179,6 @@ def _activity(
     ):
         found = dlt.transformer(step(rows), data_from=events, name=name)
         yield _hinted(name, found)
-    yield _hinted("flow_daily", dlt.resource(_created(flows()), name="flow_daily"))
 
 
 @dlt.source(name=SOURCE, max_table_nesting=0)
@@ -211,4 +208,30 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
 
 KLAVIYO = windowed.WindowedSource(
     SOURCE, tuple(table.manifest for table in TABLES), read
+)
+FLOW_REPORTS = "klaviyo_flow_reports"
+
+
+@dlt.source(name=FLOW_REPORTS, max_table_nesting=0)
+def flow_reports(settings: Settings, start: datetime, end: datetime) -> DltResource:
+    client = rest_client(settings.api_key)
+
+    def flows() -> Rows:
+        metric = conversion_metric(client, settings)
+        yield from flow_daily(client, metric, account_days(client, start, end))
+
+    found = dlt.resource(_created(flows()), name=FLOW_DAILY.name)
+    return FLOW_DAILY.hinted(found)
+
+
+def read_flow_reports(
+    env: Mapping[str, str], start: datetime, end: datetime
+) -> DltSource:
+    """The flow series report for the account's days ``[start, end)``
+    touches. Settings fail before any request."""
+    return flow_reports(Settings.read(env), start, end)
+
+
+KLAVIYO_FLOW_REPORTS = windowed.WindowedSource(
+    FLOW_REPORTS, (FLOW_DAILY.manifest,), read_flow_reports
 )

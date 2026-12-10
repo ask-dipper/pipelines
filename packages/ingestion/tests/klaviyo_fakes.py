@@ -203,7 +203,7 @@ DEFINITIONS = {
     "campaign_values",
     "profile_ids",
 }
-ACTIVITY = {"events", "event_attributions", "profiles", "flow_daily"}
+ACTIVITY = {"events", "event_attributions", "profiles"}
 
 
 def event(

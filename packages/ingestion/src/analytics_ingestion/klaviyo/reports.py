@@ -14,11 +14,13 @@ account with none, or several, fails the run and names the setting.
 
 Klaviyo reads report timeframes in the account's time zone, ignoring any
 offset, so ``account_days`` turns a window into the account's days. Both reports allow 2
-requests a minute and 225 a day; dlt's session waits out a rate limit.
+requests a minute and 225 a day; dlt's session waits out a rate limit. A
+daily series may span 60 days at most, so ``flow_daily`` asks for a longer
+span in parts.
 """
 
 from collections.abc import Iterator, Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import cast
 
 from dlt.common.schema.typing import TColumnSchema
@@ -194,6 +196,8 @@ def account_days(
     return local_days(start, end, zone)
 
 
+# Klaviyo refuses a daily series whose timeframe is longer.
+SERIES_DAYS = 60
 FLOW_GROUPS = (
     "flow_id",
     "flow_message_id",
@@ -207,7 +211,17 @@ def flow_daily(
     client: RESTClient, metric: str, days: tuple[date, date]
 ) -> Iterator[dict[str, object]]:
     """The flow series report by day, ``days`` both included, as rows of
-    ``FLOW_DAILY``."""
+    ``FLOW_DAILY``: one request, and its pages, per ``SERIES_DAYS`` days."""
+    start, last = days
+    while start <= last:
+        end = min(last, start + timedelta(days=SERIES_DAYS - 1))
+        yield from _flow_series(client, metric, (start, end))
+        start = end + timedelta(days=1)
+
+
+def _flow_series(
+    client: RESTClient, metric: str, days: tuple[date, date]
+) -> Iterator[dict[str, object]]:
     start, end = days
     attributes = {
         "statistics": [name for name, _ in STATISTICS],
