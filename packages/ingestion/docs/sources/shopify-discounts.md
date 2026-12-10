@@ -91,13 +91,14 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   exclusive-resource tag. A failed window is retried twice.
 - A `schedule` block adds `shopify_discounts_refresh_schedule`, stopped at
   first, skipping while a run of the job is active. At `hourly`, it runs an
-  incremental refresh of today's discount updates (plus any recoverable gap)
-  from five minutes before the end of that day's last read, paired with
-  `shopify_discounts_daily_audit_schedule` (which queues behind active loads
-  once a day to reread yesterday and today). At `daily` or `weekly`, the
-  refresh rereads them itself with no daily audit schedule. At every cadence
-  the block also adds `shopify_discounts_weekly_audit_schedule`, on while the
-  refresh schedule is, which alone lists `discount_ids`, early each Sunday.
+  incremental refresh of today's `discounts` updates (plus any recoverable gap)
+  from five minutes before the end of that day's last read, leaving
+  `discount_codes` to `shopify_discounts_daily_audit_schedule` (which queues
+  behind active loads once a day to reread yesterday and today for both
+  `discounts` and `discount_codes`). At `daily` or `weekly`, the refresh
+  rereads both itself with no daily audit schedule. At every cadence the block
+  also adds `shopify_discounts_weekly_audit_schedule`, on while the refresh
+  schedule is, which alone lists `discount_ids`, early each Sunday.
 - Coverage (`shopify_discounts` in `pipelines.coverage`) moves to a window's
   end once both windowed tables have every day through it.
 

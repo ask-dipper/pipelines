@@ -5,15 +5,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 
-from analytics_client_config.connections import tables
+from analytics_client_config.connections import distinct_table_names, tables
 from analytics_client_config.reader import Reader
 from analytics_client_config.schedules import Refresh, Rules
 from analytics_client_config.schema import (
-    TABLES_SCHEMA,
     Schema,
     day_schema,
     object_schema,
     schedule_schema,
+    tables_schema,
     text_schema,
 )
 from analytics_client_config.sources import (
@@ -61,7 +61,7 @@ def _parse(source: Reader, rules: Rules) -> BigQueryConnection:
         location=source.text("location", re.compile(_LOCATION)),
         history_start=source.day("history_start"),
         schedule=rules.schedule(source),
-        tables=tables(source, sql_table),
+        tables=tables(source, lambda table: sql_table(table, rules)),
     )
 
 
@@ -82,7 +82,7 @@ def _schema(rules: Rules) -> Schema:
                 "The first day windowed tables load, in the reporting time zone."
             ),
             "schedule": schedule_schema(rules),
-            "tables": TABLES_SCHEMA,
+            "tables": tables_schema(rules),
         },
         _REQUIRED,
         empty=False,
@@ -95,8 +95,10 @@ SOURCE = SourceDeclaration(
     lane="hourly",
     parse=_parse,
     schema=_schema,
+    check_connections=distinct_table_names,
     takes_connections=True,
     windowed=True,
+    weekly_audit=True,
     legacy_raw_schemas=(LEGACY_CONNECTION_SCHEMA,),
     sample={
         "goodday": {

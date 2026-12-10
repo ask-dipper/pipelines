@@ -301,6 +301,8 @@ class Table:
     distinct: bool = False
     # The windowed table whose every key this snapshot lists (``kit.prune``).
     prunes: str | None = None
+    # Merge on ``key`` even when unpartitioned (such as ``flow_daily``).
+    merge: bool = False
 
     @property
     def manifest(self) -> windowed.Table:
@@ -325,7 +327,7 @@ class Table:
         return resource
 
     def _disposition(self) -> TWriteDispositionConfig:
-        if self.window_field is None:
+        if self.window_field is None and not self.merge:
             return "replace"
         if self.distinct:
             return {

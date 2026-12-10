@@ -68,7 +68,9 @@ class SourceDeclaration:
     days_per_run: int = 7
     max_runtime: timedelta | None = None
     incremental: bool = False
+    daily: frozenset[str] = frozenset()
     weekly: frozenset[str] = frozenset()
+    prune_weekly: bool = False
     weekly_rereads: Mapping[str, int] = field(default_factory=dict[str, int])
     api_budget: str | None = None
     lists_tables: bool = False
