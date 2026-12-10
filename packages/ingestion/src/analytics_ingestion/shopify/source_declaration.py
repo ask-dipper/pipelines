@@ -246,6 +246,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         loader=_discounts_loader,
         declared_columns=_discounts_declared,
         incremental=True,
+        daily=frozenset({"discount_codes"}),
         weekly=frozenset({"discount_ids"}),
         rows="Shopify discount updates",
     ),

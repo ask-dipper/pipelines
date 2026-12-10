@@ -41,5 +41,7 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=None,
     incremental=True,
+    prune_weekly=True,
     lists_tables=True,
+    job_per_table=True,
 )

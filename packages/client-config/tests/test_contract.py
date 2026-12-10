@@ -185,15 +185,19 @@ def test_the_example_reaches_every_source() -> None:
 
 
 def test_a_table_accepts_the_settings_of_a_windowed_table() -> None:
-    for source in ("bigquery", "snowflake"):
-        table = settings()[f"sources.{source}.<connection>.tables.<table>"]
-
-        assert table == [
-            "window_column",
-            "primary_key",
-            "prune_deletes",
-            "keep_history",
-        ]
+    assert settings()["sources.bigquery.<connection>.tables.<table>"] == [
+        "window_column",
+        "primary_key",
+        "prune_deletes",
+        "keep_history",
+        "schedule",
+    ]
+    assert settings()["sources.snowflake.<connection>.tables.<table>"] == [
+        "window_column",
+        "primary_key",
+        "prune_deletes",
+        "keep_history",
+    ]
 
 
 def test_the_contract_record_matches_the_code() -> None:

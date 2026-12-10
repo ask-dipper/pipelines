@@ -4,7 +4,7 @@ its ``Plan``, and the asset key of each of the source's tables."""
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 
 import dagster as dg
@@ -41,8 +41,13 @@ class Plan:
     settings: str | None = None
     # Whether scheduled runs after a day's first read on from the last one.
     incremental: bool = False
+    # Windowed tables a faster-than-daily refresh leaves to the daily audit.
+    daily: frozenset[str] = frozenset()
     # Snapshot tables the refresh leaves to a weekly run of their own.
     weekly: frozenset[str] = frozenset()
+    # Whether snapshot tables that prune a windowed table (``Table.prunes``)
+    # run on the weekly audit instead of every daily run.
+    prune_weekly: bool = False
     # Windowed tables the weekly run reads again, each over this many days
     # before the current one; one run reads them all over the most days.
     weekly_rereads: Mapping[str, int] = field(default_factory=dict[str, int])
@@ -53,6 +58,9 @@ class Plan:
     # instead of one combined job for the whole source (ADR 0081). Each
     # table's own schedule, or None where it takes ``schedule``.
     table_schedules: Mapping[str, Refresh | None] | None = None
+    # Setting path for schedule discovery tags, when not ``sources.<source>``,
+    # such as ``sources.<source>.tables.<table>`` on a per-table schedule.
+    schedule_setting: str | None = None
     # What the windowed rows are, for schedule descriptions, such as
     # "Gorgias ticket updates".
     rows: str | None = None
@@ -68,6 +76,20 @@ class Plan:
         if self.schedule is not None and self.schedule.refresh == "weekly":
             return max(self.rerun_days, WEEKLY_RERUN_DAYS)
         return self.rerun_days
+
+
+def resolve_plan(source: WindowedSource, plan: Plan) -> Plan:
+    """Resolve ``prune_weekly`` against ``source`` and validate table sets."""
+    if plan.prune_weekly:
+        pruners = frozenset(t.name for t in source.tables if t.prunes is not None)
+        plan = replace(plan, weekly=plan.weekly | pruners)
+    if plan.weekly - snapshot_keys(source).keys():
+        raise ValueError(f"{source.name}: only snapshot tables can be weekly")
+    if plan.daily - windowed_keys(source).keys():
+        raise ValueError(f"{source.name}: only windowed tables can be daily")
+    if plan.weekly_rereads.keys() - windowed_keys(source).keys():
+        raise ValueError(f"{source.name}: only windowed tables can be reread weekly")
+    return plan
 
 
 def table_keys(

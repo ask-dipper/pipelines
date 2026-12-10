@@ -21,7 +21,7 @@ Dataset `raw_klaviyo`, from Klaviyo's REST API at revision `2026-10-15`:
 | `event_attributions` | The campaign or flow message Klaviyo credits with an event | Windowed on the event's `datetime`, merged on `event_id`, `id` |
 | `profiles` | The profiles the window's conversion events are for, with properties and consent as JSON | Windowed on the event's `datetime`, merged on `id` |
 | `profile_ids` | Every profile id Klaviyo has now | Snapshot, `id`; prunes `profiles` |
-| `flow_daily` | Flow series report by day, with flow and message names | Windowed on `day`, merged on `flow_id`, `flow_message_id`, `send_channel`, `day` |
+| `flow_daily` | Flow series report by day, with flow and message names | Snapshot (chunked to <=365 days/request), merged on `flow_id`, `flow_message_id`, `send_channel`, `day` |
 
 A snapshot is read in full and replaced by every load that includes it, so
 a record Klaviyo no longer returns, such as a deleted flow or a profile that
@@ -95,11 +95,14 @@ instants, so a consumer that loads hourly reads an hour of events.
 
 In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
-- `raw/klaviyo/events`, `raw/klaviyo/event_attributions`,
-  `raw/klaviyo/profiles` and `raw/klaviyo/flow_daily` are daily-partitioned
-  in the client's reporting time zone, from `history_start` through today.
-- Every other table is an unpartitioned asset; every run that includes it
-  reads it in full.
+- `raw/klaviyo/events`, `raw/klaviyo/event_attributions` and
+  `raw/klaviyo/profiles` are daily-partitioned in the client's reporting time
+  zone, from `history_start` through today.
+- Every other table (including `raw/klaviyo/flow_daily`) is an unpartitioned
+  asset; `flow_daily` reads from `history_start` in chunks of at most 365 days
+  and merges on `(flow_id, flow_message_id, send_channel, day)`, so hourly
+  refreshes and 1-day event backfills do not spend the flow report's 225/day
+  request limit.
 - `klaviyo_load` is startable by hand for any tables and days, and is
   serialized on the `klaviyo` exclusive-resource tag. A failed window is
   retried twice. Run monitoring stops a run after four hours.

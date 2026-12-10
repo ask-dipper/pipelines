@@ -32,10 +32,14 @@ read or wrote that path found nothing or created an override.
 ## Decision
 
 - **A source declaration may ask for a job per table** (`job_per_table` in
-  `analytics_ingestion.registry.SourceDeclaration`). Google Sheets is the only
-  source that does. Each of its connections has one load job per table,
+  `analytics_ingestion.registry.SourceDeclaration`), used by Google Sheets and
+  BigQuery. Each of its connections has one load job per listed table,
   `<source>_<connection>_<table>_load`, and no job that loads the whole
-  connection. A table loads, fails and retries alone. Every other source keeps
+  connection. Companion snapshots that prune a table (`Table.prunes`) travel
+  with that table's job rather than getting a job of their own. A table loads,
+  fails and retries alone. Windowed tables keep the full refresh, daily audit,
+  and weekly audit schedule behavior of [0077](0077-pair-source-refreshes-with-described-audit-schedules.md),
+  scoped to that table and its pruning snapshot. Every other source keeps
   0058's one job and 0067's `<source>_<connection>_load`.
 - **`<table>` in a job template is a key of the connection's `tables`** in
   `client.yaml`, as `<connection>` is the connection's name. A consumer fills
