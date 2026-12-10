@@ -36,7 +36,13 @@ first whether an upgrade needs any step.
     (`days_per_run=2`), `meta_ads_hourly` (`days_per_run=7`),
     `meta_ads_breakdowns` (`rerun_days=3` + 7d `weekly_rereads`), and
     `impact_radius` (30d `weekly_rereads`).
-  Upgrade step: none.
+  Upgrade step: a client that schedules `shopify_orders`,
+  `shopify_customers`, `shopify_discounts`, `meta_ads_objects`,
+  `meta_ads_breakdowns` or `impact_radius` gets a new
+  `<source>_weekly_audit_schedule`, stopped at first. Start it in Dagster
+  after the restart: until then deleted orders, customers, discounts and
+  Meta ad objects stay in raw, and the breakdown and Impact rereads past the
+  daily look-back do not run.
 
 ## 5.5.0
 

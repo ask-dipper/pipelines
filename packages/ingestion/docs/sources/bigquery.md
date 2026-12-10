@@ -49,7 +49,7 @@ sources:
       location: US                     # query location
       history_start: 2026-01-01        # first day windowed tables load
       schedule:                        # optional; starts stopped
-        refresh: daily                 # daily or weekly
+        refresh: daily                 # hourly, daily or weekly
       tables:
         inventory_by_item: {keep_history: true}  # a snapshot, every read kept
         locations:                               # a snapshot, replaced

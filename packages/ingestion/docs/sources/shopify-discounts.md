@@ -94,9 +94,10 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   incremental refresh of today's discount updates (plus any recoverable gap)
   from five minutes before the end of that day's last read, paired with
   `shopify_discounts_daily_audit_schedule` (which queues behind active loads
-  once a day to list `discount_ids` and reread yesterday and today). At
-  `daily` or `weekly`, the refresh runs both together with no daily audit
-  schedule.
+  once a day to reread yesterday and today). At `daily` or `weekly`, the
+  refresh rereads them itself with no daily audit schedule. At every cadence
+  the block also adds `shopify_discounts_weekly_audit_schedule`, stopped at
+  first, which alone lists `discount_ids`, early each Sunday.
 - Coverage (`shopify_discounts` in `pipelines.coverage`) moves to a window's
   end once both windowed tables have every day through it.
 
@@ -108,8 +109,8 @@ often use codes of discounts last changed long ago.
 - A deleted discount's codes stay in raw `discount_codes`; staging leaves
   them out once the discount is pruned.
 - The codes model reads `discount_ids`, so staging has no codes until the
-  snapshot first loads: with the daily audit at `hourly`, otherwise with the
-  first refresh.
+  snapshot first loads: with the first weekly audit, or a run of
+  `shopify_discounts_load` that selects it.
 - Codes an app adds to an expired code discount are not read until the
   discount changes; an expired discount cannot be redeemed.
 - A code removed from a discount that is still in Shopify stays in

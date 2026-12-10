@@ -69,9 +69,14 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 - `roster_load` is startable by hand for any tables and days, and is
   serialized on the `roster` exclusive-resource tag. A failed window is
   retried twice. Run monitoring stops a run after two hours.
-- A `schedule` block adds `roster_refresh_schedule`, stopped at first. Each
-  tick reads yesterday and today, and every contact, a quarter of an hour or
-  more. It skips while a run of the job is active.
+- A `schedule` block adds `roster_refresh_schedule`, stopped at first,
+  skipping while a run of the job is active. At `hourly`, it runs an
+  incremental refresh of today's dated tables (and any recoverable gap) from
+  five minutes before the end of that day's last read, and pairs with
+  `roster_daily_audit_schedule`, which queues behind active loads once a day
+  to reread yesterday and today and read every contact. At `daily` or
+  `weekly`, the refresh reads yesterday and today, and every contact, a
+  quarter of an hour or more, with no daily audit schedule.
 - A first load is a Dagster backfill of the days you want.
 - Coverage (`roster` in `pipelines.coverage`) moves to a window's end once
   every dated table has every earlier day and contacts were read since.
@@ -95,7 +100,9 @@ In `client.yaml`, under `sources.roster`:
 
 - `history_start`: the first day of attributions, rewards and clicks,
   `YYYY-MM-DD`, in the reporting time zone.
-- `schedule.refresh`: optional; `daily` or `weekly`.
+- `schedule.refresh`: optional; `hourly`, `daily` or `weekly`.
+- `schedule.audits.daily.at`: optional quoted `"HH:MM"` time of day for
+  `roster_daily_audit_schedule` when `schedule.refresh` is `hourly`.
 
 `roster.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `api_token`, a Roster
 v2 API token ([credentials](../credentials/roster.md)). Local runs load

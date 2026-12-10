@@ -103,9 +103,11 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 - `klaviyo_load` is startable by hand for any tables and days, and is
   serialized on the `klaviyo` exclusive-resource tag. A failed window is
   retried twice. Run monitoring stops a run after four hours.
-- A `schedule` block adds `klaviyo_refresh_schedule`, stopped at first. Each
-  tick reads yesterday and today, and every snapshot but segment membership
-  and profile ids. It also adds `klaviyo_weekly_audit_schedule`, stopped at
+- A `schedule` block adds `klaviyo_refresh_schedule`, stopped at first. A
+  daily or weekly tick reads yesterday and today, and every snapshot but
+  segment membership and profile ids. At `hourly`, a tick reads only today's
+  dated tables incrementally, and `klaviyo_daily_audit_schedule` rereads
+  yesterday and today with those snapshots once a day. It also adds `klaviyo_weekly_audit_schedule`, stopped at
   first, which reads those two alone early each Sunday, as both page through
   every profile 100 at a time, queued behind a running load, with up to a day
   to finish. Coverage does not wait for it.
