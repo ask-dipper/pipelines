@@ -200,7 +200,7 @@ BAD: list[tuple[str, Block]] = [
     ("sources.veracore.<connection>", {"schedule": {"refresh": "daily"}}),
     (
         "sources.veracore.<connection>",
-        {"history_start": "2025-01-01", "schedule": {"refresh": "hourly"}},
+        {"history_start": "2025-01-01", "schedule": {"refresh": "every_minute"}},
     ),
     (SHEETS, None),
     (SHEETS, {"tables": {}}),

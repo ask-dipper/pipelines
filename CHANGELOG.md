@@ -14,6 +14,30 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Fix: `google_ads` `shopping_product_daily` defaults omitted
+  `segments.product_item_id` values (such as unattributed Performance Max rows)
+  to `""` instead of failing the load, and raises `days_per_run` to `14`.
+  Upgrade step: none.
+- Fix: `meta_ads_objects` looks up `ad_creatives` and `ad_videos` by single
+  node (`GET /{id}`) instead of Meta's v26+-deprecated `?ids=` query parameter,
+  and only skips `code 100, subcode 33` unreadable objects. Previously
+  `ad_creatives`, `ad_images`, and `ad_videos` silently loaded zero rows on
+  Graph API v27.0. Upgrade step: none.
+- Calibrated lanes, lookbacks, and weekly audits from live smoke tests:
+  - Promoted `veracore` to `sub_hourly` (`every_5_minutes`, `incremental=True`,
+    `rerun_days=3`), `roster` to `hourly` (`incremental=True`,
+    `days_per_run=3`), `bigquery` to `hourly` (`incremental=True`), and
+    `klaviyo` to `hourly` (`incremental=True`, `days_per_run=1`, plus optional
+    `included_metric_ids` allowlist in `klaviyo.json`).
+  - Moved full-history pruning snapshots (`shopify_orders.order_ids`,
+    `shopify_customers.customer_ids`, `shopify_discounts.discount_ids`, and
+    `meta_ads_objects` `*_ids`) to Sunday `weekly_audit_schedule`.
+  - Tuned `shopify_orders` (`days_per_run=1`), `loop_returns`
+    (`days_per_run=2`), `meta_ads_hourly` (`days_per_run=7`),
+    `meta_ads_breakdowns` (`rerun_days=3` + 7d `weekly_rereads`), and
+    `impact_radius` (30d `weekly_rereads`).
+  Upgrade step: none.
+
 ## 5.4.0
 
 - `lake_move` and `lake_rollback` describe their `confirm` run setting, as

@@ -13,8 +13,9 @@ from analytics_ingestion.meta_ads.fields import Fields
 THROTTLED = {4, 17, 32, 613, *range(80000, 80015)}
 # Meta's codes for a passing fault on its side, sent even with HTTP 400.
 TRANSIENT = {1, 2}
-# Meta's code for an object this token cannot read or that no longer exists.
+# Meta's code/subcode for an object this token cannot read or that no longer exists.
 UNREADABLE = 100
+UNREADABLE_SUBCODE = 33
 
 Row = dict[str, object]
 
@@ -22,9 +23,12 @@ Row = dict[str, object]
 class MetaApiError(RuntimeError):
     """Meta rejected a request; the message is Meta's, without the request URL."""
 
-    def __init__(self, message: str, code: object = None) -> None:
+    def __init__(
+        self, message: str, code: object = None, subcode: object = None
+    ) -> None:
         super().__init__(message)
         self.code: object = code
+        self.subcode: object = subcode
 
 
 def body(response: requests.Response) -> object:
@@ -60,14 +64,15 @@ def check(response: requests.Response) -> None:
     if fields is None:
         raise MetaApiError(f"Meta API returned HTTP {response.status_code}")
     code = fields.get("code")
+    subcode = fields.get("error_subcode")
     message = (
         f"Meta API returned HTTP {response.status_code}: {fields.get('message')} "
-        f"(code {code}, subcode {fields.get('error_subcode')}, "
+        f"(code {code}, subcode {subcode}, "
         f"trace {fields.get('fbtrace_id')})"
     )
     if code in THROTTLED:
         message += ". Meta is throttling this ad account; retry the window later"
-    raise MetaApiError(message, code)
+    raise MetaApiError(message, code, subcode)
 
 
 def transient(response: requests.Response | None, _: BaseException | None) -> bool:
@@ -98,16 +103,17 @@ def checked(session: requests.Session) -> requests.Session:
 def by_id(
     client: RESTClient, table: str, ids: Collection[str], fields: Fields
 ) -> list[Row]:
-    """The objects named by ``ids``; one Meta will not show is left out."""
-    params = {"ids": ",".join(ids), "fields": ",".join(fields)}
-    try:
-        response = client.get("", params=params, hooks={"response": []})
-    except MetaApiError as error:
-        if error.code != UNREADABLE or len(ids) == 1:
-            if error.code == UNREADABLE:
-                return []
+    """The objects named by ``ids``, read one node at a time (Meta deprecated
+    ``?ids=`` in v26.0+); an object Meta will not show (code 100, subcode 33)
+    is left out, while other errors fail the load."""
+    params = {"fields": ",".join(fields)}
+    found: list[Row] = []
+    for one in ids:
+        try:
+            response = client.get(one, params=params, hooks={"response": []})
+        except MetaApiError as error:
+            if error.code == UNREADABLE and error.subcode == UNREADABLE_SUBCODE:
+                continue
             raise
-        # One unreadable id fails the whole lookup; ask for each alone.
-        return [row for one in ids for row in by_id(client, table, [one], fields)]
-    found = record(body(response), f"a lookup of {table}")
-    return [record(row, f"a {table} row") for row in found.values()]
+        found.append(record(body(response), f"a {table} row"))
+    return found

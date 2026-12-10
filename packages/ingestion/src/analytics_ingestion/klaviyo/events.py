@@ -158,32 +158,39 @@ def _metric_ids(client: RESTClient) -> list[str]:
 
 def pages(
     client: RESTClient,
-    start: datetime,
-    end: datetime,
+    window: tuple[datetime, datetime],
     excluded: Collection[str] = (),
+    included: Collection[str] = (),
 ) -> Iterator[dict[str, object]]:
-    """Every page of the events in ``[start, end)``, with their included
+    """Every page of the events in ``window``, with their included
     attributions. Metric and profile ids come in each event's relationships,
     so those records are not included.
 
     Klaviyo filters events by one metric at a time and cannot leave one out,
-    so with ``excluded`` metrics the events are read metric by metric, for
-    every other metric the account has."""
-    window = f"greater-or-equal(datetime,{iso(start)}),less-than(datetime,{iso(end)})"
+    so with ``included`` metrics only those are queried directly, while with
+    ``excluded`` metrics the events are read metric by metric for every other
+    metric the account has."""
+    start, end = window
+    bounds = f"greater-or-equal(datetime,{iso(start)}),less-than(datetime,{iso(end)})"
     params = {
         "fields[event]": ",".join(f.name for f in EVENTS.fields),
         "include": "attributions",
         "sort": "datetime",
         "page[size]": "1000",
     }
+    if included:
+        for metric in sorted(included):
+            only = f'and(equals(metric_id,"{metric}"),{bounds})'
+            yield from _metric_pages(client, {**params, "filter": only})
+        return
     if not excluded:
         yield from documents(
-            client, EVENTS.path, {**params, "filter": f"and({window})"}
+            client, EVENTS.path, {**params, "filter": f"and({bounds})"}
         )
         return
     for metric in _metric_ids(client):
         if metric not in excluded:
-            only = f'and(equals(metric_id,"{metric}"),{window})'
+            only = f'and(equals(metric_id,"{metric}"),{bounds})'
             yield from _metric_pages(client, {**params, "filter": only})
 
 

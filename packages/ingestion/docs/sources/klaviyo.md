@@ -132,7 +132,9 @@ In `client.yaml`, under `sources.klaviyo`:
 
 - `history_start`: the first day of events and flow figures, `YYYY-MM-DD`,
   in the reporting time zone.
-- `schedule.refresh`: optional; `daily` or `weekly`.
+- `schedule.refresh`: optional; `hourly`, `daily` or `weekly`.
+- `schedule.audits.daily.at`: optional quoted `"HH:MM"` time of day for
+  `klaviyo_daily_audit_schedule` when `refresh: hourly`.
 - `schedule.audits.weekly.at`: optional quoted `"HH:MM"` time of day for
   `klaviyo_weekly_audit_schedule` on Sunday.
 
@@ -141,7 +143,10 @@ Read-only private key (`pk_...`)
 ([credentials](../credentials/klaviyo.md)), and optionally
 `conversion_metric_id`, the metric reports count as a conversion and whose
 events' profiles load. Without it, the account's one metric named Placed
-Order; none or several fails the load. `excluded_metric_ids`, also
+Order; none or several fails the load. `included_metric_ids`, optional, lists
+the only metrics whose events are loaded, separated by commas (mutually
+exclusive with `excluded_metric_ids`), avoiding both high-volume send/skip
+noise and querying every other metric. `excluded_metric_ids`, also
 optional, lists metrics whose events are not loaded, separated by commas,
 such as `Vr6Pgd` for a Rise.ai wallet sync that made a quarter of one
 account's events. Klaviyo filters events by one metric at a time and

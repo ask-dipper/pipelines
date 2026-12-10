@@ -95,10 +95,13 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   tag. A failed window is retried in place. One connection's failure, such
   as a rejected sign-in, never fails another's job.
 - A connection's `schedule` block adds
-  `veracore_<connection>_refresh_schedule`, stopped at first. Each tick reads
-  yesterday and today as one window, with offers and stock. The
-  lane is daily: VeraCore asks that inventory be read after the day's orders,
-  not through the day.
+  `veracore_<connection>_refresh_schedule`, stopped at first. The lane is
+  `sub_hourly` (`every_5_minutes` or slower): sub-daily ticks incrementally read
+  only the windowed activity tables (`warehouse_orders`, `packages`,
+  `canceled_orders`) while `veracore_<connection>_daily_audit_schedule` reads
+  the snapshots (`offers`, `inventory`) and rereads the last 3 days once a day,
+  respecting VeraCore's guidance that inventory be read after the day's orders
+  rather than throughout the day.
 - A first load is a Dagster backfill of the days you want.
 - Coverage (`veracore.<connection>` in `pipelines.coverage`) moves to a
   window's end once every table has every earlier day.

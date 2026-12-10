@@ -70,4 +70,6 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=_declared,
     shared_staging=True,
+    rerun_days=3,
+    incremental=True,
 )

@@ -8,7 +8,7 @@ from analytics_client_config.sources import (
     SourceDeclaration,
 )
 
-LANE = "daily"
+LANE = "sub_hourly"
 
 SOURCE = SourceDeclaration(
     name="veracore",
