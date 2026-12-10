@@ -296,7 +296,7 @@ class FakeExtensiv:
         found = cast(Record, row["itemIdentifier"])["id"]
         # A row with no item ID falls in no range, only in the facility's all.
         item = -1 if found is None else int(cast(str, found))
-        bounds = {"ge": item, "lt": item + 1}
+        bounds = {"ge": item, "lt": item + 1, "eq": item}
         for term in rql.split(";"):
             field, _, value = term.partition("==")
             if (
@@ -308,7 +308,9 @@ class FakeExtensiv:
             if term.startswith("itemId=") and not self.ignores_range:
                 bound, _, value = term.removeprefix("itemId=").partition("=")
                 bounds[bound] = int(value)
-        return bounds["ge"] <= item < bounds["lt"]
+        return bounds["ge"] <= item < bounds["lt"] and (
+            found is not None or bounds == {"ge": -1, "lt": 0, "eq": -1}
+        )
 
     def _matches(self, row: Record, rql: str) -> bool:
         read_only = _read_only(row)

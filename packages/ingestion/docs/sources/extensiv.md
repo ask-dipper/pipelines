@@ -81,12 +81,14 @@ the secret.
   page each: the first answer covers every ID, and a range holding more than
   a page splits at the middle ID of the page it sent, or around its one ID,
   until each part fits. Each range is one answer, so an item there
-  throughout the read is never skipped. More than a page of one item, a row
-  without an item ID in a range that must split, or an item outside the
-  range asked for, fails the read. Pages load as they arrive; a failed check fails the
-  read before stock is replaced. Neither asks for the empty page after the
-  last. A page with fewer or more rows than `totalResults` promises, or a
-  record sent twice in a read, fails the read.
+  throughout the read is never skipped. Stock is held until its read ends:
+  when the ranges hold fewer or more rows than the first answer counted, as
+  when stock changes mid-read or a row has no item ID, stock is read again,
+  up to 3 times, and then the read fails. More than a page of one item, or
+  an item outside the range asked for, fails the read. A failed read
+  replaces no stock. Neither list asks for the empty page after the last.
+  A page with fewer or more rows than `totalResults` promises (or than a
+  full page, for stock), or a record sent twice in a read, fails the read.
 - **Errors.** dlt retries 429s and server errors. Any other error answer
   fails the read rather than loading nothing.
 

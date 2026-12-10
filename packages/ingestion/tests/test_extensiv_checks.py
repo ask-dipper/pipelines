@@ -97,9 +97,10 @@ def test_stock_that_shifts_mid_read_keeps_every_item_that_stayed(
     throttled_adapter: ThrottledAdapter,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Item 41 leaves and 44 joins after each answer, then the list flips
-    back. Each item range is one answer, so item 43, there throughout, loads
-    however the pages around it shift."""
+    """Item 41 leaves and 44 joins after each answer of the first read, then
+    the list flips back. Each item range is one answer, so the ranges never
+    hold more than Extensiv counts; holding fewer, the read starts again,
+    and item 43, there throughout, loads."""
     monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
     extensiv = FakeExtensiv().install(throttled_adapter)
 
@@ -107,10 +108,13 @@ def test_stock_that_shifts_mid_read_keeps_every_item_that_stayed(
         return lambda: extensiv.stock.__setitem__(slice(None), map(stock, items))
 
     extensiv.between_pages.extend(
-        [holds(42, 43, 44), holds(41, 42, 43), holds(42, 43, 44)] * 3
+        [holds(42, 43, 44), holds(41, 42, 43), holds(42, 43, 44)]
     )
 
-    _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+    report = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+    assert report["stock_rows"] == 3
+    assert len(extensiv.asked("inventory/stocksummaries")) == 6
 
     loaded = rows(
         tmp_path,
@@ -157,13 +161,34 @@ def test_stock_without_an_item_id_fails_before_a_split(
     throttled_adapter: ThrottledAdapter,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A row with no ID falls in no item range, so a split would drop it."""
+    """A row with no ID falls in no item range, so a split would drop it,
+    whether it is on the first page or past it."""
     monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
     extensiv = FakeExtensiv().install(throttled_adapter)
     cast(Record, extensiv.stock[0]["itemIdentifier"])["id"] = None
 
     with pytest.raises(PipelineStepFailed, match="stock row without its item ID"):
         _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+    extensiv.stock = [stock(41), stock(42), stock(43)]
+    cast(Record, extensiv.stock[2]["itemIdentifier"])["id"] = None
+    with pytest.raises(PipelineStepFailed, match="held 2 of its 3"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+
+def test_a_stock_page_short_of_a_full_page_fails_before_a_split(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    extensiv.stock.append(stock(44))
+    extensiv.hidden = 1
+
+    with pytest.raises(PipelineStepFailed, match="holds 2 records but sent 1"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+    assert len(extensiv.asked("inventory/stocksummaries")) == 1
 
 
 def test_stock_outside_its_item_range_fails(

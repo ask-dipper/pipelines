@@ -18,6 +18,8 @@ from dlt.common.data_types import TDataType
 from analytics_ingestion.kit.rest import TableSpec
 from analytics_ingestion.kit.schema import Fields
 
+BASE_URL = "https://secure-wms.com/"
+HAL = "application/hal+json"
 # Where a HAL list holds its records, and an order's and receiver's lines.
 _EMBEDDED = "_embedded"
 ORDER_REL = "http://api.3plCentral.com/rels/orders/order"

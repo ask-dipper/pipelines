@@ -211,10 +211,11 @@ def _warehouse_drop(
 def test_a_pipe_wipe_leaves_a_connection_under_its_name() -> None:
     """A pipe named like a source shares the raw/<name> prefix of the
     source's connections, so a pipe wipes only its own asset."""
-    pipe, east = ["raw", "extensiv", "pipe_extensiv_raw"], ["raw", "extensiv", "east"]
+    pipe = ["raw", "extensiv", "pipe_extensiv_raw"]
+    east = [*pipe, "orders"]  # A connection named like the pipe's asset.
     with dg.instance_for_test() as instance:
-        for key in (pipe, [*east, "orders"]):
+        for key in (pipe, east):
             instance.report_runless_asset_event(dg.AssetMaterialization(key))
 
         assert wipe(instance, pipe_owned("extensiv")) == ["/".join(pipe)]
-        assert instance.get_asset_keys() == [dg.AssetKey([*east, "orders"])]
+        assert instance.get_asset_keys() == [dg.AssetKey(east)]

@@ -53,13 +53,15 @@ from dlt.sources.helpers.rest_client.auth import AuthConfigBase
 from dlt.sources.helpers.rest_client.paginators import BasePaginator
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
-from requests import PreparedRequest, Request, Response, Session
+from requests import PreparedRequest, Request, Response
 
 from analytics_ingestion.extensiv.source_declaration import SETTINGS
+from analytics_ingestion.extensiv.stock import StockReader, require_sole_customer
 from analytics_ingestion.extensiv.tables import (
+    BASE_URL,
     CUSTOMER,
-    CUSTOMER_REL,
     FACILITY,
+    HAL,
     SPECS,
     STOCK,
 )
@@ -71,15 +73,13 @@ from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import SettingsFile, text_value
 
 SOURCE = "extensiv"
-BASE_URL = "https://secure-wms.com/"
 PAGE_SIZE = 500
 REQUEST_TIMEOUT_SECONDS = 180
 # A token lasts an hour; one is renewed this long before it expires.
 DEFAULT_TOKEN_SECONDS = 3600
 RENEW_EARLY_SECONDS = 300
-HAL = "application/hal+json"
 # The ID each list sorts by; each next page asks for IDs past the last one
-# read. Extensiv refuses to sort stock, which fits on a page or two.
+# read. Extensiv refuses to sort stock, which is read in item ranges.
 SORT = {"orders": "readOnly.orderId", "receivers": "readOnly.receiverId"}
 # What a windowed list also asks for: its lines and, for orders, packages.
 # Lines come with each record; no loaded column reads their saved
@@ -158,35 +158,6 @@ class ExtensivAuth(AuthConfigBase):
         seconds = lasts if type(lasts) is int else DEFAULT_TOKEN_SECONDS
         self._token = token
         self._renew_at = time.monotonic() + seconds - RENEW_EARLY_SECONDS
-
-
-def require_sole_customer(client: Session, token: str, customer: int) -> None:
-    """Stock rows name no customer, so stock is asked for with a token only
-    once that token is shown to see ``customer`` and no other."""
-    response = client.get(
-        BASE_URL + "customers",
-        headers={"Accept": HAL, "Authorization": f"Bearer {token}"},
-        params={"pgsiz": 2, "pgnum": 1},
-    )
-    if not response.ok:
-        raise ValueError(f"Extensiv customers failed: HTTP {response.status_code}")
-    body = json_object(cast(object, response.json())) or {}
-    embedded = json_object(body.get("_embedded")) or {}
-    found = embedded.get(CUSTOMER_REL)
-    records = cast(list[object], found) if isinstance(found, list) else []
-    seen = [
-        id_or_none(
-            (json_object((json_object(record) or {}).get("readOnly")) or {}).get(
-                "customerId"
-            )
-        )
-        for record in records
-    ]
-    if body.get("totalResults") != 1 or seen != [customer]:
-        raise ValueError(
-            "Extensiv stock names no customer, and this account's user does not "
-            f"see customer {customer} alone; stock is not read"
-        )
 
 
 def read(
@@ -301,11 +272,11 @@ def stock(
     """Stock, a snapshot that replaces the last. Extensiv can't sort stock
     or page it past an ID, so pages by number would shift when an item
     leaves or joins mid-read and could skip one that stayed. So stock is
-    read in item-ID ranges of at most one page each (``_stock_ranges``):
+    read in item-ID ranges of at most one page each (``StockReader``):
     one answer is one view of its range, and the ranges cover every ID
     once. Stock rows name no customer, so each token is checked to see this
-    customer alone before stock is asked for with it. Pages load as they
-    arrive; a failed check fails the extract, so nothing is replaced."""
+    customer alone before stock is asked for with it. A failed check fails
+    the extract, so nothing is replaced."""
     customer, facility = int(connection.customer_id), int(connection.facility_id)
 
     def records() -> Iterator[list[object]]:
@@ -320,7 +291,7 @@ def stock(
                 checked = token
             return token
 
-        yield from _stock_ranges(client, bearer, facility)
+        yield from StockReader(client, bearer, facility, PAGE_SIZE).read()
 
     return dlt.resource(
         records,
@@ -330,76 +301,6 @@ def stock(
         columns=STOCK.columns(),
         schema_contract=DECLARED_ONLY,
     ).add_map(shape)
-
-
-def _stock_ranges(
-    client: Session, bearer: Callable[[], str], facility: int
-) -> Iterator[list[object]]:
-    """The facility's stock, one answer per item-ID range ``[low, high)``,
-    lowest first. A range holding more than a page splits at the middle ID
-    of the page it sent, or around its one ID, so each part is narrower,
-    until every range fits one page. More than a page of one item fails, as
-    does a row without an item ID, which no range holds, or an item outside
-    the range asked for."""
-    ranges: list[tuple[int | None, int | None]] = [(None, None)]
-    while ranges:
-        low, high = ranges.pop()
-        records, total = _stock_page(client, bearer(), facility, (low, high))
-        keys = [key for key, _ in map(_stock_key, records)]
-        ids = sorted({key for key in keys if key is not None})
-        if ids and not (
-            (low is None or ids[0] >= low) and (high is None or ids[-1] < high)
-        ):
-            raise ValueError("Extensiv sent stock outside the item range asked for")
-        if total <= PAGE_SIZE:
-            if len(records) != total:
-                raise ValueError(
-                    f"Extensiv {STOCK.path} said a page holds {total} records but "
-                    f"sent {len(records)}"
-                )
-            yield records
-        elif None in keys:
-            # A split would drop it; a loaded page fails on it as it's shaped.
-            raise ValueError("Extensiv sent a stock row without its item ID")
-        elif len(ids) > 1:
-            ranges += [(ids[len(ids) // 2], high), (low, ids[len(ids) // 2])]
-        elif ids and (low, high) != (one := ids[0], one + 1):
-            parts = [(one + 1, high), (one, one + 1), (low, one)]
-            ranges += [(a, b) for a, b in parts if a is None or b is None or a < b]
-        else:
-            raise ValueError(f"Extensiv has more than a page of item {ids} stock")
-
-
-def _stock_page(
-    client: Session, token: str, facility: int, items: tuple[int | None, int | None]
-) -> tuple[list[object], int]:
-    """The first page of the facility's stock with item IDs in ``items``,
-    ``[low, high)``, and the total Extensiv counts there."""
-    low, high = items
-    rql = f"facilityId=={facility}"
-    rql += "" if low is None else f";itemId=ge={low}"
-    rql += "" if high is None else f";itemId=lt={high}"
-    response = client.get(
-        BASE_URL + STOCK.path,
-        headers={"Accept": HAL, "Authorization": f"Bearer {token}"},
-        params={"pgsiz": PAGE_SIZE, "pgnum": 1, "rql": rql},
-    )
-    if not response.ok:
-        raise ValueError(f"Extensiv {STOCK.path} failed: HTTP {response.status_code}")
-    body = json_object(cast(object, exact_numbers(response).json())) or {}
-    total, listed = body.get("totalResults"), body.get(STOCK.selector, [])
-    if type(total) is not int or not isinstance(listed, list):
-        raise ValueError(f"Extensiv {STOCK.path} answered without its records")
-    return cast(list[object], listed), total
-
-
-def _stock_key(record: object) -> tuple[int | None, str]:
-    """A stock record's key as it loads: an ID sent as text matches the same
-    number, and no qualifier matches ``''``."""
-    row = json_object(record) or {}
-    item = json_object(row.get("itemIdentifier")) or {}
-    qualifier = row.get("qualifier")
-    return id_or_none(item.get("id")), "" if qualifier is None else str(qualifier)
 
 
 def _unqualified_as_empty(item: object) -> object:

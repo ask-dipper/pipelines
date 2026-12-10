@@ -111,6 +111,8 @@ def wipe(instance: dg.DagsterInstance, what: Owned) -> list[str]:
         key
         for key in instance.get_asset_keys(prefix=prefix)
         if list(key.path[: len(prefix)]) == prefix
+        # A pipe's one asset; a connection may share its raw/<pipe> prefix.
+        and not (what.pipe and len(key.path) > len(prefix))
     ]
     if keys:
         instance.wipe_assets(keys)
