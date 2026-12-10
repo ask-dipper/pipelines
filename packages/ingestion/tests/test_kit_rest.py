@@ -137,6 +137,7 @@ SHIPMENTS = TableSpec(
         "boxes": {"box_id": ("bigint", "Box identity.")},
     },
     lists={"lines": ("lines",), "boxes": ("readOnly", "boxes")},
+    nested_required={"boxes": ("box_id",)},
 )
 
 
@@ -180,6 +181,15 @@ def test_a_malformed_nested_list_fails_rather_than_loading_none(
         _ = SHIPMENTS.row(record)
 
 
+def test_a_nested_row_without_a_required_column_fails() -> None:
+    """A merge replaces a parent's children, so a child without its ID fails
+    the read rather than replacing the loaded one."""
+    with pytest.raises(
+        ValueError, match="v1/shipments returned a boxes row without box_id"
+    ):
+        _ = SHIPMENTS.row({"id": 1, "readOnly": {"boxes": [{"weight": 3}]}})
+
+
 def test_nested_tables_are_in_the_manifest_and_the_resource_hints() -> None:
     built = resource(SHIPMENTS, {})
 
@@ -187,5 +197,10 @@ def test_nested_tables_are_in_the_manifest_and_the_resource_hints() -> None:
         "shipments__lines": [("sku", "text"), ("qty", "bigint")],
         "shipments__boxes": [("box_id", "bigint")],
     }
-    assert set(cast(dict[str, object], built.get("nested_hints"))) == {"lines", "boxes"}
+    hints = cast(
+        dict[str, dict[str, dict[str, dict[str, object]]]], built.get("nested_hints")
+    )
+    assert set(hints) == {"lines", "boxes"}
+    assert hints["boxes"]["columns"]["box_id"]["nullable"] is False
+    assert hints["lines"]["columns"]["sku"]["nullable"] is True
     assert "nested_hints" not in resource(ORDERS, {})

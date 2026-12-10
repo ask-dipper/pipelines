@@ -10,10 +10,11 @@ customer and facility filter, as a misbehaving API would. Every list answers
 ``pgsiz`` records a page with ``totalResults``. Extensiv answers a page past
 the last with no rows; the fake refuses it with a 400, so a read that asks
 for one fails the test. ``hidden`` leaves that many records off each page
-while still counting them, as an incomplete answer would, and a path in
-``refused`` answers 403. Stock filters only by ``facilityId``, as Extensiv's
-does. A text value equal to ``EXACT`` is sent as that JSON number, more digits
-than a float keeps.
+while still counting them, as an incomplete answer would, a path in
+``refused`` answers 403, and each page served runs the next of
+``between_pages``, to change the records under a read. Stock filters only
+by ``facilityId``, as Extensiv's does. A text value equal to ``EXACT`` is sent
+as that JSON number, more digits than a float keeps.
 """
 
 import base64
@@ -203,6 +204,7 @@ class FakeExtensiv:
         self.leak = False
         self.hidden = 0
         self.refused: set[str] = set()
+        self.between_pages: list[Callable[[], object]] = []
         self.refuse_login = False
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.headers: list[str] = []
@@ -294,7 +296,10 @@ class FakeExtensiv:
         if page > last:
             return 400, json.dumps({"Message": f"page {page} is past the end"})
         found = rows[(page - 1) * size : page * size][self.hidden :]
-        return 200, json.dumps({"totalResults": len(rows), **wrap(found)})
+        body = json.dumps({"totalResults": len(rows), **wrap(found)})
+        if self.between_pages:
+            self.between_pages.pop(0)()
+        return 200, body
 
 
 def _read_only(row: Record) -> Record:

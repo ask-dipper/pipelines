@@ -21,9 +21,10 @@ Extensiv's lists:
 
 Every request names the connection's customer and facility, and a record of
 any other fails the read before anything loads. Lists page by ``pgnum``
-until ``totalResults`` is reached, sorted by ID so pages do not shift, and a
-list that sent a different count fails. JSON numbers with a fraction are
-read as ``Decimal``.
+until ``totalResults`` is reached, sorted by ID. A record that moves in or
+out of the list mid-read shifts the pages, so a changed total, a record
+sent twice, or a count short of the total fails the read. JSON numbers
+with a fraction are read as ``Decimal``.
 Extensiv writes times in the facility's zone without an offset; each is
 converted to UTC (an hour that a fall-back repeats reads as its first).
 Only the columns ``tables`` declares load: names, streets and notes are
@@ -38,7 +39,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from functools import partial
+from functools import cache, partial
 from typing import cast
 from zoneinfo import ZoneInfo
 
@@ -102,13 +103,13 @@ def session() -> Client:
 
 def exact_numbers(response: Response) -> Response:
     """A dlt response action: the body's JSON numbers with a fraction read as
-    ``Decimal``, not float, so amounts keep every digit."""
-    vars(response)["json"] = partial(_decoded, response)
+    ``Decimal``, not float, so amounts keep every digit. The body is decoded
+    once, on first use, for both the records and the paginator."""
+    decoded = cache(
+        lambda: cast(object, json.loads(response.text, parse_float=Decimal))
+    )
+    vars(response)["json"] = lambda **_kwargs: decoded()
     return response
-
-
-def _decoded(response: Response, **_kwargs: object) -> object:
-    return cast(object, json.loads(response.text, parse_float=Decimal))
 
 
 def sign_in(env: Mapping[str, str], file: SettingsFile) -> str:
@@ -211,9 +212,9 @@ def read(
 class ExtensivPaginator(BasePaginator):
     """Pages by ``pgnum`` from 1 and stops after page
     ``ceil(totalResults / size)``, never asking past the end. A list that
-    sent fewer or more records than its last ``totalResults`` fails, so an
-    incomplete answer never loads as complete. ``check`` runs before the
-    first request."""
+    sent fewer or more records than ``totalResults``, or whose
+    ``totalResults`` changed between pages, fails, so an incomplete answer
+    never loads as complete. ``check`` runs before the first request."""
 
     def __init__(
         self, size: int, path: str, check: Callable[[], None] | None = None
@@ -224,12 +225,14 @@ class ExtensivPaginator(BasePaginator):
         self.check = check
         self.page = 1
         self.received = 0
+        self.total: int | None = None
 
     def init_request(self, request: Request) -> None:
         if self.check is not None:
             self.check()
         self.page = 1
         self.received = 0
+        self.total = None
         self._ask(request)
 
     def update_state(
@@ -239,6 +242,12 @@ class ExtensivPaginator(BasePaginator):
         total = None if body is None else body.get("totalResults")
         if type(total) is not int:
             raise ValueError(f"Extensiv {self.path} answered without totalResults")
+        if self.total is not None and total != self.total:
+            raise ValueError(
+                f"Extensiv {self.path} changed its total from {self.total} to "
+                f"{total} between pages; its records moved during the read"
+            )
+        self.total = total
         self.received += len(data or [])
         self._has_next_page = self.page < math.ceil(total / self.size)
         if not self._has_next_page and self.received != total:
@@ -275,8 +284,12 @@ def utc(value: object, zone: ZoneInfo) -> datetime | None:
 
 
 def _localized(row: Row, fields: Fields, zone: ZoneInfo, where: str) -> Row:
-    """``row``'s times in UTC. An error names the field, never its value."""
+    """``row``'s times in UTC. A list or object in a column fails, since dlt
+    would load it as an undeclared table. An error names the field, never
+    its value."""
     for name, (kind, _) in fields.items():
+        if isinstance(row[name], dict | list):
+            raise ValueError(f"Extensiv {where} sent a list or object in {name}")
         if kind == "timestamp":
             try:
                 row[name] = utc(row[name], zone)
@@ -300,9 +313,11 @@ def _shape(
     spec: TableSpec, connection: ExtensivConnection, zone: ZoneInfo
 ) -> Callable[[object], Row]:
     """A dlt map step: one record's declared columns, in the connection's
-    scope, with times in UTC."""
+    scope, with times in UTC. A record sent twice fails the read: its list
+    shifted between pages, so another may have been skipped."""
     customer = int(connection.customer_id)
     facility = int(connection.facility_id)
+    seen: set[tuple[object, ...]] = set()
 
     def shape(item: object) -> Row:
         if spec is STOCK:
@@ -314,6 +329,13 @@ def _shape(
                 f"Extensiv {spec.path} returned a record outside customer "
                 f"{customer} and facility {facility}"
             )
+        key = tuple(row[name] for name in spec.key)
+        if key in seen:
+            raise ValueError(
+                f"Extensiv {spec.name} sent {', '.join(spec.key)} "
+                f"{', '.join(map(str, key))} twice; its records moved during the read"
+            )
+        seen.add(key)
         _localized(row, spec.fields, zone, spec.name)
         for child, fields in spec.nested.items():
             for line in cast(list[Row], row[child]):

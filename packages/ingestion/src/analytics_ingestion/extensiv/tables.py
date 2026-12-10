@@ -150,6 +150,10 @@ ORDERS = TableSpec(
         "items": (_EMBEDDED, ORDER_ITEM_REL),
         "packages": ("readOnly", "packages"),
     },
+    nested_required={
+        "items": ("read_only__order_item_id",),
+        "packages": ("package_id",),
+    },
 )
 
 RECEIVERS = TableSpec(
@@ -198,6 +202,7 @@ RECEIVERS = TableSpec(
         }
     },
     lists={"items": (_EMBEDDED, RECEIVER_ITEM_REL)},
+    nested_required={"items": ("read_only__receive_item_id",)},
 )
 
 STOCK = TableSpec(

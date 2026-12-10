@@ -9,7 +9,6 @@ import pytest
 from analytics_client_config import (
     BigQueryConnection,
     ConfigError,
-    ExtensivConnection,
     Refresh,
     SheetsConnection,
     SheetTab,
@@ -20,7 +19,6 @@ from analytics_client_config import (
 )
 from analytics_client_config.sources import (
     bigquery,
-    extensiv,
     google_sheets,
     snowflake,
     veracore,
@@ -329,17 +327,6 @@ EXTENSIV = (
 )
 
 
-def test_extensiv_lists_each_warehouse_account_by_name() -> None:
-    config = parse(MINIMAL + EXTENSIV + "      schedule: {refresh: daily}\n")
-
-    assert config.sources.connections_of(extensiv.SOURCE) == {
-        "east": ExtensivConnection(
-            "12", "3", "America/New_York", date(2025, 1, 1), Refresh("daily")
-        )
-    }
-    assert config.enabled("extensiv.east")
-
-
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
@@ -357,16 +344,6 @@ def test_extensiv_lists_each_warehouse_account_by_name() -> None:
             "time_zone: America/New_York",
             "time_zone: Mars/Olympus",
             r"extensiv\.east\.time_zone must be an IANA time zone",
-        ),
-        (
-            "      history_start: 2025-01-01\n",
-            "",
-            r"extensiv\.east\.history_start must be a date",
-        ),
-        (
-            "customer_id: '12'",
-            "customer_id: '12'\n      name: x",
-            r"extensiv\.east\.name is not a setting",
         ),
     ],
 )

@@ -1,6 +1,7 @@
 """Extensiv reads one window through dlt's REST source, against an offline fake."""
 
 import traceback
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -336,6 +337,83 @@ def test_a_list_short_of_its_total_fails_the_read(
         PipelineStepFailed, match="said it has [35] records but sent [24]"
     ):
         _ = load(EXTENSIV, environment(tmp_path), (START, END), [table])
+
+
+@pytest.mark.parametrize(
+    ("shift", "error"),
+    [
+        # Order 1 leaves the window, so order 3 moves onto page 1.
+        (lambda orders: orders.pop(0), "changed its total from 5 to 4"),
+        # Order 5 leaves and order 0 joins, so order 2 moves onto page 2.
+        (
+            lambda orders: orders.__setitem__(4, order(0, local(1))),
+            "sent read_only__order_id 2 twice",
+        ),
+    ],
+)
+def test_records_that_shift_between_pages_fail_the_read(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+    shift: Callable[[list[Record]], object],
+    error: str,
+) -> None:
+    """Sorted by ID, a record that leaves or joins the list mid-read moves
+    the others across pages, so one is skipped or sent twice."""
+    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    extensiv.between_pages.append(lambda: shift(extensiv.orders))
+
+    with pytest.raises(PipelineStepFailed, match=error):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["orders"])
+
+
+@pytest.mark.parametrize(
+    ("table", "child", "field"),
+    [
+        ("orders", "items", "orderItemId"),
+        ("orders", "packages", "packageId"),
+        ("receivers", "items", "receiveItemId"),
+    ],
+)
+def test_a_line_or_package_without_its_id_fails_the_read(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    table: str,
+    child: str,
+    field: str,
+) -> None:
+    """A reread replaces a record's lines and packages, so one without its
+    ID fails rather than replacing the loaded one."""
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    record = (extensiv.orders if table == "orders" else extensiv.receivers)[0]
+    read_only = cast(Record, record["readOnly"])
+    if child == "packages":
+        del cast(list[Record], read_only["packages"])[0][field]
+    else:
+        embedded = cast(Record, record["_embedded"])
+        line = cast(list[Record], next(iter(embedded.values())))[0]
+        del cast(Record, line["readOnly"])[field]
+
+    with pytest.raises(PipelineStepFailed, match=f"{child} row without"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), [table])
+
+
+def test_a_list_or_object_in_a_plain_field_fails_without_repeating_it(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    """dlt would load the list as an undeclared table."""
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    embedded = cast(Record, extensiv.orders[0]["_embedded"])
+    line = cast(list[Record], next(iter(embedded.values())))[0]
+    line["externalId"] = [{"contactName": "Ada"}]
+
+    with pytest.raises(
+        PipelineStepFailed, match="orders items sent a list or object in external_id"
+    ) as failed:
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["orders"])
+
+    assert "Ada" not in "".join(traceback.format_exception(failed.value))
 
 
 @pytest.mark.parametrize("path", ["orders", "inventory/stocksummaries"])

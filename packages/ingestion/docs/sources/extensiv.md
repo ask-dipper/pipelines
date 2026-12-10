@@ -33,7 +33,9 @@ Order lines and packages come with the order (`detail=All`,
 `itemdetail=All`), so there are no per-order requests. Extensiv leaves
 `packages` out of some shipped orders; such an order loads with none. A list
 that is present but not a list of objects fails the read, since merging the
-order would otherwise delete its packages or lines.
+order would otherwise delete its packages or lines; so does a line or
+package without its ID. A list or object where a plain value belongs fails
+the read, naming the field.
 
 ## How it reads
 
@@ -59,8 +61,10 @@ a bearer token. A refused sign-in fails the read without naming the secret.
   converted to UTC; an hour that a fall-back repeats reads as its first.
 - **Pages.** Lists page 500 rows at a time by `pgnum`, sorted by ID so rows
   do not shift between pages, and stop once `totalResults` rows are read,
-  without asking for the empty page after the last. A list that sent a
-  different number of rows than its last `totalResults` fails the read.
+  without asking for the empty page after the last. A record that leaves
+  or joins the list mid-read moves the others across pages, so the read
+  fails if `totalResults` changes between pages, if a record comes twice,
+  or if the rows sent differ from `totalResults`.
 - **Errors.** dlt retries 429s and server errors. Any other error answer
   fails the read rather than loading nothing.
 
@@ -90,8 +94,9 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   tag. A failed window is retried in place. One connection's failure never
   fails another's job.
 - A connection's `schedule` block adds
-  `extensiv_<connection>_refresh_schedule`, stopped at first. A daily or
-  weekly tick reads yesterday and today as one window, with stock.
+  `extensiv_<connection>_refresh_schedule`, stopped at first. A daily tick
+  reads yesterday and today as one window, and a weekly tick reads today and
+  the 7 days before it, so ticks overlap. Each reads stock too.
 - The lane is daily.
 - A first load is a Dagster backfill of the days you want.
 - Coverage (`extensiv.<connection>` in `pipelines.coverage`) moves to a
