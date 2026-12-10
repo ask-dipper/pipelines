@@ -23,7 +23,12 @@ first whether an upgrade needs any step.
   `time_zone` and `history_start`, and staging adds six `stg_extensiv__*`
   models. Names, streets, contact details and notes never load. See
   [Extensiv](packages/ingestion/docs/sources/extensiv.md). Upgrade step:
-  none.
+  a client with a custom pipe named `extensiv` or `extensiv_<anything>`
+  must rename it before upgrading, since those names now belong to the
+  source and the client's settings would fail to load. Rename its entry
+  under `pipes:` and its `pipes/<name>.yaml` or `pipes/<name>.py` file.
+  The renamed pipe loads into a new `raw_<name>` dataset, so its history
+  reloads there. Other clients: none.
 - `kit.rest.TableSpec` can declare nested lists (`nested` and `lists`),
   which load as nested tables with declared columns. Upgrade step: none.
 

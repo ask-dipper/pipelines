@@ -75,8 +75,10 @@ the secret.
   record. Extensiv can't sort stock, so stock pages by `pgnum` up to
   `totalResults`. There a record removed and another added mid-read would
   keep the total and skip an item, so stock on more than one page is read
-  twice, and the read fails unless both passes list the same items in the
-  same order. Neither asks for the empty page after the last. A page with
+  twice, and the read fails unless both passes hold the same items, in any
+  order. A total that changes between stock pages also fails the read.
+  Pages load as they arrive; a failed check fails the read before stock is
+  replaced. Neither asks for the empty page after the last. A page with
   fewer or more rows than `totalResults` promises, or a record sent twice
   in a read, fails the read.
 - **Errors.** dlt retries 429s and server errors. Any other error answer

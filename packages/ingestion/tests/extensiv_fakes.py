@@ -19,7 +19,8 @@ by ``facilityId``, as Extensiv's does. A text value equal to ``EXACT`` or
 ``TOO_PRECISE`` is sent as that JSON number: more digits than a float keeps,
 and more decimal places than a raw amount keeps. ``ignores_after`` ignores
 the ``gt`` bound and ``unsorted`` the sort, as an API that does not honor
-them would.
+them would. ``empty_past_end`` answers a page past the end with no
+records instead of refusing it.
 """
 
 import base64
@@ -215,6 +216,7 @@ class FakeExtensiv:
         self.expires_in = 3600
         self.ignores_after = False
         self.unsorted = False
+        self.empty_past_end = False
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.headers: list[str] = []
         self.logins: list[tuple[str, Record]] = []
@@ -311,7 +313,7 @@ class FakeExtensiv:
     ) -> tuple[int, str]:
         size, page = int(params["pgsiz"]), int(params["pgnum"])
         last = max(1, -(-len(rows) // size))
-        if page > last:
+        if page > last and not self.empty_past_end:
             return 400, json.dumps({"Message": f"page {page} is past the end"})
         found = rows[(page - 1) * size : page * size][self.hidden :]
         body = json.dumps({"totalResults": len(rows), **wrap(found)})

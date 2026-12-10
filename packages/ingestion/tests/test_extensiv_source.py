@@ -417,6 +417,44 @@ def test_stock_that_shifts_between_pages_fails_the_read(
         _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
 
 
+def test_stock_that_shrinks_to_one_page_mid_read_fails(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Item 41 removed after the first page: the second page is empty, and
+    loading [41, 42] would drop item 43."""
+    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    extensiv.empty_past_end = True
+    extensiv.between_pages.append(lambda: extensiv.stock.pop(0))
+
+    with pytest.raises(PipelineStepFailed, match="stock changed while it was read"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+
+def test_stock_read_twice_in_another_order_loads(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Extensiv doesn't promise a stock order, so the passes compare items,
+    and an ID sent as text matches the same ID sent as a number."""
+    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
+    extensiv = FakeExtensiv().install(throttled_adapter)
+
+    def reorder() -> None:
+        extensiv.stock.reverse()
+        item = cast(Record, extensiv.stock[0]["itemIdentifier"])
+        item["id"] = str(item["id"])
+
+    extensiv.between_pages.extend([lambda: None, reorder])
+
+    report = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+    assert report["stock_rows"] == 3
+
+
 def test_a_page_out_of_id_order_fails_before_paging_past_it(
     tmp_path: Path,
     throttled_adapter: ThrottledAdapter,

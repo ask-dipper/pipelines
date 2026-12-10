@@ -317,23 +317,31 @@ def stock(
     """Stock, a snapshot that replaces the last. Extensiv can't sort it, so
     it pages by number, and a record removed and another added mid-read
     would skip one while keeping the total. So stock on more than one page
-    is read twice, and the read fails unless both passes list the same
-    items in the same order. Stock rows name no customer, so it is read only
-    when the account's user sees this customer alone."""
+    is read twice, and the read fails unless both passes hold the same
+    items, in any order. Pages load as they arrive; a failed check fails the
+    extract, so nothing is replaced. Stock rows name no customer, so stock
+    is read only when the account's user sees this customer alone."""
     customer, facility = int(connection.customer_id), int(connection.facility_id)
 
-    def records() -> Iterator[object]:
+    def records() -> Iterator[list[object]]:
         require_sole_customer(auth, customer)
-        found = _stock_pass(auth, facility)
-        if len(found) > PAGE_SIZE:
-            again = _stock_pass(auth, facility)
-            if list(map(_stock_key, found)) != list(map(_stock_key, again)):
+        seen: set[tuple[int | None, str]] = set()
+        pages = 0
+        for page in _stock_pages(auth, facility):
+            seen.update(map(_stock_key, page))
+            pages += 1
+            yield page
+        if pages > 1:
+            again = {
+                key
+                for page in _stock_pages(auth, facility)
+                for key in map(_stock_key, page)
+            }
+            if again != seen:
                 raise ValueError(
                     "Extensiv stock changed while it was read: its pages shifted, "
                     "so an item may be missing"
                 )
-            found = again
-        yield found
 
     return dlt.resource(
         records,
@@ -345,12 +353,12 @@ def stock(
     ).add_map(shape)
 
 
-def _stock_pass(auth: ExtensivAuth, facility: int) -> list[object]:
-    """Every page of the facility's stock, by ``pgnum``, never past the end.
-    A page short of what ``totalResults`` promises fails."""
-    found: list[object] = []
-    page, pages = 1, 1
-    while page <= pages:
+def _stock_pages(auth: ExtensivAuth, facility: int) -> Iterator[list[object]]:
+    """Each page of the facility's stock, by ``pgnum``, up to the first
+    page's ``totalResults`` and never past it. A page short of that total,
+    or a total that changes between pages, fails."""
+    page, total = 1, None
+    while total is None or page <= math.ceil(total / PAGE_SIZE):
         response = session().session.get(
             BASE_URL + STOCK.path,
             headers={"Accept": HAL},
@@ -366,26 +374,33 @@ def _stock_pass(auth: ExtensivAuth, facility: int) -> list[object]:
                 f"Extensiv {STOCK.path} failed: HTTP {response.status_code}"
             )
         body = json_object(cast(object, exact_numbers(response).json())) or {}
-        total, listed = body.get("totalResults"), body.get(STOCK.selector, [])
-        if type(total) is not int or not isinstance(listed, list):
+        found, listed = body.get("totalResults"), body.get(STOCK.selector, [])
+        if type(found) is not int or not isinstance(listed, list):
             raise ValueError(f"Extensiv {STOCK.path} answered without its records")
+        if total not in (None, found):
+            raise ValueError(
+                "Extensiv stock changed while it was read: its total went from "
+                f"{total} to {found}"
+            )
+        total = found
+        records = cast(list[object], listed)
         held = min(total - (page - 1) * PAGE_SIZE, PAGE_SIZE)
-        if len(cast(list[object], listed)) != held:
+        if len(records) != held:
             raise ValueError(
                 f"Extensiv {STOCK.path} said a page holds {held} records but sent "
-                f"{len(cast(list[object], listed))}"
+                f"{len(records)}"
             )
-        found += cast(list[object], listed)
-        pages = math.ceil(total / PAGE_SIZE)
+        yield records
         page += 1
-    return found
 
 
-def _stock_key(record: object) -> tuple[object, object]:
+def _stock_key(record: object) -> tuple[int | None, str]:
+    """A stock record's key as it loads: an ID sent as text matches the same
+    number, and no qualifier matches ``''``."""
     row = json_object(record) or {}
-    return (json_object(row.get("itemIdentifier")) or {}).get("id"), row.get(
-        "qualifier"
-    )
+    item = json_object(row.get("itemIdentifier")) or {}
+    qualifier = row.get("qualifier")
+    return _id_or_none(item.get("id")), "" if qualifier is None else str(qualifier)
 
 
 def utc(value: object, zone: ZoneInfo) -> datetime | None:
