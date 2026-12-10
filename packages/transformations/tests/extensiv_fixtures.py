@@ -50,7 +50,7 @@ from (values ('o101', 0), ('o101', 1), ('o102', 2)) as lines(parent, idx);
 -- Order 102 was canceled and never shipped, so it has no package.
 create table RAW_SCHEMA.orders__packages as
 select cast(701 as bigint) as package_id, cast(1 as bigint) as package_type_id,
-    'Box' as package_def_identifier__name, 'Small box' as description,
+    'Box' as package_def_identifier__name,
     'C101' as carton_id, cast(555 as bigint) as ucc128,
     cast(10 as {DEC}) as length, cast(8 as {DEC}) as width,
     cast(4 as {DEC}) as height, cast(1.5 as {DEC}) as weight, false as cod,

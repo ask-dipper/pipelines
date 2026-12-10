@@ -260,7 +260,7 @@
   "orders__packages": {
     "carton_id": {
       "data_type": "text",
-      "description": "Carton ID.",
+      "description": "Carton ID, the full UCC-128 label when one is used.",
       "nullable": true
     },
     "cod": {
@@ -271,11 +271,6 @@
     "create_date": {
       "data_type": "timestamp",
       "description": "When the package was created. In UTC.",
-      "nullable": true
-    },
-    "description": {
-      "data_type": "text",
-      "description": "Package type description.",
       "nullable": true
     },
     "height": {
@@ -309,7 +304,7 @@
     },
     "ucc128": {
       "data_type": "bigint",
-      "description": "UCC-128 label number.",
+      "description": "Sequence number the UCC-128 carton label is built from.",
       "nullable": true
     },
     "weight": {

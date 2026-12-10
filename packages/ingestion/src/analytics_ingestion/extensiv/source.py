@@ -21,7 +21,9 @@ Extensiv's lists:
 
 Every request names the connection's customer and facility, and a record of
 any other fails the read before anything loads. Lists page by ``pgnum``
-until ``totalResults`` is reached, sorted by ID so pages do not shift.
+until ``totalResults`` is reached, sorted by ID so pages do not shift, and a
+list that sent a different count fails. JSON numbers with a fraction are
+read as ``Decimal``.
 Extensiv writes times in the facility's zone without an offset; each is
 converted to UTC (an hour that a fall-back repeats reads as its first).
 Only the columns ``tables`` declares load: names, streets and notes are
@@ -30,10 +32,12 @@ error answer fails the read.
 """
 
 import base64
+import json
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from functools import partial
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -96,6 +100,17 @@ def session() -> Client:
     return Client(request_timeout=REQUEST_TIMEOUT_SECONDS, raise_for_status=False)
 
 
+def exact_numbers(response: Response) -> Response:
+    """A dlt response action: the body's JSON numbers with a fraction read as
+    ``Decimal``, not float, so amounts keep every digit."""
+    vars(response)["json"] = partial(_decoded, response)
+    return response
+
+
+def _decoded(response: Response, **_kwargs: object) -> object:
+    return cast(object, json.loads(response.text, parse_float=Decimal))
+
+
 def sign_in(env: Mapping[str, str], file: SettingsFile) -> str:
     """A bearer token for the account's user. Errors never repeat a secret."""
     settings = file.read(env)
@@ -120,12 +135,13 @@ def sign_in(env: Mapping[str, str], file: SettingsFile) -> str:
     return token
 
 
-def visible_customers(token: str) -> set[int]:
-    """The customer IDs the signed-in user can see."""
+def require_sole_customer(token: str, customer: int) -> None:
+    """Stock rows name no customer, so stock is read only when the account's
+    user sees ``customer`` and no other. Runs before stock is asked for."""
     response = session().session.get(
         BASE_URL + "customers",
         headers={"Authorization": f"Bearer {token}", "Accept": HAL},
-        params={"pgsiz": 100, "pgnum": 1},
+        params={"pgsiz": 2, "pgnum": 1},
     )
     if not response.ok:
         raise ValueError(f"Extensiv customers failed: HTTP {response.status_code}")
@@ -133,12 +149,17 @@ def visible_customers(token: str) -> set[int]:
     embedded = json_object(body.get("_embedded")) or {}
     found = embedded.get(CUSTOMER_REL)
     records = cast(list[object], found) if isinstance(found, list) else []
-    seen: set[int] = set()
-    for record in records:
-        read_only = json_object((json_object(record) or {}).get("readOnly")) or {}
-        if isinstance(customer := read_only.get("customerId"), int):
-            seen.add(customer)
-    return seen
+    seen = [
+        (json_object((json_object(record) or {}).get("readOnly")) or {}).get(
+            "customerId"
+        )
+        for record in records
+    ]
+    if body.get("totalResults") != 1 or seen != [customer]:
+        raise ValueError(
+            "Extensiv stock names no customer, and this account's user does not "
+            f"see customer {customer} alone; stock is not read"
+        )
 
 
 def read(
@@ -158,7 +179,6 @@ def read(
         f"readOnly.customerIdentifier.id=={connection.customer_id};"
         f"readOnly.facilityIdentifier.id=={connection.facility_id}"
     )
-    sole = visible_customers(token) == {int(connection.customer_id)}
     resources: list[str | EndpointResource | DltResource] = []
     for spec in SPECS:
         params: dict[str, object] = {"pgsiz": PAGE_SIZE}
@@ -168,9 +188,13 @@ def read(
             params["rql"] = f"{scope};{MODIFIED}=ge={low};{MODIFIED}=lt={high}"
             params["sort"] = SORT[spec.name]
             params.update(DETAIL[spec.name])
+        check = None
+        if spec is STOCK:
+            check = partial(require_sole_customer, token, int(connection.customer_id))
         # A fresh paginator each read: it keeps the page it is on.
-        paged = replace(spec, paginator=ExtensivPaginator(PAGE_SIZE))
-        resources.append(resource(paged, params, _shape(spec, connection, zone, sole)))
+        paginator = ExtensivPaginator(PAGE_SIZE, spec.path, check)
+        paged = replace(spec, paginator=paginator)
+        resources.append(resource(paged, params, _shape(spec, connection, zone)))
     config: RESTAPIConfig = {
         "client": {
             "base_url": BASE_URL,
@@ -178,6 +202,7 @@ def read(
             "headers": {"Accept": HAL},
             "session": session().session,
         },
+        "resource_defaults": {"endpoint": {"response_actions": [exact_numbers]}},
         "resources": resources,
     }
     return rest_api_source(config, name=SOURCE)
@@ -185,28 +210,42 @@ def read(
 
 class ExtensivPaginator(BasePaginator):
     """Pages by ``pgnum`` from 1 and stops after page
-    ``ceil(totalResults / size)``, never asking past the end."""
+    ``ceil(totalResults / size)``, never asking past the end. A list that
+    sent fewer or more records than its last ``totalResults`` fails, so an
+    incomplete answer never loads as complete. ``check`` runs before the
+    first request."""
 
-    def __init__(self, size: int) -> None:
+    def __init__(
+        self, size: int, path: str, check: Callable[[], None] | None = None
+    ) -> None:
         super().__init__()
         self.size = size
+        self.path = path
+        self.check = check
         self.page = 1
+        self.received = 0
 
     def init_request(self, request: Request) -> None:
+        if self.check is not None:
+            self.check()
         self.page = 1
+        self.received = 0
         self._ask(request)
 
     def update_state(
         self, response: Response, data: list[object] | None = None
     ) -> None:
-        del data
         body = json_object(cast(object, response.json()))
         total = None if body is None else body.get("totalResults")
         if type(total) is not int:
-            raise ValueError(
-                f"Extensiv {response.request.path_url} answered without totalResults"
-            )
+            raise ValueError(f"Extensiv {self.path} answered without totalResults")
+        self.received += len(data or [])
         self._has_next_page = self.page < math.ceil(total / self.size)
+        if not self._has_next_page and self.received != total:
+            raise ValueError(
+                f"Extensiv {self.path} said it has {total} records but sent "
+                f"{self.received}"
+            )
         self.page += 1
 
     def update_request(self, request: Request) -> None:
@@ -225,22 +264,40 @@ def utc(value: object, zone: ZoneInfo) -> datetime | None:
     if value is None:
         return None
     if not isinstance(value, str):
-        raise ValueError(f"Extensiv sent a time that is not text: {value!r}")
-    moment = datetime.fromisoformat(value)
+        raise ValueError("is not text")
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        raise ValueError("is not an ISO time") from None
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=zone)
     return moment.astimezone(UTC)
 
 
-def _localized(row: Row, fields: Fields, zone: ZoneInfo) -> Row:
+def _localized(row: Row, fields: Fields, zone: ZoneInfo, where: str) -> Row:
+    """``row``'s times in UTC. An error names the field, never its value."""
     for name, (kind, _) in fields.items():
         if kind == "timestamp":
-            row[name] = utc(row[name], zone)
+            try:
+                row[name] = utc(row[name], zone)
+            except ValueError as error:
+                raise ValueError(
+                    f"Extensiv {where} sent a {name} that {error}"
+                ) from None
     return row
 
 
+def _unqualified_as_empty(item: object) -> object:
+    """Extensiv treats a null qualifier and an empty one alike; stock keys on
+    it, so either reads as empty."""
+    record = json_object(item)
+    if record is None or record.get("qualifier") is not None:
+        return item
+    return {**record, "qualifier": ""}
+
+
 def _shape(
-    spec: TableSpec, connection: ExtensivConnection, zone: ZoneInfo, sole: bool
+    spec: TableSpec, connection: ExtensivConnection, zone: ZoneInfo
 ) -> Callable[[object], Row]:
     """A dlt map step: one record's declared columns, in the connection's
     scope, with times in UTC."""
@@ -248,24 +305,19 @@ def _shape(
     facility = int(connection.facility_id)
 
     def shape(item: object) -> Row:
-        row = spec.row(item)
         if spec is STOCK:
-            if not sole:
-                raise ValueError(
-                    "Extensiv stock names no customer, and this account's user "
-                    f"sees customers other than {customer}; stock is not read"
-                )
+            row = spec.row(_unqualified_as_empty(item))
             if row["facility_id"] != facility:
                 raise ValueError(f"Extensiv stock is outside facility {facility}")
-        elif row[CUSTOMER] != customer or row[FACILITY] != facility:
+        elif (row := spec.row(item))[CUSTOMER] != customer or row[FACILITY] != facility:
             raise ValueError(
                 f"Extensiv {spec.path} returned a record outside customer "
                 f"{customer} and facility {facility}"
             )
-        _localized(row, spec.fields, zone)
+        _localized(row, spec.fields, zone, spec.name)
         for child, fields in spec.nested.items():
             for line in cast(list[Row], row[child]):
-                _localized(line, fields, zone)
+                _localized(line, fields, zone, f"{spec.name} {child}")
         return row
 
     return shape

@@ -58,7 +58,6 @@
     "carton_id",
     "cod",
     "create_date",
-    "description",
     "height",
     "length",
     "package_def_identifier__name",

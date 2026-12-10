@@ -162,6 +162,8 @@ GOOD: list[tuple[str, Block]] = [
     ("sources.bigquery.<connection>", CONNECTION),
     ("sources.extensiv.<connection>", EXTENSIV),
     ("sources.extensiv.<connection>", EXTENSIV | {"schedule": {"refresh": "weekly"}}),
+    ("sources.extensiv.<connection>", EXTENSIV | {"time_zone": "EST5EDT"}),
+    ("sources.extensiv.<connection>", EXTENSIV | {"time_zone": "Etc/GMT-14"}),
     ("sources.snowflake.<connection>", SNOWFLAKE),
     (
         "sources.snowflake.<connection>",

@@ -803,7 +803,7 @@
         },
         "time_zone": {
           "type": "string",
-          "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$",
+          "pattern": "^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$",
           "description": "The facility's IANA time zone, such as America/New_York. Extensiv writes its times in it."
         },
         "history_start": {

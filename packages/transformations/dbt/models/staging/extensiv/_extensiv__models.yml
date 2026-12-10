@@ -334,19 +334,14 @@ models:
     description: 'Package definition, such as a box.'
     config:
       meta: {pii: false}
-  - name: package_description
-    data_type: varchar
-    description: 'Package type description.'
-    config:
-      meta: {pii: false}
   - name: carton_id
     data_type: varchar
-    description: 'Carton ID.'
+    description: 'Carton ID, the full UCC-128 label when one is used.'
     config:
       meta: {pii: false}
-  - name: ucc128_label
+  - name: ucc128_sequence
     data_type: bigint
-    description: 'UCC-128 label number.'
+    description: 'Sequence number the UCC-128 carton label is built from.'
     config:
       meta: {pii: false}
   - name: length

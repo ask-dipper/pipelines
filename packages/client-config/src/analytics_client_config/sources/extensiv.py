@@ -52,7 +52,7 @@ SOURCE = SourceDeclaration(
                 f"^{_ID}$", "The Extensiv facility (warehouse) ID, such as 3."
             ),
             "time_zone": text_schema(
-                r"^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$",
+                r"^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$",
                 "The facility's IANA time zone, such as America/New_York. "
                 "Extensiv writes its times in it.",
             ),

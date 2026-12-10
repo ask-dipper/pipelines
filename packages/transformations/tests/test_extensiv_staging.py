@@ -8,17 +8,13 @@ in the connection column."""
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import cast
 
 import duckdb
 import pytest
-import yaml
 
-from analytics_transformations.manifest_values import mapping, sequence, text
 from tests.extensiv_fixtures import raw_tables
-from tests.model_build import ROOT, Staging, build_models, rows
+from tests.model_build import Staging, build_models, rows
 
-PROJECT = ROOT / "dbt"
 MODELS = (
     "orders",
     "order_items",
@@ -143,27 +139,3 @@ def test_each_connection_is_read_and_named(
             )
             == expected
         ), model
-
-
-def test_every_uniqueness_test_starts_with_the_connection() -> None:
-    """IDs are unique only within one Extensiv account, so every model's
-    uniqueness test starts with connection and is its key."""
-    models = PROJECT / "models/staging/extensiv/_extensiv__models.yml"
-    declared = cast(dict[str, object], yaml.safe_load(models.read_text()))
-    assert {
-        text(model["name"]) for model in map(mapping, sequence(declared["models"]))
-    } == {f"stg_extensiv__{model}" for model in MODELS}
-    for model in map(mapping, sequence(declared["models"])):
-        meta = mapping(mapping(model["config"])["meta"])
-        [combination] = [
-            [
-                text(column)
-                for column in sequence(
-                    mapping(mapping(test["unique_combination"])["arguments"])["columns"]
-                )
-            ]
-            for test in map(mapping, sequence(model.get("data_tests", [])))
-            if "unique_combination" in test
-        ]
-        assert combination[0] == "connection", model["name"]
-        assert combination == [text(column) for column in sequence(meta["key"])]

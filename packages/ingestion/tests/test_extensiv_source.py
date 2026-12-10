@@ -1,7 +1,10 @@
 """Extensiv reads one window through dlt's REST source, against an offline fake."""
 
+import traceback
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -15,11 +18,13 @@ from tests.conftest import ThrottledAdapter
 from tests.extensiv_fakes import (
     CUSTOMER,
     END,
+    EXACT,
     FACILITY,
     START,
     TOKEN,
     ZONE,
     FakeExtensiv,
+    Record,
     basic,
     customer,
     environment,
@@ -233,6 +238,7 @@ def test_names_streets_contacts_and_notes_never_load(
                 "email",
                 "company",
                 "notes",
+                "description",
                 "sold_to",
                 "bill_to",
             )
@@ -276,14 +282,118 @@ def test_a_record_outside_the_scope_fails_before_anything_loads(
     )
 
 
-def test_stock_fails_when_the_user_sees_other_customers(
+@pytest.mark.parametrize(
+    "customers",
+    [
+        [customer(CUSTOMER), customer(CUSTOMER + 1)],
+        [customer(CUSTOMER), {"readOnly": {}}],
+        [{"readOnly": {}}],
+        [customer(CUSTOMER + 1)],
+        [],
+    ],
+)
+def test_stock_is_read_only_when_the_user_sees_this_customer_alone(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, customers: list[Record]
+) -> None:
+    """Stock rows name no customer, so the check comes before the request: an
+    empty answer would otherwise replace the stock already loaded."""
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    env = environment(tmp_path)
+    _ = load(EXTENSIV, env, (START, END), ["stock"])
+    extensiv.customers, extensiv.stock = customers, []
+
+    with pytest.raises(PipelineStepFailed, match="stock is not read"):
+        _ = load(EXTENSIV, env, (START, END), ["stock"])
+
+    assert len(extensiv.asked("inventory/stocksummaries")) == 1
+    assert rows(
+        tmp_path, f"select count(*) from raw_extensiv_{EXTENSIV_CONNECTION}.stock"
+    ) == [(3,)]
+
+
+def test_orders_and_receivers_load_without_the_customer_list(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     extensiv = FakeExtensiv().install(throttled_adapter)
     extensiv.customers.append(customer(CUSTOMER + 1))
 
-    with pytest.raises(PipelineStepFailed, match="stock is not read"):
-        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+    report = load(
+        EXTENSIV, environment(tmp_path), (START, END), ["orders", "receivers"]
+    )
+
+    assert (report["orders_rows"], report["receivers_rows"]) == (5, 2)
+    assert extensiv.asked("customers") == []
+
+
+@pytest.mark.parametrize("table", ["orders", "stock"])
+def test_a_list_short_of_its_total_fails_the_read(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, table: str
+) -> None:
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    extensiv.hidden = 1
+
+    with pytest.raises(
+        PipelineStepFailed, match="said it has [35] records but sent [24]"
+    ):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), [table])
+
+
+@pytest.mark.parametrize("path", ["orders", "inventory/stocksummaries"])
+def test_an_error_answer_fails_the_read(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, path: str
+) -> None:
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    extensiv.refused.add(path)
+
+    with pytest.raises(PipelineStepFailed, match="403"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END))
+
+
+@pytest.mark.parametrize("value", ["Call Ada at 555-0100", {"name": "Ada"}])
+def test_a_time_that_is_not_a_time_fails_without_repeating_it(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, value: object
+) -> None:
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    cast(Record, extensiv.orders[0]["readOnly"])["creationDate"] = value
+
+    with pytest.raises(PipelineStepFailed, match="read_only__creation_date") as failed:
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["orders"])
+
+    assert "Ada" not in "".join(traceback.format_exception(failed.value))
+
+
+def test_amounts_keep_every_digit(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    embedded = cast(Record, extensiv.orders[0]["_embedded"])
+    cast(list[Record], next(iter(embedded.values())))[0]["fulfillInvSalePrice"] = EXACT
+
+    _ = load(EXTENSIV, environment(tmp_path), (START, END), ["orders"])
+
+    assert rows(
+        tmp_path,
+        f"select fulfill_inv_sale_price from raw_extensiv_{EXTENSIV_CONNECTION}"
+        ".orders__items where fulfill_inv_sale_price is not null",
+    ) == [(Decimal(EXACT),)]
+
+
+def test_stock_without_a_qualifier_loads_as_unqualified(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    del extensiv.stock[0]["qualifier"]
+    extensiv.stock[1]["qualifier"] = None
+
+    _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+    assert (
+        rows(
+            tmp_path,
+            f"select qualifier from raw_extensiv_{EXTENSIV_CONNECTION}.stock",
+        )
+        == [("",)] * 3
+    )
 
 
 def test_an_empty_window_still_creates_the_line_and_package_tables(

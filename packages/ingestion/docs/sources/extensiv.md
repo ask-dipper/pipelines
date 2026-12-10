@@ -23,14 +23,17 @@ Three tables and their nested tables in the connection's dataset,
 
 Only the columns declared in `extensiv.tables` load. Every other field is
 dropped before dlt sees it, including every name, company, street line,
-phone, email and free-text note; an order keeps only its ship-to city,
-state, postal code and country. Identities and statuses are whole numbers,
-quantities, weights and invoice amounts exact decimals, and times UTC
-timestamps.
+phone, email and free-text note or description; an order keeps only its
+ship-to city, state, postal code and country. Identities and statuses are whole numbers,
+quantities, weights and invoice amounts exact decimals (JSON numbers are
+read as decimals, never floats), and times UTC timestamps. A time that is
+not one fails the read, naming the field but not its value.
 
 Order lines and packages come with the order (`detail=All`,
 `itemdetail=All`), so there are no per-order requests. Extensiv leaves
-`packages` out of some shipped orders; such an order loads with none.
+`packages` out of some shipped orders; such an order loads with none. A list
+that is present but not a list of objects fails the read, since merging the
+order would otherwise delete its packages or lines.
 
 ## How it reads
 
@@ -44,8 +47,10 @@ a bearer token. A refused sign-in fails the read without naming the secret.
   customer and facility (`rql=readOnly.customerIdentifier.id==<id>;
   readOnly.facilityIdentifier.id==<id>;...`). A row of any other customer or
   facility fails the read before anything loads. Stock can be filtered only
-  by facility and its rows name no customer, so the read first lists the
-  customers the user sees and fails unless that is this one customer.
+  by facility and its rows name no customer, so before asking for stock the
+  read lists the customers the user sees, and fails unless Extensiv reports
+  exactly one, this customer. Orders and receivers don't need that list.
+  A stock row without a qualifier reads as unqualified, `''`.
 - **Days.** Extensiv writes times in the facility's clock without an offset
   and filters on them the same way. So a window asks for every facility day
   it touches, `[first day 00:00, last day + 1 00:00)`
@@ -54,7 +59,8 @@ a bearer token. A refused sign-in fails the read without naming the secret.
   converted to UTC; an hour that a fall-back repeats reads as its first.
 - **Pages.** Lists page 500 rows at a time by `pgnum`, sorted by ID so rows
   do not shift between pages, and stop once `totalResults` rows are read,
-  without asking for the empty page after the last.
+  without asking for the empty page after the last. A list that sent a
+  different number of rows than its last `totalResults` fails the read.
 - **Errors.** dlt retries 429s and server errors. Any other error answer
   fails the read rather than loading nothing.
 

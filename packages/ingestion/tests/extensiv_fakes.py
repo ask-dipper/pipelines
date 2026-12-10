@@ -9,8 +9,11 @@ text, falls in its ``ge``/``lt`` bounds, sorted by ID; ``leak`` drops the
 customer and facility filter, as a misbehaving API would. Every list answers
 ``pgsiz`` records a page with ``totalResults``. Extensiv answers a page past
 the last with no rows; the fake refuses it with a 400, so a read that asks
-for one fails the test. Stock filters only by
-``facilityId``, as Extensiv's does.
+for one fails the test. ``hidden`` leaves that many records off each page
+while still counting them, as an incomplete answer would, and a path in
+``refused`` answers 403. Stock filters only by ``facilityId``, as Extensiv's
+does. A text value equal to ``EXACT`` is sent as that JSON number, more digits
+than a float keeps.
 """
 
 import base64
@@ -45,6 +48,7 @@ CUSTOMER_REL = "http://api.3plCentral.com/rels/customers/customer"
 # Every fake dated record is modified in the first ten days of January 2026,
 # facility time; START and END are those days in UTC.
 START = datetime(2026, 1, 1, 5, tzinfo=UTC)
+EXACT = "12345678.123456789"
 END = datetime(2026, 1, 11, 5, tzinfo=UTC)
 Record = dict[str, object]
 
@@ -94,6 +98,7 @@ def order(
                 "cod": False,
                 "ucc128": 555,
                 "cartonId": f"C{key}",
+                "description": "Leave with Ada",
                 "packageContents": [{"orderItemId": 800 + key, "qty": 1.0}],
             }
         ]
@@ -196,6 +201,8 @@ class FakeExtensiv:
         self.stock: list[Record] = [stock(41), stock(42), stock(43)]
         self.customers: list[Record] = [customer(CUSTOMER)]
         self.leak = False
+        self.hidden = 0
+        self.refused: set[str] = set()
         self.refuse_login = False
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.headers: list[str] = []
@@ -205,7 +212,8 @@ class FakeExtensiv:
         bodies: dict[int, str] = {}
 
         def status(request: requests.PreparedRequest) -> int:
-            code, bodies[id(request)] = self.answer(request)
+            code, body = self.answer(request)
+            bodies[id(request)] = body.replace(f'"{EXACT}"', EXACT)
             return code
 
         _ = adapter(HOST, lambda request: bodies.pop(id(request)), status)
@@ -230,6 +238,8 @@ class FakeExtensiv:
         params = {key: values[0] for key, values in parse_qs(url.query).items()}
         self.requests.append((path, params))
         self.headers.append(str(request.headers.get("Authorization")))
+        if path in self.refused:
+            return 403, json.dumps({"Message": "Forbidden"})
         if path == "customers":
             return 200, json.dumps(
                 {
@@ -273,8 +283,8 @@ class FakeExtensiv:
                     return False
         return True
 
-    @staticmethod
     def _page(
+        self,
         params: dict[str, str],
         rows: list[Record],
         wrap: Callable[[list[Record]], Record],
@@ -283,7 +293,7 @@ class FakeExtensiv:
         last = max(1, -(-len(rows) // size))
         if page > last:
             return 400, json.dumps({"Message": f"page {page} is past the end"})
-        found = rows[(page - 1) * size : page * size]
+        found = rows[(page - 1) * size : page * size][self.hidden :]
         return 200, json.dumps({"totalResults": len(rows), **wrap(found)})
 
 

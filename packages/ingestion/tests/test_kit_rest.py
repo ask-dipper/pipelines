@@ -143,23 +143,41 @@ SHIPMENTS = TableSpec(
 def test_a_nested_list_keeps_its_declared_columns_from_the_root_or_an_object() -> None:
     record: dict[str, object] = {
         "id": 1,
-        "lines": [{"sku": "A", "qty": 2, "name": "dropped"}, "not an object"],
+        "lines": [{"sku": "A", "qty": 2, "name": "dropped"}],
         "readOnly": {"boxes": [{"boxId": 9, "weight": 3}]},
     }
 
     assert SHIPMENTS.row(record) == {
         "id": 1,
-        "lines": [{"sku": "A", "qty": 2}, {"sku": None, "qty": None}],
+        "lines": [{"sku": "A", "qty": 2}],
         "boxes": [{"box_id": 9}],
     }
 
 
 @pytest.mark.parametrize(
     "record",
-    [{"id": 1}, {"id": 1, "lines": None, "readOnly": {"boxes": {}}}],
+    [{"id": 1}, {"id": 1, "lines": None, "readOnly": None}],
 )
 def test_a_missing_nested_list_has_no_child_rows(record: dict[str, object]) -> None:
     assert SHIPMENTS.row(record) == {"id": 1, "lines": [], "boxes": []}
+
+
+@pytest.mark.parametrize(
+    ("record", "path"),
+    [
+        ({"id": 1, "lines": {}}, "lines"),
+        ({"id": 1, "lines": ["not an object"]}, "lines"),
+        ({"id": 1, "readOnly": {"boxes": {}}}, "readOnly.boxes"),
+        ({"id": 1, "readOnly": []}, "readOnly.boxes"),
+    ],
+)
+def test_a_malformed_nested_list_fails_rather_than_loading_none(
+    record: dict[str, object], path: str
+) -> None:
+    """A merge replaces a parent's children, so a list read as empty would
+    delete the ones already loaded."""
+    with pytest.raises(ValueError, match=f"v1/shipments returned a malformed {path}"):
+        _ = SHIPMENTS.row(record)
 
 
 def test_nested_tables_are_in_the_manifest_and_the_resource_hints() -> None:

@@ -228,15 +228,11 @@
           "type": "varchar"
         },
         {
-          "name": "package_description",
-          "type": "varchar"
-        },
-        {
           "name": "carton_id",
           "type": "varchar"
         },
         {
-          "name": "ucc128_label",
+          "name": "ucc128_sequence",
           "type": "bigint"
         },
         {

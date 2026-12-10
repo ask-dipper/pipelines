@@ -63,7 +63,7 @@ class TableSpec:
     # Nested tables, ``<name>__<child>``, by child: their columns, and the
     # path to their list in the record. A list inside an object is moved to
     # the root, so its table hangs off the root table. A record without the
-    # list has no child rows.
+    # list, or with it null, has no child rows; any other non-list fails.
     nested: Mapping[str, Fields] = field(default_factory=dict[str, Fields])
     lists: Mapping[str, tuple[str, ...]] = field(
         default_factory=dict[str, tuple[str, ...]]
@@ -104,16 +104,36 @@ class TableSpec:
                 f"{self.path} returned a record without {', '.join(missing)}"
             )
         for child, path in self.lists.items():
-            found: object = record
-            for step in path:
-                holder = json_object(found)
-                found = None if holder is None else holder.get(step)
-            items = cast(list[object], found) if isinstance(found, list) else []
             row[child] = [
-                declared(json_object(entry) or {}, self.nested[child])
-                for entry in items
+                declared(entry, self.nested[child])
+                for entry in self._entries(record, path)
             ]
         return row
+
+    def _entries(
+        self, record: dict[str, object], path: tuple[str, ...]
+    ) -> list[dict[str, object]]:
+        """The objects of the list at ``path``; none when it or an object on
+        the way is absent or null. A merge replaces a parent's children, so
+        any other value fails rather than reading as an empty list."""
+        malformed = ValueError(f"{self.path} returned a malformed {'.'.join(path)}")
+        found: object = record
+        for step in path:
+            if found is None:
+                return []
+            holder = json_object(found)
+            if holder is None:
+                raise malformed
+            found = holder.get(step)
+        if found is None:
+            return []
+        if not isinstance(found, list):
+            raise malformed
+        entries = [json_object(entry) for entry in cast(list[object], found)]
+        objects = [entry for entry in entries if entry is not None]
+        if len(objects) != len(entries):
+            raise malformed
+        return objects
 
 
 def resource(
