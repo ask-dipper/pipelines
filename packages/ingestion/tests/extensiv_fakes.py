@@ -3,9 +3,11 @@
 ``FakeExtensiv`` answers through the ``throttled_adapter`` fixture, so
 requests still pass through dlt's paging and retries, and a request to any
 other host fails the test. ``AuthServer/api/Token`` hands out ``TOKEN`` for
-the fixture client. Orders and receivers keep the records whose customer and
-facility the RQL names and whose ``readOnly.lastModifiedDate``, facility-local
-text, falls in its ``ge``/``lt`` bounds, sorted by ID; ``leak`` drops the
+the fixture client, then ``TOKEN-2`` and so on, each lasting ``expires_in``
+seconds. Orders and receivers keep the records whose customer and
+facility the RQL names, whose ``readOnly.lastModifiedDate``, facility-local
+text, falls in its ``ge``/``lt`` bounds, and whose ID is past any ``gt``
+bound, sorted by ID; ``leak`` drops the
 customer and facility filter, as a misbehaving API would. Every list answers
 ``pgsiz`` records a page with ``totalResults``. Extensiv answers a page past
 the last with no rows; the fake refuses it with a 400, so a read that asks
@@ -13,8 +15,10 @@ for one fails the test. ``hidden`` leaves that many records off each page
 while still counting them, as an incomplete answer would, a path in
 ``refused`` answers 403, and each page served runs the next of
 ``between_pages``, to change the records under a read. Stock filters only
-by ``facilityId``, as Extensiv's does. A text value equal to ``EXACT`` is sent
-as that JSON number, more digits than a float keeps.
+by ``facilityId``, as Extensiv's does. A text value equal to ``EXACT`` or
+``TOO_PRECISE`` is sent as that JSON number: more digits than a float keeps,
+and more decimal places than a raw amount keeps. ``unsorted`` ignores the
+``gt`` bound, as an API that does not honor it would.
 """
 
 import base64
@@ -50,6 +54,7 @@ CUSTOMER_REL = "http://api.3plCentral.com/rels/customers/customer"
 # facility time; START and END are those days in UTC.
 START = datetime(2026, 1, 1, 5, tzinfo=UTC)
 EXACT = "12345678.123456789"
+TOO_PRECISE = "1.1234567896"
 END = datetime(2026, 1, 11, 5, tzinfo=UTC)
 Record = dict[str, object]
 
@@ -206,6 +211,8 @@ class FakeExtensiv:
         self.refused: set[str] = set()
         self.between_pages: list[Callable[[], object]] = []
         self.refuse_login = False
+        self.expires_in = 3600
+        self.unsorted = False
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.headers: list[str] = []
         self.logins: list[tuple[str, Record]] = []
@@ -215,7 +222,9 @@ class FakeExtensiv:
 
         def status(request: requests.PreparedRequest) -> int:
             code, body = self.answer(request)
-            bodies[id(request)] = body.replace(f'"{EXACT}"', EXACT)
+            for number in (EXACT, TOO_PRECISE):
+                body = body.replace(f'"{number}"', number)
+            bodies[id(request)] = body
             return code
 
         _ = adapter(HOST, lambda request: bodies.pop(id(request)), status)
@@ -236,7 +245,10 @@ class FakeExtensiv:
             self.logins.append((str(request.headers.get("Authorization")), login))
             if self.refuse_login:
                 return 401, json.dumps({"error": "invalid_client"})
-            return 200, json.dumps({"access_token": TOKEN, "expires_in": 3600})
+            token = TOKEN if len(self.logins) == 1 else f"{TOKEN}-{len(self.logins)}"
+            return 200, json.dumps(
+                {"access_token": token, "expires_in": self.expires_in}
+            )
         params = {key: values[0] for key, values in parse_qs(url.query).items()}
         self.requests.append((path, params))
         self.headers.append(str(request.headers.get("Authorization")))
@@ -276,6 +288,11 @@ class FakeExtensiv:
                     return False
             elif term.startswith("readOnly.lastModifiedDate=lt="):
                 if modified >= datetime.fromisoformat(term.rsplit("=", 1)[1]):
+                    return False
+            elif "=gt=" in term:
+                field, after = term.split("=gt=")
+                key = cast(int, read_only[field.split(".")[1]])
+                if key <= int(after) and not self.unsorted:
                     return False
             elif not self.leak:
                 field, wanted = term.split("==")

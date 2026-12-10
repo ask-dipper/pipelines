@@ -5,7 +5,6 @@ from collections.abc import Mapping
 from analytics_client_config import ClientConfig
 from analytics_client_config.sources import extensiv as extensiv_config
 
-from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import Declared, SourceDeclaration
@@ -49,9 +48,9 @@ def _declared() -> Declared:
     return {
         **{spec.name: spec.columns() for spec in SPECS},
         **{
-            f"{spec.name}__{child}": columns(fields)
+            f"{spec.name}__{child}": spec.nested_columns(child)
             for spec in SPECS
-            for child, fields in spec.nested.items()
+            for child in spec.nested
         },
     }
 

@@ -221,7 +221,7 @@
     "read_only__order_item_id": {
       "data_type": "bigint",
       "description": "Extensiv order line ID.",
-      "nullable": true
+      "nullable": false
     },
     "read_only__original_primary_qty": {
       "data_type": "decimal",
@@ -295,7 +295,7 @@
     "package_id": {
       "data_type": "bigint",
       "description": "Extensiv package ID.",
-      "nullable": true
+      "nullable": false
     },
     "package_type_id": {
       "data_type": "bigint",
@@ -445,7 +445,7 @@
     "read_only__receive_item_id": {
       "data_type": "bigint",
       "description": "Extensiv receive line ID.",
-      "nullable": true
+      "nullable": false
     },
     "read_only__unit_identifier__name": {
       "data_type": "text",

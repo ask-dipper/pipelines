@@ -24,26 +24,31 @@ Three tables and their nested tables in the connection's dataset,
 Only the columns declared in `extensiv.tables` load. Every other field is
 dropped before dlt sees it, including every name, company, street line,
 phone, email and free-text note or description; an order keeps only its
-ship-to city, state, postal code and country. Identities and statuses are whole numbers,
+ship-to city, state, postal code and country. Each value is parsed as its
+column's type before it loads: identities and statuses are whole numbers,
 quantities, weights and invoice amounts exact decimals (JSON numbers are
-read as decimals, never floats), and times UTC timestamps. A time that is
-not one fails the read, naming the field but not its value.
+read as decimals, never floats), and times UTC timestamps. An ID sent as
+text reads as the same number. A value that does not fit fails the read,
+naming the field but not the value: a list or object, a time that is not
+one, or an amount with more than 9 decimal places, which the raw
+`decimal(38, 9)` column would round.
 
 Order lines and packages come with the order (`detail=All`,
 `itemdetail=All`), so there are no per-order requests. Extensiv leaves
 `packages` out of some shipped orders; such an order loads with none. A list
 that is present but not a list of objects fails the read, since merging the
-order would otherwise delete its packages or lines; so does a line or
-package without its ID. A list or object where a plain value belongs fails
-the read, naming the field.
+order would otherwise delete its packages or lines. So does a line or
+package without its ID, or one sent twice in a record.
 
 ## How it reads
 
 `source.source(name, settings)` is connection `name`'s source: the manifest
-above and one dlt `rest_api` config. Each read first signs in once with the
+above and one dlt `rest_api` config. Each read first signs in with the
 REST API client (`POST AuthServer/api/Token`, HTTP Basic with the client ID
 and secret, and the account's `user_login_id`) and sends the token it gets as
-a bearer token. A refused sign-in fails the read without naming the secret.
+a bearer token. The token lasts an hour, so a longer read signs in again 5
+minutes before it expires. A refused sign-in fails the read without naming
+the secret.
 
 - **Scope.** Every order and receiver request filters on the connection's
   customer and facility (`rql=readOnly.customerIdentifier.id==<id>;
@@ -59,12 +64,16 @@ a bearer token. A refused sign-in fails the read without naming the secret.
   (`kit.windowed.read_days` with `time_zone`), and a day that a daylight
   saving change makes 23 or 25 hours long is still one day. Each time is
   converted to UTC; an hour that a fall-back repeats reads as its first.
-- **Pages.** Lists page 500 rows at a time by `pgnum`, sorted by ID so rows
-  do not shift between pages, and stop once `totalResults` rows are read,
-  without asking for the empty page after the last. A record that leaves
-  or joins the list mid-read moves the others across pages, so the read
-  fails if `totalResults` changes between pages, if a record comes twice,
-  or if the rows sent differ from `totalResults`.
+- **Pages.** Lists page 500 rows at a time. Orders and receivers sort by
+  ID, and each next page asks for IDs past the last one read
+  (`readOnly.orderId=gt=<id>`), so a record that is changed mid-read
+  moves no other across pages; a record changed after its page was read
+  is in a later window, since its last-modified time moves. They stop on a
+  page that holds every record left. Extensiv can't sort stock, so stock
+  pages by `pgnum` up to `totalResults` and fails if that total changes
+  between pages. Neither asks for the empty page after the last. A page
+  with fewer or more rows than `totalResults` promises, a page out of ID
+  order, or a record sent twice in a read fails the read.
 - **Errors.** dlt retries 429s and server errors. Any other error answer
   fails the read rather than loading nothing.
 

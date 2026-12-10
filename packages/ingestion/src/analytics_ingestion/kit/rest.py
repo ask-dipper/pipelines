@@ -96,6 +96,11 @@ class TableSpec:
         null."""
         return columns(self.fields, (*self.key, *self.required))
 
+    def nested_columns(self, child: str) -> TTableSchemaColumns:
+        """Nested table ``child``'s hints; only its ``nested_required``
+        columns are not null."""
+        return columns(self.nested[child], self.nested_required.get(child, ()))
+
     def row(self, item: object) -> Row:
         """The declared columns of one record and its nested rows. A record
         that is not an object, or lacks a key or required column, fails the
@@ -191,8 +196,7 @@ def resource(
     }
     if spec.nested:
         built["nested_hints"] = {
-            child: {"columns": columns(fields, spec.nested_required.get(child, ()))}
-            for child, fields in spec.nested.items()
+            child: {"columns": spec.nested_columns(child)} for child in spec.nested
         }
     if spec.parallelized:
         built["parallelized"] = True

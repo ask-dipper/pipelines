@@ -6,9 +6,9 @@ account, read with the REST API client in ``extensiv_<name>.json`` and
 loaded into ``raw_extensiv_<name>``. Its manifest is ``TABLES``; callers use
 ``kit.windowed.load``. It imports no orchestrator and keeps no cursor.
 
-``read`` signs in once (``POST AuthServer/api/Token``, client credentials
-for the account's user) and is then a dlt ``rest_api`` config for
-Extensiv's lists:
+``read`` signs in (``POST AuthServer/api/Token``, client credentials for
+the account's user; ``ExtensivAuth`` signs in again before the hour-long
+token expires) and is then a dlt ``rest_api`` config for Extensiv's lists:
 
 * Orders and receivers by last-modified time, with their lines (and an
   order's packages) as nested tables, merged on their IDs. Extensiv filters
@@ -20,11 +20,12 @@ Extensiv's lists:
   read only when the account's user sees this one customer.
 
 Every request names the connection's customer and facility, and a record of
-any other fails the read before anything loads. Lists page by ``pgnum``
-until ``totalResults`` is reached, sorted by ID. A record that moves in or
-out of the list mid-read shifts the pages, so a changed total, a record
-sent twice, or a count short of the total fails the read. JSON numbers
-with a fraction are read as ``Decimal``.
+any other fails the read before anything loads. Orders and receivers page
+past the last ID read, so a record changed mid-read shifts no other; stock
+pages by ``pgnum`` and fails if its total changes (``ExtensivPaginator``).
+A page short of ``totalResults``, or a key sent twice, fails the read.
+JSON numbers with a fraction are read as ``Decimal``, and each value is
+parsed as its declared type before it loads.
 Extensiv writes times in the facility's zone without an offset; each is
 converted to UTC (an hour that a fall-back repeats reads as its first).
 Only the columns ``tables`` declares load: names, streets and notes are
@@ -35,22 +36,25 @@ error answer fails the read.
 import base64
 import json
 import math
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from functools import cache, partial
 from typing import cast
 from zoneinfo import ZoneInfo
 
 from analytics_client_config import ExtensivConnection
+from dlt.common.configuration import configspec
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.sources.helpers.requests import Client
+from dlt.sources.helpers.rest_client.auth import AuthConfigBase
 from dlt.sources.helpers.rest_client.paginators import BasePaginator
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
-from requests import Request, Response
+from requests import PreparedRequest, Request, Response
 
 from analytics_ingestion.extensiv.source_declaration import SETTINGS
 from analytics_ingestion.extensiv.tables import (
@@ -63,16 +67,19 @@ from analytics_ingestion.extensiv.tables import (
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.rest import Row, TableSpec, resource
-from analytics_ingestion.kit.schema import Fields
+from analytics_ingestion.kit.schema import DECIMAL_PRECISION, DECIMAL_SCALE, Fields
 from analytics_ingestion.kit.settings_file import SettingsFile, text_value
 
 SOURCE = "extensiv"
 BASE_URL = "https://secure-wms.com/"
 PAGE_SIZE = 500
 REQUEST_TIMEOUT_SECONDS = 180
+# A token lasts an hour; one is renewed this long before it expires.
+DEFAULT_TOKEN_SECONDS = 3600
+RENEW_EARLY_SECONDS = 300
 HAL = "application/hal+json"
-# What each list sorts by, so a page does not shift while the next is read.
-# Extensiv refuses to sort stock, which fits on a page or two.
+# The ID each list sorts by; each next page asks for IDs past the last one
+# read. Extensiv refuses to sort stock, which fits on a page or two.
 SORT = {"orders": "readOnly.orderId", "receivers": "readOnly.receiverId"}
 # What a windowed list also asks for: its lines and, for orders, packages.
 DETAIL = {
@@ -112,37 +119,63 @@ def exact_numbers(response: Response) -> Response:
     return response
 
 
-def sign_in(env: Mapping[str, str], file: SettingsFile) -> str:
-    """A bearer token for the account's user. Errors never repeat a secret."""
-    settings = file.read(env)
-    basic = base64.b64encode(
-        f"{text_value(settings, 'client_id')}:"
-        f"{text_value(settings, 'client_secret')}".encode()
-    ).decode()
-    response = session().session.post(
-        BASE_URL + "AuthServer/api/Token",
-        headers={"Authorization": f"Basic {basic}", "Accept": "application/json"},
-        json={
-            "grant_type": "client_credentials",
-            "user_login_id": text_value(settings, "user_login_id"),
-        },
-    )
-    if not response.ok:
-        raise ValueError(f"Extensiv sign-in failed: HTTP {response.status_code}")
-    body = json_object(cast(object, response.json()))
-    token = None if body is None else body.get("access_token")
-    if not isinstance(token, str) or not token:
-        raise ValueError("Extensiv sign-in failed: no token returned")
-    return token
+@configspec
+class ExtensivAuth(AuthConfigBase):
+    """Adds the account user's bearer token, signing in again
+    ``RENEW_EARLY_SECONDS`` before it expires: Extensiv's lasts an hour.
+    A dlt auth config, so the ``rest_api`` client and plain requests share
+    it. Errors never repeat a secret."""
+
+    def __init__(self, env: Mapping[str, str], file: SettingsFile) -> None:
+        super().__init__()
+        settings = file.read(env)
+        basic = base64.b64encode(
+            f"{text_value(settings, 'client_id')}:"
+            f"{text_value(settings, 'client_secret')}".encode()
+        ).decode()
+        # Not configuration fields: dlt resolves nothing about them.
+        self._basic = basic
+        self._user = text_value(settings, "user_login_id")
+        self._token = ""
+        self._renew_at = 0.0
+
+    def __call__(self, request: PreparedRequest) -> PreparedRequest:
+        request.headers["Authorization"] = f"Bearer {self.token()}"
+        return request
+
+    def token(self) -> str:
+        if time.monotonic() >= self._renew_at:
+            self._sign_in()
+        return self._token
+
+    def _sign_in(self) -> None:
+        response = session().session.post(
+            BASE_URL + "AuthServer/api/Token",
+            headers={
+                "Authorization": f"Basic {self._basic}",
+                "Accept": "application/json",
+            },
+            json={"grant_type": "client_credentials", "user_login_id": self._user},
+        )
+        if not response.ok:
+            raise ValueError(f"Extensiv sign-in failed: HTTP {response.status_code}")
+        body = json_object(cast(object, response.json())) or {}
+        token, lasts = body.get("access_token"), body.get("expires_in")
+        if not isinstance(token, str) or not token:
+            raise ValueError("Extensiv sign-in failed: no token returned")
+        seconds = lasts if type(lasts) is int else DEFAULT_TOKEN_SECONDS
+        self._token = token
+        self._renew_at = time.monotonic() + seconds - RENEW_EARLY_SECONDS
 
 
-def require_sole_customer(token: str, customer: int) -> None:
+def require_sole_customer(auth: ExtensivAuth, customer: int) -> None:
     """Stock rows name no customer, so stock is read only when the account's
     user sees ``customer`` and no other. Runs before stock is asked for."""
     response = session().session.get(
         BASE_URL + "customers",
-        headers={"Authorization": f"Bearer {token}", "Accept": HAL},
+        headers={"Accept": HAL},
         params={"pgsiz": 2, "pgnum": 1},
+        auth=auth,
     )
     if not response.ok:
         raise ValueError(f"Extensiv customers failed: HTTP {response.status_code}")
@@ -171,7 +204,8 @@ def read(
 ) -> DltSource:
     """Every table: orders and receivers modified on the facility's days
     ``[first, last]``, stock in full. Settings fail before any request."""
-    token = sign_in(env, file)
+    auth = ExtensivAuth(env, file)
+    _ = auth.token()  # A refused sign-in fails before any list is asked.
     zone = ZoneInfo(connection.time_zone)
     first, last = days
     low = f"{first.isoformat()}T00:00:00"
@@ -191,15 +225,15 @@ def read(
             params.update(DETAIL[spec.name])
         check = None
         if spec is STOCK:
-            check = partial(require_sole_customer, token, int(connection.customer_id))
+            check = partial(require_sole_customer, auth, int(connection.customer_id))
         # A fresh paginator each read: it keeps the page it is on.
-        paginator = ExtensivPaginator(PAGE_SIZE, spec.path, check)
+        paginator = ExtensivPaginator(PAGE_SIZE, spec.path, SORT.get(spec.name), check)
         paged = replace(spec, paginator=paginator)
         resources.append(resource(paged, params, _shape(spec, connection, zone)))
     config: RESTAPIConfig = {
         "client": {
             "base_url": BASE_URL,
-            "auth": {"type": "bearer", "token": token},
+            "auth": auth,
             "headers": {"Accept": HAL},
             "session": session().session,
         },
@@ -210,29 +244,40 @@ def read(
 
 
 class ExtensivPaginator(BasePaginator):
-    """Pages by ``pgnum`` from 1 and stops after page
-    ``ceil(totalResults / size)``, never asking past the end. A list that
-    sent fewer or more records than ``totalResults``, or whose
-    ``totalResults`` changed between pages, fails, so an incomplete answer
-    never loads as complete. ``check`` runs before the first request."""
+    """Pages a list ``size`` records at a time and never asks past the end.
+
+    A list sorted by an ID (``after``, such as ``readOnly.orderId``) asks
+    each next page for IDs past the last one read, so a record that leaves
+    or joins the list mid-read moves no other across pages; it stops on a
+    page that holds every record left. Stock cannot be sorted, so it pages
+    by ``pgnum`` up to ``ceil(totalResults / size)`` and fails if its total
+    changes between pages. Either way a page short of what ``totalResults``
+    promises fails, so an incomplete answer never loads as complete, and a
+    page out of ID order fails rather than being asked for again.
+    ``check`` runs before the first request."""
 
     def __init__(
-        self, size: int, path: str, check: Callable[[], None] | None = None
+        self,
+        size: int,
+        path: str,
+        after: str | None = None,
+        check: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
         self.size = size
         self.path = path
+        self.after = after
         self.check = check
         self.page = 1
-        self.received = 0
+        self.last: int | None = None
         self.total: int | None = None
+        self.rql = ""
 
     def init_request(self, request: Request) -> None:
         if self.check is not None:
             self.check()
-        self.page = 1
-        self.received = 0
-        self.total = None
+        self.page, self.last, self.total = 1, None, None
+        self.rql = str(self._params(request).get("rql", ""))
         self._ask(request)
 
     def update_state(
@@ -242,29 +287,55 @@ class ExtensivPaginator(BasePaginator):
         total = None if body is None else body.get("totalResults")
         if type(total) is not int:
             raise ValueError(f"Extensiv {self.path} answered without totalResults")
-        if self.total is not None and total != self.total:
+        if self.after is None and self.total not in (None, total):
             raise ValueError(
                 f"Extensiv {self.path} changed its total from {self.total} to "
                 f"{total} between pages; its records moved during the read"
             )
         self.total = total
-        self.received += len(data or [])
-        self._has_next_page = self.page < math.ceil(total / self.size)
-        if not self._has_next_page and self.received != total:
+        # Pages by number skip the ones read; pages past an ID start fresh.
+        left = total - (self.page - 1) * self.size if self.after is None else total
+        sent = len(data or [])
+        if sent != min(left, self.size):
             raise ValueError(
-                f"Extensiv {self.path} said it has {total} records but sent "
-                f"{self.received}"
+                f"Extensiv {self.path} said a page holds {min(left, self.size)} "
+                f"records but sent {sent}"
             )
-        self.page += 1
+        if self.after is None:
+            self._has_next_page = self.page < math.ceil(total / self.size)
+            self.page += 1
+        else:
+            self._has_next_page = total > self.size
+            if records := data or []:
+                first, last = self._id(records[0]), self._id(records[-1])
+                if self.last is not None and first <= self.last or last < first:
+                    raise ValueError(
+                        f"Extensiv {self.path} sent a page out of {self.after} order"
+                    )
+                self.last = last
 
     def update_request(self, request: Request) -> None:
         self._ask(request)
 
-    def _ask(self, request: Request) -> None:
+    def _id(self, record: object) -> int:
+        found: object = record
+        for step in cast(str, self.after).split("."):
+            found = (json_object(found) or {}).get(step)
+        if type(found) is not int:
+            raise ValueError(f"Extensiv {self.path} sent a record without its ID")
+        return found
+
+    def _params(self, request: Request) -> dict[str, str]:
         # dlt's rest_api sends the endpoint's params as a dict.
         params = cast(dict[str, str], request.params or {})
-        params["pgnum"] = str(self.page)
         request.params = params
+        return params
+
+    def _ask(self, request: Request) -> None:
+        params = self._params(request)
+        params["pgnum"] = str(self.page)
+        if self.last is not None:
+            params["rql"] = f"{self.rql};{self.after}=gt={self.last}"
 
 
 def utc(value: object, zone: ZoneInfo) -> datetime | None:
@@ -283,21 +354,60 @@ def utc(value: object, zone: ZoneInfo) -> datetime | None:
     return moment.astimezone(UTC)
 
 
-def _localized(row: Row, fields: Fields, zone: ZoneInfo, where: str) -> Row:
-    """``row``'s times in UTC. A list or object in a column fails, since dlt
-    would load it as an undeclared table. An error names the field, never
-    its value."""
+def _typed(row: Row, fields: Fields, zone: ZoneInfo, where: str) -> Row:
+    """``row``'s values as their declared types, with times in UTC, so keys
+    compare as they load. A value that does not fit fails the read, naming
+    the field but never the value."""
     for name, (kind, _) in fields.items():
-        if isinstance(row[name], dict | list):
-            raise ValueError(f"Extensiv {where} sent a list or object in {name}")
-        if kind == "timestamp":
-            try:
-                row[name] = utc(row[name], zone)
-            except ValueError as error:
-                raise ValueError(
-                    f"Extensiv {where} sent a {name} that {error}"
-                ) from None
+        try:
+            row[name] = _parsed(row[name], kind, zone)
+        except ValueError as error:
+            raise ValueError(f"Extensiv {where} sent a {name} that {error}") from None
     return row
+
+
+def _parsed(value: object, kind: str, zone: ZoneInfo) -> object:
+    """``value`` as a ``kind`` column holds it. A list or object fails
+    everywhere: dlt would load it as an undeclared table."""
+    if value is None:
+        return None
+    if isinstance(value, dict | list):
+        raise ValueError("is a list or object")
+    if kind == "timestamp":
+        return utc(value, zone)
+    if kind == "bool":
+        if not isinstance(value, bool):
+            raise ValueError("is not true or false")
+        return value
+    if kind == "text":
+        if isinstance(value, bool):
+            raise ValueError("is not text")
+        return str(value)
+    if isinstance(value, bool):
+        raise ValueError("is not a number")
+    try:
+        number = Decimal(cast(str | int | Decimal, value))
+    except (InvalidOperation, TypeError):
+        raise ValueError("is not a number") from None
+    if kind == "bigint":
+        if number != number.to_integral_value():
+            raise ValueError("is not a whole number")
+        return int(number)
+    return _amount(number)
+
+
+def _amount(number: Decimal) -> Decimal:
+    """``number`` if ``decimal(DECIMAL_PRECISION, DECIMAL_SCALE)`` holds it
+    unchanged."""
+    _, digits, exponent = number.as_tuple()
+    if not isinstance(exponent, int):
+        raise ValueError("is not a number")
+    cut = -DECIMAL_SCALE - exponent
+    if cut > 0 and any(digits[-cut:]):
+        raise ValueError(f"has more than {DECIMAL_SCALE} decimal places")
+    if len(digits) + exponent > DECIMAL_PRECISION - DECIMAL_SCALE:
+        raise ValueError("is too large")
+    return number
 
 
 def _unqualified_as_empty(item: object) -> object:
@@ -312,34 +422,46 @@ def _unqualified_as_empty(item: object) -> object:
 def _shape(
     spec: TableSpec, connection: ExtensivConnection, zone: ZoneInfo
 ) -> Callable[[object], Row]:
-    """A dlt map step: one record's declared columns, in the connection's
-    scope, with times in UTC. A record sent twice fails the read: its list
-    shifted between pages, so another may have been skipped."""
+    """A dlt map step: one record's declared columns as their types, in the
+    connection's scope, with times in UTC. A record sent twice in a read, or
+    a line or package sent twice in a record, fails the read rather than
+    loading two rows with one key."""
     customer = int(connection.customer_id)
     facility = int(connection.facility_id)
     seen: set[tuple[object, ...]] = set()
 
     def shape(item: object) -> Row:
         if spec is STOCK:
-            row = spec.row(_unqualified_as_empty(item))
+            item = _unqualified_as_empty(item)
+        row = _typed(spec.row(item), spec.fields, zone, spec.name)
+        if spec is STOCK:
             if row["facility_id"] != facility:
                 raise ValueError(f"Extensiv stock is outside facility {facility}")
-        elif (row := spec.row(item))[CUSTOMER] != customer or row[FACILITY] != facility:
+        elif row[CUSTOMER] != customer or row[FACILITY] != facility:
             raise ValueError(
                 f"Extensiv {spec.path} returned a record outside customer "
                 f"{customer} and facility {facility}"
             )
-        key = tuple(row[name] for name in spec.key)
-        if key in seen:
-            raise ValueError(
-                f"Extensiv {spec.name} sent {', '.join(spec.key)} "
-                f"{', '.join(map(str, key))} twice; its records moved during the read"
-            )
-        seen.add(key)
-        _localized(row, spec.fields, zone, spec.name)
+        _once(seen, row, spec.key, spec.name)
         for child, fields in spec.nested.items():
+            ids: set[tuple[object, ...]] = set()
             for line in cast(list[Row], row[child]):
-                _localized(line, fields, zone, f"{spec.name} {child}")
+                _ = _typed(line, fields, zone, f"{spec.name} {child}")
+                key = spec.nested_required.get(child, ())
+                _once(ids, line, key, f"{spec.name} {child}")
         return row
 
     return shape
+
+
+def _once(
+    seen: set[tuple[object, ...]], row: Row, key: tuple[str, ...], where: str
+) -> None:
+    """Adds ``row``'s ``key`` to ``seen``, failing if it is already there.
+    The error names the key's columns, never its values."""
+    if not key:
+        return
+    values = tuple(row[name] for name in key)
+    if values in seen:
+        raise ValueError(f"Extensiv {where} sent one {', '.join(key)} twice")
+    seen.add(values)
