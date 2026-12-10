@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 from analytics_client_config import ClientConfig
 
+from analytics_ingestion.kit.reads import Reads
 from analytics_ingestion.kit.schema import text_columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
@@ -35,16 +36,23 @@ SETTINGS = SettingsFile(
 
 
 def _declared() -> Declared:
-    from analytics_ingestion.tiktok_ads import source as tiktok_ads
+    from analytics_ingestion.tiktok_ads.listings import LISTINGS
+    from analytics_ingestion.tiktok_ads.reports import REPORTS
 
     return {
         **{
-            table: text_columns(fields, (tiktok_ads.ENTITY_KEYS[table],))
-            for table, fields in tiktok_ads.ENTITY_FIELDS.items()
+            name: text_columns(listing.fields, (listing.key,))
+            for name, listing in LISTINGS.items()
         },
-        "ad_daily_report": text_columns(
-            tiktok_ads.REPORT_FIELDS, ("ad_id", "stat_time_day")
-        ),
+        **{
+            f"{name}__{child}": text_columns({"value": about})
+            for name, listing in LISTINGS.items()
+            for child, about in listing.lists.items()
+        },
+        **{
+            name: text_columns(report.fields, report.key)
+            for name, report in REPORTS.items()
+        },
     }
 
 
@@ -63,5 +71,19 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=_declared,
     rerun_days=7,
-    rows="TikTok Ads daily report stats",
+    # The audience reports split every ad's day several ways, so the hourly
+    # refresh leaves them to the daily audit.
+    reads=(
+        Reads(
+            frozenset(
+                {
+                    "ad_age_gender_daily_report",
+                    "ad_platform_daily_report",
+                    "ad_placement_daily_report",
+                }
+            ),
+            "daily",
+        ),
+    ),
+    rows="TikTok Ads report stats",
 )

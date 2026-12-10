@@ -243,12 +243,27 @@ models:
       meta: {pii: false}
   - name: video_id
     data_type: varchar
-    description: 'TikTok video identity used by the ad, if any.'
+    description: 'Library video the ad uses, if any; matches video_id in stg_tiktok_ads__videos.'
     config:
       meta: {pii: false}
   - name: identity_id
     data_type: varchar
-    description: 'Identity (account) the ad is posted as.'
+    description: 'Identity (account) the ad is posted as; matches identity_id in stg_tiktok_ads__identities.'
+    config:
+      meta: {pii: false}
+  - name: identity_type
+    data_type: varchar
+    description: 'Identity kind: CUSTOMIZED_USER, AUTH_CODE, TT_USER or BC_AUTH_TT; all but CUSTOMIZED_USER post as a real TikTok account.'
+    config:
+      meta: {pii: false}
+  - name: identity_business_center_id
+    data_type: varchar
+    description: 'Business Center authorized to use a BC_AUTH_TT identity.'
+    config:
+      meta: {pii: false}
+  - name: spark_ad_post_id
+    data_type: varchar
+    description: 'TikTok post a Spark Ad promotes; matches spark_ad_post_id in stg_tiktok_ads__spark_ad_posts. Null for other ads.'
     config:
       meta: {pii: false}
   - name: operation_status
@@ -280,7 +295,7 @@ models:
           kind: instant
           timezone: UTC
 - name: stg_tiktok_ads__ad_daily_report
-  description: 'TikTok''s basic ad report by day. Spend of deleted ads stays. Recent days change as TikTok revises them.'
+  description: 'TikTok''s basic ad report by day, with video engagement. Spend of deleted ads stays. Recent days change as TikTok revises them.'
   config:
     meta:
       grain: One row per TikTok ad and advertiser day
@@ -334,7 +349,7 @@ models:
       meta: {pii: false}
   - name: reach
     data_type: bigint
-    description: 'Unique users who saw the ad that day; not additive across days.'
+    description: 'Unique users who saw the ad that day; not additive across days or breakdown values.'
     config:
       meta: {pii: false}
   - name: conversions
@@ -352,9 +367,44 @@ models:
     description: 'Video plays that day.'
     config:
       meta: {pii: false}
+  - name: video_views_2s
+    data_type: bigint
+    description: 'Plays of at least 2 seconds that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_6s
+    data_type: bigint
+    description: 'Plays of at least 6 seconds that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p25
+    data_type: bigint
+    description: 'Plays to at least 25% of the video that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p50
+    data_type: bigint
+    description: 'Plays to at least 50% of the video that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p75
+    data_type: bigint
+    description: 'Plays to at least 75% of the video that day.'
+    config:
+      meta: {pii: false}
   - name: video_views_p100
     data_type: bigint
     description: 'Video plays to completion that day.'
+    config:
+      meta: {pii: false}
+  - name: average_play_seconds
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per play that day.'
+    config:
+      meta: {pii: false}
+  - name: average_play_seconds_per_user
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per user that day.'
     config:
       meta: {pii: false}
   - name: ad_likes
@@ -370,5 +420,821 @@ models:
   - name: ad_shares
     data_type: bigint
     description: 'Shares of the ad that day.'
+    config:
+      meta: {pii: false}
+  - name: ad_follows
+    data_type: bigint
+    description: 'Follows of the posting account from the ad that day.'
+    config:
+      meta: {pii: false}
+  - name: profile_visits
+    data_type: bigint
+    description: 'Profile visits from the ad that day.'
+    config:
+      meta: {pii: false}
+- name: stg_tiktok_ads__ad_hourly_report
+  description: 'TikTok''s basic ad report by hour, with video engagement, in the advertiser account''s time zone. Spend of deleted ads stays. Recent days change as TikTok revises them.'
+  config:
+    meta:
+      grain: One row per TikTok ad, advertiser day and hour
+      key:
+      - ad_id
+      - report_date
+      - report_hour
+  data_tests:
+  - unique_combination:
+      name: tiktok_ads_ad_hourly_report_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - report_hour
+  columns:
+  - name: advertiser_id
+    data_type: varchar
+    description: 'Advertiser account the report was read for.'
+    config:
+      meta: {pii: false}
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; matches ad_id in stg_tiktok_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the advertiser account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: report_hour
+    data_type: bigint
+    description: 'Hour of the day in the advertiser account''s time zone, 0 to 23.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent that hour in the advertiser account''s currency, which TikTok Ads does not load.'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was shown that hour.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Destination clicks that hour.'
+    config:
+      meta: {pii: false}
+  - name: reach
+    data_type: bigint
+    description: 'Unique users who saw the ad that hour; not additive across hours.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: bigint
+    description: 'Conversions for the ad group''s optimization event.'
+    config:
+      meta: {pii: false}
+  - name: complete_payments
+    data_type: bigint
+    description: 'Purchase events attributed to the ad that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_plays
+    data_type: bigint
+    description: 'Video plays that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_2s
+    data_type: bigint
+    description: 'Plays of at least 2 seconds that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_6s
+    data_type: bigint
+    description: 'Plays of at least 6 seconds that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p25
+    data_type: bigint
+    description: 'Plays to at least 25% of the video that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p50
+    data_type: bigint
+    description: 'Plays to at least 50% of the video that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p75
+    data_type: bigint
+    description: 'Plays to at least 75% of the video that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p100
+    data_type: bigint
+    description: 'Video plays to completion that hour.'
+    config:
+      meta: {pii: false}
+  - name: average_play_seconds
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per play that hour.'
+    config:
+      meta: {pii: false}
+- name: stg_tiktok_ads__ad_age_gender_daily_report
+  description: 'TikTok ad delivery and video engagement by day and age band and gender. Recent days change as TikTok revises them.'
+  config:
+    meta:
+      grain: One row per TikTok ad, advertiser day and age band and gender
+      key:
+      - ad_id
+      - report_date
+      - age_band
+      - gender
+  data_tests:
+  - unique_combination:
+      name: tiktok_ads_ad_age_gender_daily_report_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - age_band
+        - gender
+  columns:
+  - name: advertiser_id
+    data_type: varchar
+    description: 'Advertiser account the report was read for.'
+    config:
+      meta: {pii: false}
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; matches ad_id in stg_tiktok_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the advertiser account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: age_band
+    data_type: varchar
+    description: 'Age band, such as AGE_25_34.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: gender
+    data_type: varchar
+    description: 'Gender: MALE, FEMALE or NONE when unknown.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent that day in the advertiser account''s currency, which TikTok Ads does not load.'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was shown that day.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Destination clicks that day.'
+    config:
+      meta: {pii: false}
+  - name: reach
+    data_type: bigint
+    description: 'Unique users who saw the ad that day; not additive across days or breakdown values.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: bigint
+    description: 'Conversions for the ad group''s optimization event.'
+    config:
+      meta: {pii: false}
+  - name: video_plays
+    data_type: bigint
+    description: 'Video plays that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_2s
+    data_type: bigint
+    description: 'Plays of at least 2 seconds that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_6s
+    data_type: bigint
+    description: 'Plays of at least 6 seconds that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p25
+    data_type: bigint
+    description: 'Plays to at least 25% of the video that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p50
+    data_type: bigint
+    description: 'Plays to at least 50% of the video that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p75
+    data_type: bigint
+    description: 'Plays to at least 75% of the video that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p100
+    data_type: bigint
+    description: 'Video plays to completion that day.'
+    config:
+      meta: {pii: false}
+  - name: average_play_seconds
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per play that day.'
+    config:
+      meta: {pii: false}
+- name: stg_tiktok_ads__ad_platform_daily_report
+  description: 'TikTok ad delivery and video engagement by day and device platform. Recent days change as TikTok revises them.'
+  config:
+    meta:
+      grain: One row per TikTok ad, advertiser day and device platform
+      key:
+      - ad_id
+      - report_date
+      - device_platform
+  data_tests:
+  - unique_combination:
+      name: tiktok_ads_ad_platform_daily_report_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - device_platform
+  columns:
+  - name: advertiser_id
+    data_type: varchar
+    description: 'Advertiser account the report was read for.'
+    config:
+      meta: {pii: false}
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; matches ad_id in stg_tiktok_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the advertiser account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: device_platform
+    data_type: varchar
+    description: 'Device platform, such as IOS or ANDROID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent that day in the advertiser account''s currency, which TikTok Ads does not load.'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was shown that day.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Destination clicks that day.'
+    config:
+      meta: {pii: false}
+  - name: reach
+    data_type: bigint
+    description: 'Unique users who saw the ad that day; not additive across days or breakdown values.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: bigint
+    description: 'Conversions for the ad group''s optimization event.'
+    config:
+      meta: {pii: false}
+  - name: video_plays
+    data_type: bigint
+    description: 'Video plays that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_2s
+    data_type: bigint
+    description: 'Plays of at least 2 seconds that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_6s
+    data_type: bigint
+    description: 'Plays of at least 6 seconds that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p25
+    data_type: bigint
+    description: 'Plays to at least 25% of the video that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p50
+    data_type: bigint
+    description: 'Plays to at least 50% of the video that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p75
+    data_type: bigint
+    description: 'Plays to at least 75% of the video that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p100
+    data_type: bigint
+    description: 'Video plays to completion that day.'
+    config:
+      meta: {pii: false}
+  - name: average_play_seconds
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per play that day.'
+    config:
+      meta: {pii: false}
+- name: stg_tiktok_ads__ad_placement_daily_report
+  description: 'TikTok ad delivery and video engagement by day and placement. Recent days change as TikTok revises them.'
+  config:
+    meta:
+      grain: One row per TikTok ad, advertiser day and placement
+      key:
+      - ad_id
+      - report_date
+      - placement
+  data_tests:
+  - unique_combination:
+      name: tiktok_ads_ad_placement_daily_report_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - placement
+  columns:
+  - name: advertiser_id
+    data_type: varchar
+    description: 'Advertiser account the report was read for.'
+    config:
+      meta: {pii: false}
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; matches ad_id in stg_tiktok_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the advertiser account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: placement
+    data_type: varchar
+    description: 'Placement, such as PLACEMENT_TIKTOK or PLACEMENT_PANGLE.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent that day in the advertiser account''s currency, which TikTok Ads does not load.'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was shown that day.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Destination clicks that day.'
+    config:
+      meta: {pii: false}
+  - name: reach
+    data_type: bigint
+    description: 'Unique users who saw the ad that day; not additive across days or breakdown values.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: bigint
+    description: 'Conversions for the ad group''s optimization event.'
+    config:
+      meta: {pii: false}
+  - name: video_plays
+    data_type: bigint
+    description: 'Video plays that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_2s
+    data_type: bigint
+    description: 'Plays of at least 2 seconds that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_6s
+    data_type: bigint
+    description: 'Plays of at least 6 seconds that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p25
+    data_type: bigint
+    description: 'Plays to at least 25% of the video that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p50
+    data_type: bigint
+    description: 'Plays to at least 50% of the video that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p75
+    data_type: bigint
+    description: 'Plays to at least 75% of the video that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p100
+    data_type: bigint
+    description: 'Video plays to completion that day.'
+    config:
+      meta: {pii: false}
+  - name: average_play_seconds
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per play that day.'
+    config:
+      meta: {pii: false}
+- name: stg_tiktok_ads__ad_images
+  description: 'Library images each TikTok ad uses, in the ad''s order.'
+  config:
+    meta:
+      grain: One row per TikTok ad and image position
+      key:
+      - ad_id
+      - image_position
+  data_tests:
+  - unique_combination:
+      name: tiktok_ads_ad_images_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - image_position
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad that uses the image; matches ad_id in stg_tiktok_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: image_id
+    data_type: varchar
+    description: 'Library image; matches image_id in stg_tiktok_ads__images.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: image_position
+    data_type: bigint
+    description: 'Position of the image in the ad, from 0.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+- name: stg_tiktok_ads__videos
+  description: 'Videos in the ad account''s creative library, as last read.'
+  config:
+    meta:
+      grain: One row per TikTok library video
+      key:
+      - video_id
+  columns:
+  - name: video_id
+    data_type: varchar
+    description: 'TikTok video identity; matches video_id in stg_tiktok_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: material_id
+    data_type: varchar
+    description: 'Creative material identity shared across accounts.'
+    config:
+      meta: {pii: false}
+  - name: file_name
+    data_type: varchar
+    description: 'File name the video was uploaded with.'
+    config:
+      meta: {pii: false}
+  - name: file_format
+    data_type: varchar
+    description: 'Video file format, such as mp4.'
+    config:
+      meta: {pii: false}
+  - name: duration_seconds
+    data_type: decimal(38, 9)
+    description: 'Length in seconds.'
+    config:
+      meta: {pii: false}
+  - name: width_pixels
+    data_type: bigint
+    description: 'Width in pixels.'
+    config:
+      meta: {pii: false}
+  - name: height_pixels
+    data_type: bigint
+    description: 'Height in pixels.'
+    config:
+      meta: {pii: false}
+  - name: bit_rate
+    data_type: bigint
+    description: 'Bit rate in bits per second.'
+    config:
+      meta: {pii: false}
+  - name: file_size_bytes
+    data_type: bigint
+    description: 'File size in bytes.'
+    config:
+      meta: {pii: false}
+  - name: file_md5
+    data_type: varchar
+    description: 'MD5 of the file.'
+    config:
+      meta: {pii: false}
+  - name: video_cover_url
+    data_type: varchar
+    description: 'Cover image URL when last read; it expires.'
+    config:
+      meta: {pii: false}
+  - name: preview_url
+    data_type: varchar
+    description: 'Preview URL when last read; it expires.'
+    config:
+      meta: {pii: false}
+  - name: is_displayable
+    data_type: boolean
+    description: 'Whether the video shows in the library.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the video was uploaded.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the video was last modified.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_tiktok_ads__images
+  description: 'Images in the ad account''s creative library, as last read.'
+  config:
+    meta:
+      grain: One row per TikTok library image
+      key:
+      - image_id
+  columns:
+  - name: image_id
+    data_type: varchar
+    description: 'TikTok image identity; matches image_id in stg_tiktok_ads__ad_images.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: material_id
+    data_type: varchar
+    description: 'Creative material identity shared across accounts.'
+    config:
+      meta: {pii: false}
+  - name: file_name
+    data_type: varchar
+    description: 'File name the image was uploaded with.'
+    config:
+      meta: {pii: false}
+  - name: file_format
+    data_type: varchar
+    description: 'Image file format, such as jpeg.'
+    config:
+      meta: {pii: false}
+  - name: width_pixels
+    data_type: bigint
+    description: 'Width in pixels.'
+    config:
+      meta: {pii: false}
+  - name: height_pixels
+    data_type: bigint
+    description: 'Height in pixels.'
+    config:
+      meta: {pii: false}
+  - name: file_size_bytes
+    data_type: bigint
+    description: 'File size in bytes.'
+    config:
+      meta: {pii: false}
+  - name: file_md5
+    data_type: varchar
+    description: 'MD5 of the file.'
+    config:
+      meta: {pii: false}
+  - name: image_url
+    data_type: varchar
+    description: 'Image URL when last read; it expires.'
+    config:
+      meta: {pii: false}
+  - name: is_displayable
+    data_type: boolean
+    description: 'Whether the image shows in the library.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the image was uploaded.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the image was last modified.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_tiktok_ads__identities
+  description: 'Identities TikTok ads can post as, as last read.'
+  config:
+    meta:
+      grain: One row per TikTok identity
+      key:
+      - identity_id
+  columns:
+  - name: identity_id
+    data_type: varchar
+    description: 'Identity ads post as; matches identity_id in stg_tiktok_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: identity_type
+    data_type: varchar
+    description: 'Identity kind: CUSTOMIZED_USER, AUTH_CODE, TT_USER or BC_AUTH_TT.'
+    config:
+      meta: {pii: false}
+  - name: identity_business_center_id
+    data_type: varchar
+    description: 'Business Center authorized to use a BC_AUTH_TT identity.'
+    config:
+      meta: {pii: false}
+  - name: display_name
+    data_type: varchar
+    description: 'Name shown on ads posted as the identity; may be a creator''s.'
+    config:
+      meta: {pii: true}
+  - name: profile_image_url
+    data_type: varchar
+    description: 'Avatar URL of the identity.'
+    config:
+      meta: {pii: true}
+  - name: available_status
+    data_type: varchar
+    description: 'Whether the identity can be used for new ads.'
+    config:
+      meta: {pii: false}
+- name: stg_tiktok_ads__spark_ad_posts
+  description: 'TikTok posts the account is authorized to promote as Spark Ads, as last read.'
+  config:
+    meta:
+      grain: One row per authorized TikTok post
+      key:
+      - spark_ad_post_id
+  columns:
+  - name: spark_ad_post_id
+    data_type: varchar
+    description: 'TikTok post identity; matches spark_ad_post_id in stg_tiktok_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: post_text
+    data_type: varchar
+    description: 'Caption of the TikTok post.'
+    config:
+      meta: {pii: false}
+  - name: post_status
+    data_type: varchar
+    description: 'Post status TikTok reports.'
+    config:
+      meta: {pii: false}
+  - name: identity_id
+    data_type: varchar
+    description: 'Identity of the account that posted it; matches identity_id in stg_tiktok_ads__identities.'
+    config:
+      meta: {pii: false}
+  - name: tiktok_name
+    data_type: varchar
+    description: 'TikTok username of the account that posted it; may be a creator''s.'
+    config:
+      meta: {pii: true}
+  - name: ad_auth_status
+    data_type: varchar
+    description: 'Whether the post''s ad authorization is in force.'
+    config:
+      meta: {pii: false}
+  - name: authorized_from
+    data_type: timestamp
+    description: 'UTC instant the authorization starts.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: authorized_until
+    data_type: timestamp
+    description: 'UTC instant the authorization ends.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: invited_at
+    data_type: timestamp
+    description: 'UTC instant the authorization was requested.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: duration_seconds
+    data_type: decimal(38, 9)
+    description: 'Video length in seconds.'
+    config:
+      meta: {pii: false}
+  - name: width_pixels
+    data_type: bigint
+    description: 'Video width in pixels.'
+    config:
+      meta: {pii: false}
+  - name: height_pixels
+    data_type: bigint
+    description: 'Video height in pixels.'
+    config:
+      meta: {pii: false}
+  - name: poster_url
+    data_type: varchar
+    description: 'Cover image URL when last read; it expires.'
+    config:
+      meta: {pii: false}
+  - name: preview_url
+    data_type: varchar
+    description: 'Preview URL when last read; it expires.'
     config:
       meta: {pii: false}

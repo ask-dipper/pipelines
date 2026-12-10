@@ -8820,6 +8820,80 @@
       ]
     },
     "tiktok_ads": {
+      "stg_tiktok_ads__ad_age_gender_daily_report": [
+        {
+          "name": "advertiser_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "age_band",
+          "type": "varchar"
+        },
+        {
+          "name": "gender",
+          "type": "varchar"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "reach",
+          "type": "bigint"
+        },
+        {
+          "name": "conversions",
+          "type": "bigint"
+        },
+        {
+          "name": "video_plays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_2s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_6s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p25",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p50",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p75",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p100",
+          "type": "bigint"
+        },
+        {
+          "name": "average_play_seconds",
+          "type": "decimal(38, 9)"
+        }
+      ],
       "stg_tiktok_ads__ad_daily_report": [
         {
           "name": "advertiser_id",
@@ -8862,8 +8936,36 @@
           "type": "bigint"
         },
         {
+          "name": "video_views_2s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_6s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p25",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p50",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p75",
+          "type": "bigint"
+        },
+        {
           "name": "video_views_p100",
           "type": "bigint"
+        },
+        {
+          "name": "average_play_seconds",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "average_play_seconds_per_user",
+          "type": "decimal(38, 9)"
         },
         {
           "name": "ad_likes",
@@ -8875,6 +8977,14 @@
         },
         {
           "name": "ad_shares",
+          "type": "bigint"
+        },
+        {
+          "name": "ad_follows",
+          "type": "bigint"
+        },
+        {
+          "name": "profile_visits",
           "type": "bigint"
         }
       ],
@@ -8952,6 +9062,234 @@
           "type": "timestamp"
         }
       ],
+      "stg_tiktok_ads__ad_hourly_report": [
+        {
+          "name": "advertiser_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "report_hour",
+          "type": "bigint"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "reach",
+          "type": "bigint"
+        },
+        {
+          "name": "conversions",
+          "type": "bigint"
+        },
+        {
+          "name": "complete_payments",
+          "type": "bigint"
+        },
+        {
+          "name": "video_plays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_2s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_6s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p25",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p50",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p75",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p100",
+          "type": "bigint"
+        },
+        {
+          "name": "average_play_seconds",
+          "type": "decimal(38, 9)"
+        }
+      ],
+      "stg_tiktok_ads__ad_images": [
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "image_id",
+          "type": "varchar"
+        },
+        {
+          "name": "image_position",
+          "type": "bigint"
+        }
+      ],
+      "stg_tiktok_ads__ad_placement_daily_report": [
+        {
+          "name": "advertiser_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "placement",
+          "type": "varchar"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "reach",
+          "type": "bigint"
+        },
+        {
+          "name": "conversions",
+          "type": "bigint"
+        },
+        {
+          "name": "video_plays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_2s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_6s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p25",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p50",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p75",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p100",
+          "type": "bigint"
+        },
+        {
+          "name": "average_play_seconds",
+          "type": "decimal(38, 9)"
+        }
+      ],
+      "stg_tiktok_ads__ad_platform_daily_report": [
+        {
+          "name": "advertiser_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "device_platform",
+          "type": "varchar"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "reach",
+          "type": "bigint"
+        },
+        {
+          "name": "conversions",
+          "type": "bigint"
+        },
+        {
+          "name": "video_plays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_2s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_6s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p25",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p50",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p75",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p100",
+          "type": "bigint"
+        },
+        {
+          "name": "average_play_seconds",
+          "type": "decimal(38, 9)"
+        }
+      ],
       "stg_tiktok_ads__ads": [
         {
           "name": "ad_id",
@@ -8995,6 +9333,18 @@
         },
         {
           "name": "identity_id",
+          "type": "varchar"
+        },
+        {
+          "name": "identity_type",
+          "type": "varchar"
+        },
+        {
+          "name": "identity_business_center_id",
+          "type": "varchar"
+        },
+        {
+          "name": "spark_ad_post_id",
           "type": "varchar"
         },
         {
@@ -9046,6 +9396,202 @@
         {
           "name": "secondary_status",
           "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_tiktok_ads__identities": [
+        {
+          "name": "identity_id",
+          "type": "varchar"
+        },
+        {
+          "name": "identity_type",
+          "type": "varchar"
+        },
+        {
+          "name": "identity_business_center_id",
+          "type": "varchar"
+        },
+        {
+          "name": "display_name",
+          "type": "varchar"
+        },
+        {
+          "name": "profile_image_url",
+          "type": "varchar"
+        },
+        {
+          "name": "available_status",
+          "type": "varchar"
+        }
+      ],
+      "stg_tiktok_ads__images": [
+        {
+          "name": "image_id",
+          "type": "varchar"
+        },
+        {
+          "name": "material_id",
+          "type": "varchar"
+        },
+        {
+          "name": "file_name",
+          "type": "varchar"
+        },
+        {
+          "name": "file_format",
+          "type": "varchar"
+        },
+        {
+          "name": "width_pixels",
+          "type": "bigint"
+        },
+        {
+          "name": "height_pixels",
+          "type": "bigint"
+        },
+        {
+          "name": "file_size_bytes",
+          "type": "bigint"
+        },
+        {
+          "name": "file_md5",
+          "type": "varchar"
+        },
+        {
+          "name": "image_url",
+          "type": "varchar"
+        },
+        {
+          "name": "is_displayable",
+          "type": "boolean"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_tiktok_ads__spark_ad_posts": [
+        {
+          "name": "spark_ad_post_id",
+          "type": "varchar"
+        },
+        {
+          "name": "post_text",
+          "type": "varchar"
+        },
+        {
+          "name": "post_status",
+          "type": "varchar"
+        },
+        {
+          "name": "identity_id",
+          "type": "varchar"
+        },
+        {
+          "name": "tiktok_name",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_auth_status",
+          "type": "varchar"
+        },
+        {
+          "name": "authorized_from",
+          "type": "timestamp"
+        },
+        {
+          "name": "authorized_until",
+          "type": "timestamp"
+        },
+        {
+          "name": "invited_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "duration_seconds",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "width_pixels",
+          "type": "bigint"
+        },
+        {
+          "name": "height_pixels",
+          "type": "bigint"
+        },
+        {
+          "name": "poster_url",
+          "type": "varchar"
+        },
+        {
+          "name": "preview_url",
+          "type": "varchar"
+        }
+      ],
+      "stg_tiktok_ads__videos": [
+        {
+          "name": "video_id",
+          "type": "varchar"
+        },
+        {
+          "name": "material_id",
+          "type": "varchar"
+        },
+        {
+          "name": "file_name",
+          "type": "varchar"
+        },
+        {
+          "name": "file_format",
+          "type": "varchar"
+        },
+        {
+          "name": "duration_seconds",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "width_pixels",
+          "type": "bigint"
+        },
+        {
+          "name": "height_pixels",
+          "type": "bigint"
+        },
+        {
+          "name": "bit_rate",
+          "type": "bigint"
+        },
+        {
+          "name": "file_size_bytes",
+          "type": "bigint"
+        },
+        {
+          "name": "file_md5",
+          "type": "varchar"
+        },
+        {
+          "name": "video_cover_url",
+          "type": "varchar"
+        },
+        {
+          "name": "preview_url",
+          "type": "varchar"
+        },
+        {
+          "name": "is_displayable",
+          "type": "boolean"
         },
         {
           "name": "created_at",
