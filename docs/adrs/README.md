@@ -99,6 +99,7 @@ rules for implementing those choices.
 | 0086 | [Build only the tables a load affects](0086-build-only-the-tables-a-load-affects.md) | Accepted by the owner on 2026-12-06 |
 | 0087 | [Relocate DuckLake files under a writer hold](0087-relocate-ducklake-files-under-a-writer-hold.md) | Accepted for Pipelines #295 |
 | 0088 | [Turn audit schedules on with their refresh](0088-turn-audit-schedules-on-with-their-refresh.md) | Accepted |
+| 0089 | [Let a table say which scheduled run reads it](0089-let-a-table-say-which-scheduled-run-reads-it.md) | Proposed; would amend 0077 |
 
 ## Convention
 

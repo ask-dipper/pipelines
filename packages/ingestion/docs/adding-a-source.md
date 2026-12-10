@@ -71,7 +71,11 @@ Every source also needs:
 - A `<connector>/source_declaration.py` module under `analytics_ingestion` that
   exports `SOURCES` (or `SOURCE`) as `registry.SourceDeclaration` entries with
   the connector's `SettingsFile`, loader, and optional declared columns,
-  shared-staging, or scheduling metadata. The source reads its settings with
+  shared-staging, or scheduling metadata. A table the refresh should not
+  read, or not only, gets a rule in `reads` saying whether the daily or the
+  weekly audit reads it
+  ([ADR 0089](../../../docs/adrs/0089-let-a-table-say-which-scheduled-run-reads-it.md));
+  never add a field for one table's case. The source reads its settings with
   `kit.runtime.read_settings` and opens no pipeline: `kit.windowed.load`
   opens `kit.windowed.pipeline(source.name, env)` and writes through
   `kit.writes.open_writes` (see [Write policy](#write-policy)).

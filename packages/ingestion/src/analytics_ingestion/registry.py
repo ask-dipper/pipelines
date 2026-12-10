@@ -10,7 +10,7 @@ import importlib
 import importlib.util
 import pkgutil
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import timedelta
 from functools import cache
 from typing import cast
@@ -20,6 +20,7 @@ from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 
 import analytics_ingestion
 from analytics_ingestion.kit.history_trim import HistoryTrim
+from analytics_ingestion.kit.reads import Reads
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 
@@ -68,10 +69,9 @@ class SourceDeclaration:
     days_per_run: int = 7
     max_runtime: timedelta | None = None
     incremental: bool = False
-    daily: frozenset[str] = frozenset()
-    weekly: frozenset[str] = frozenset()
-    prune_weekly: bool = False
-    weekly_rereads: Mapping[str, int] = field(default_factory=dict[str, int])
+    # Which scheduled run reads each table the refresh does not, or not
+    # only: the daily or the weekly audit (ADR 0089).
+    reads: tuple[Reads, ...] = ()
     api_budget: str | None = None
     lists_tables: bool = False
     job_per_table: bool = False

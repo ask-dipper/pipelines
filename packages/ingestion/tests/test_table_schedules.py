@@ -20,6 +20,7 @@ from analytics_ingestion.kit.dagster import (
 )
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
+from analytics_ingestion.kit.reads import Reads, Slots, prunes, table_slots
 from analytics_ingestion.kit.windowed import Table, WindowedSource, load
 from analytics_ingestion.klaviyo.source import KLAVIYO
 from analytics_ingestion.shopify.source_declaration import SOURCES as SHOPIFY_SOURCES
@@ -77,7 +78,7 @@ def test_daily_windowed_table_skips_hourly_refresh_and_holds_back_coverage(
         FIRST,
         Load(JOB, f"raw_{NAME}"),
         Refresh("hourly"),
-        daily=frozenset({"others"}),
+        slots=Slots(daily=frozenset({"others"})),
     )
     defs = partitioned_capture(
         _config(monkeypatch, tmp_path), write_settings(tmp_path), source, plan
@@ -104,12 +105,13 @@ def test_daily_windowed_table_skips_hourly_refresh_and_holds_back_coverage(
 def test_prune_weekly_routes_pruning_snapshots_to_weekly_audit(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """``prune_weekly=True`` puts any ``Table.prunes`` snapshot onto the weekly
+    """A ``prunes`` rule puts any ``Table.prunes`` snapshot onto the weekly
     audit without listing its name statically (#341)."""
     pruner = Table("events_keys", ("id",), None, "Pruner.", prunes="events")
     recorder = Recorder((TABLES[0], pruner))
     source = WindowedSource(NAME, recorder.tables, recorder.read)
-    plan = Plan(FIRST, Load(JOB, f"raw_{NAME}"), Refresh("daily"), prune_weekly=True)
+    slots = table_slots(source, (Reads(prunes, "weekly"),))
+    plan = Plan(FIRST, Load(JOB, f"raw_{NAME}"), Refresh("daily"), slots=slots)
     defs = partitioned_capture(
         _config(monkeypatch, tmp_path), write_settings(tmp_path), source, plan
     )
@@ -124,10 +126,12 @@ def test_prune_weekly_routes_pruning_snapshots_to_weekly_audit(
 
 def test_shopify_discounts_and_bigquery_declarations() -> None:
     discounts = next(s for s in SHOPIFY_SOURCES if s.name == "shopify_discounts")
-    assert discounts.daily == frozenset({"discount_codes"})
-    assert discounts.weekly == frozenset({"discount_ids"})
+    assert discounts.reads == (
+        Reads(frozenset({"discount_codes"}), "daily"),
+        Reads(prunes, "weekly"),
+    )
     assert BIGQUERY.job_per_table is True
-    assert BIGQUERY.prune_weekly is True
+    assert BIGQUERY.reads == (Reads(prunes, "weekly"),)
 
 
 def test_klaviyo_flow_daily_is_snapshot_and_chunks_multi_year_requests(
@@ -173,7 +177,7 @@ def test_job_per_table_supports_windowed_tables_and_pruning_snapshots(
         Load(JOB, f"raw_{NAME}"),
         Refresh("daily"),
         incremental=True,
-        prune_weekly=True,
+        slots=table_slots(source, (Reads(prunes, "weekly"),)),
         table_schedules={"items": Refresh("hourly"), "inventory": None},
     )
     defs = partitioned_capture(
