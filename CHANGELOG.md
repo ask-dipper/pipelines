@@ -14,6 +14,24 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- TikTok Ads loads more: the creative library's `videos` and `images`, the
+  `identities` ads post as, `spark_ad_posts` (posts authorized for Spark
+  Ads), an ad's image IDs in `ads__image_ids`, `ad_hourly_report`, and daily
+  audience reports by age and gender, device platform and placement
+  (`ad_age_gender_daily_report`, `ad_platform_daily_report`,
+  `ad_placement_daily_report`). `ad_daily_report` gains 2- and 6-second
+  views, 25/50/75% views, average watch time, follows and profile visits,
+  and `ads` gains `identity_type`, `identity_authorized_bc_id` and
+  `tiktok_item_id`. Each new table has a staging model, with
+  `stg_tiktok_ads__ad_images` linking ads to library images. It stays one
+  source, `tiktok_ads`, with one `client.yaml` block; an hourly refresh
+  reads the daily and hourly reports and leaves the audience reports and
+  snapshots to the daily audit. Upgrade step for a client that lists
+  `tiktok_ads`: its token needs the Creative Management and TikTok Accounts
+  scopes beside Ads Management and Reporting
+  ([credentials](packages/ingestion/docs/credentials/tiktok-ads.md)), or
+  loads fail on the new lists; then run `tiktok_ads_load` once, so the new
+  raw tables exist before the next dbt build.
 - Fix: `meta_ads_objects` reads `ad_videos` through the ad account's
   `/{ad_account_id}/advideos` edge with `id IN` filtering instead of direct
   `GET /{video_id}` node lookups, avoiding HTTP 400 code 10 permission errors
