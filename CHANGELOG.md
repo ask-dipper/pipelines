@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 5.5.0
+
 - A source's `schedule.refresh` takes a new cadence, `every_30_minutes`, on
   every source whose lane allows `every_5_minutes` or `every_15_minutes`.
   `contract.json` lists it under `client_yaml.cadences`, and schedules name
