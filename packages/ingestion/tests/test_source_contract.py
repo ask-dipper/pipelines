@@ -45,7 +45,7 @@ def names(loaded: dg.Definitions) -> set[str]:
     return registered
 
 
-def test_schedules_are_stopped_in_the_reporting_zone_and_loads_are_exclusive(
+def test_refreshes_start_stopped_in_the_reporting_zone_and_loads_are_exclusive(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     loaded = load(monkeypatch, tmp_path)
@@ -53,9 +53,13 @@ def test_schedules_are_stopped_in_the_reporting_zone_and_loads_are_exclusive(
     registered = list(loaded.schedules or [])
     schedules = {s.name: s for s in registered if isinstance(s, dg.ScheduleDefinition)}
     assert len(schedules) == len(registered) > 0
-    assert {n: s.default_status for n, s in schedules.items()} == dict.fromkeys(
-        schedules, dg.DefaultScheduleStatus.STOPPED
-    )
+    # Only an audit schedule starts on: it follows its refresh (ADR 0088).
+    assert {n: s.default_status for n, s in schedules.items()} == {
+        n: dg.DefaultScheduleStatus.RUNNING
+        if s.tags["analytics/schedule-role"].endswith("_audit")
+        else dg.DefaultScheduleStatus.STOPPED
+        for n, s in schedules.items()
+    }
     assert {n: s.execution_timezone for n, s in schedules.items()} == dict.fromkeys(
         schedules, ZONE
     )

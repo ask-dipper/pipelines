@@ -81,10 +81,10 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   days per run, as one export.
 - `northbeam_load` is startable by hand for any days. A failed window is
   retried twice.
-- A `schedule` block adds two schedules, stopped at first.
-  `northbeam_refresh_schedule` reads today and the 7 days before it, while
-  the 1 and 7 day windows still change. `northbeam_weekly_audit_schedule`, early
-  each Sunday, reads today and the 36 days before it: 30 for the longest
+- A `schedule` block adds two schedules. `northbeam_refresh_schedule`,
+  stopped at first, reads today and the 7 days before it, while
+  the 1 and 7 day windows still change. `northbeam_weekly_audit_schedule`, on while
+  the refresh schedule is, early each Sunday reads today and the 36 days before it: 30 for the longest
   window and 6 more, so every day is read once after its 30-day window has
   closed, whichever weekday it falls on. That run is about 1.7 million rows
   on one client's account, about ten minutes; rereading 30 days on every

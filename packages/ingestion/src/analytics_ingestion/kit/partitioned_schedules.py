@@ -25,6 +25,7 @@ from analytics_ingestion.kit.dagster import (
     cron,
     load_job,
     refresh_cron,
+    refresh_off,
     schedule_tags,
     tick,
 )
@@ -188,7 +189,8 @@ def daily_audit_schedule(
 ) -> dg.ScheduleDefinition:
     """``<job without _load>_daily_audit_schedule``: one full run each day
     (at ``REFRESH_HOUR`` or ``schedule.audits.daily.at``) of every non-weekly
-    table over today and ``rerun_days``, queuing behind running loads."""
+    table over today and ``rerun_days``, queuing behind running loads. It
+    starts running and skips while the refresh schedule is off."""
     job = plan.job.name
     cadence = plan.schedule or Refresh("daily")
     chosen = _non_weekly_selection(source, plan.weekly)
@@ -196,6 +198,8 @@ def daily_audit_schedule(
     def evaluate(
         context: dg.ScheduleEvaluationContext,
     ) -> dg.RunRequest | dg.SkipReason:
+        if (skip := refresh_off(context, job)) is not None:
+            return skip
         now = tick(context)
         keys = daily.get_partition_keys(current_time=now)
         if not keys:
@@ -225,7 +229,7 @@ def daily_audit_schedule(
         execution_timezone=time_zone,
         execution_fn=evaluate,
         tags=audit_schedule_tags(source.name, "daily"),
-        default_status=dg.DefaultScheduleStatus.STOPPED,
+        default_status=dg.DefaultScheduleStatus.RUNNING,
     )
 
 
@@ -238,7 +242,8 @@ def weekly_audit_schedule(
     """``<job without _load>_weekly_audit_schedule``: one run early each
     Sunday (or ``schedule.audits.weekly.at``) of the weekly tables and the
     windowed tables reread weekly, over today and the longest reread span,
-    queuing behind a running load."""
+    queuing behind a running load. It starts running and skips while the
+    refresh schedule is off."""
     job = plan.job.name
     cadence = plan.schedule or Refresh("daily")
     chosen = plan.weekly | plan.weekly_rereads.keys()
@@ -252,6 +257,8 @@ def weekly_audit_schedule(
     def evaluate(
         context: dg.ScheduleEvaluationContext,
     ) -> dg.RunRequest | dg.SkipReason:
+        if (skip := refresh_off(context, job)) is not None:
+            return skip
         now = tick(context)
         run_key = f"{job}:weekly_audit:{now.isoformat()}"
         span: dict[str, str] = {}
@@ -277,7 +284,7 @@ def weekly_audit_schedule(
         execution_timezone=time_zone,
         execution_fn=evaluate,
         tags=audit_schedule_tags(source.name, "weekly"),
-        default_status=dg.DefaultScheduleStatus.STOPPED,
+        default_status=dg.DefaultScheduleStatus.RUNNING,
     )
 
 

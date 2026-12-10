@@ -72,7 +72,10 @@ pipes:
   to their connector, so two connectors may reuse the same connection name, and
   a connection may share a toolkit source or connector name.
 - **Schedules.** A configured refresh schedule starts stopped and runs in the
-  client's `reporting_time_zone`. See [schedules and lanes](#schedules-and-lanes).
+  client's `reporting_time_zone`. A source's daily and weekly audit schedules
+  start on and follow it: they run while the refresh schedule is on and skip
+  while it is off, so turning the refresh on is the one step
+  ([ADR 0088](../../../docs/adrs/0088-turn-audit-schedules-on-with-their-refresh.md)). See [schedules and lanes](#schedules-and-lanes).
 - **Options.** The example shows each shape of block, not every source. The
   [source guides](../README.md#source-guides) describe the settings for each
   source, and `contract.json` lists them under `client_yaml.settings`.

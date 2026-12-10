@@ -46,8 +46,8 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   `impact_radius_daily_audit_schedule`, which queues behind active loads once
   a day to reread yesterday and today. At `daily` or `weekly`, the refresh
   reads yesterday and today with no daily audit schedule. At every cadence
-  the block also adds `impact_radius_weekly_audit_schedule`, stopped at
-  first, which rereads the last 30 days of actions early each Sunday.
+  the block also adds `impact_radius_weekly_audit_schedule`, on while the
+  refresh schedule is, which rereads the last 30 days of actions early each Sunday.
 - A first load is a Dagster backfill of the days you want, run from the
   asset's page. Impact keeps actions for 750 days.
 - Coverage (`impact_radius` in `pipelines.coverage`) moves to a window's end
