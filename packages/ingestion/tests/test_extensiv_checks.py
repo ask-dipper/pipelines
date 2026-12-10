@@ -13,12 +13,14 @@ from analytics_ingestion.extensiv import source as extensiv_source
 from analytics_ingestion.kit.windowed import load
 from tests.conftest import ThrottledAdapter
 from tests.extensiv_fakes import (
+    CUSTOMER,
     END,
     EXTENSIV,
     START,
     TOO_PRECISE,
     FakeExtensiv,
     Record,
+    customer,
     environment,
     local,
     order,
@@ -90,83 +92,83 @@ def test_a_page_that_ignores_the_id_bound_fails_rather_than_repeating(
     assert len(extensiv.asked("orders")) == 2
 
 
-def test_stock_that_shifts_between_pages_fails_the_read(
+def test_stock_that_shifts_mid_read_keeps_every_item_that_stayed(
     tmp_path: Path,
     throttled_adapter: ThrottledAdapter,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Stock pages by number. An item removed and another added after the
-    first page keep the total but skip item 43, so the two passes differ."""
+    """Item 41 leaves and 44 joins after each answer, then the list flips
+    back. Each item range is one answer, so item 43, there throughout, loads
+    however the pages around it shift."""
     monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
     extensiv = FakeExtensiv().install(throttled_adapter)
 
-    def shift() -> None:
-        del extensiv.stock[0]
-        extensiv.stock.append(stock(44))
-
-    extensiv.between_pages.append(shift)
-
-    with pytest.raises(PipelineStepFailed, match="stock changed while it was read"):
-        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
-
-
-def test_stock_that_shrinks_to_one_page_mid_read_fails(
-    tmp_path: Path,
-    throttled_adapter: ThrottledAdapter,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Item 41 removed after the first page: the second page is empty, and
-    loading [41, 42] would drop item 43."""
-    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
-    extensiv = FakeExtensiv().install(throttled_adapter)
-    extensiv.empty_past_end = True
-    extensiv.between_pages.append(lambda: extensiv.stock.pop(0))
-
-    with pytest.raises(PipelineStepFailed, match="stock changed while it was read"):
-        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
-
-
-def test_stock_checked_by_a_pass_that_repeats_an_item_fails(
-    tmp_path: Path,
-    throttled_adapter: ThrottledAdapter,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The check reads [41, 42, 42, 43] after item 44 is added: the same
-    items as the first pass, but it repeated one and missed another."""
-    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
-    extensiv = FakeExtensiv().install(throttled_adapter)
-
-    def reorder() -> None:
-        extensiv.stock[:] = [extensiv.stock[3], *extensiv.stock[:3]]
+    def holds(*items: int) -> Callable[[], None]:
+        return lambda: extensiv.stock.__setitem__(slice(None), map(stock, items))
 
     extensiv.between_pages.extend(
-        [lambda: None, lambda: extensiv.stock.append(stock(44)), reorder]
+        [holds(42, 43, 44), holds(41, 42, 43), holds(42, 43, 44)] * 3
     )
 
-    with pytest.raises(PipelineStepFailed, match="stock changed while it was read"):
-        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+    _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+    loaded = rows(
+        tmp_path,
+        f"select item_identifier__id from raw_extensiv_{EXTENSIV_CONNECTION}.stock",
+    )
+    assert (43,) in loaded
 
 
-def test_stock_read_twice_in_another_order_loads(
+def test_stock_past_a_page_of_one_item_fails(
     tmp_path: Path,
     throttled_adapter: ThrottledAdapter,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Extensiv doesn't promise a stock order, so the passes compare items,
-    and an ID sent as text matches the same ID sent as a number."""
+    """An item range can't split one item's qualifiers."""
     monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
     extensiv = FakeExtensiv().install(throttled_adapter)
+    extensiv.stock = [stock(41), stock(41), stock(41)]
+    for row, qualifier in zip(extensiv.stock, "abc", strict=True):
+        row["qualifier"] = qualifier
 
-    def reorder() -> None:
-        extensiv.stock.reverse()
-        item = cast(Record, extensiv.stock[0]["itemIdentifier"])
-        item["id"] = str(item["id"])
+    with pytest.raises(PipelineStepFailed, match="more than a page of item 41"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
 
-    extensiv.between_pages.extend([lambda: None, reorder])
 
-    report = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+def test_stock_outside_its_item_range_fails(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An answer that ignores the range would load items twice, and a
+    split it ignores would never end."""
+    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    extensiv.ignores_range = True
 
-    assert report["stock_rows"] == 3
+    with pytest.raises(PipelineStepFailed, match="outside the item range"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+
+def test_stock_checks_the_customer_at_every_sign_in(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A renewed token could see more customers than the checked one, so
+    each token is checked before stock is asked for with it."""
+    monkeypatch.setattr(extensiv_source, "PAGE_SIZE", 2)
+    extensiv = FakeExtensiv().install(throttled_adapter)
+    extensiv.expires_in = 60  # Shorter than the early renewal: every ask renews.
+    extensiv.between_pages.append(
+        lambda: extensiv.customers.append(customer(CUSTOMER + 1))
+    )
+
+    with pytest.raises(PipelineStepFailed, match="stock is not read"):
+        _ = load(EXTENSIV, environment(tmp_path), (START, END), ["stock"])
+
+    assert len(extensiv.asked("inventory/stocksummaries")) == 1
+    assert len(extensiv.asked("customers")) == 2
 
 
 def test_a_page_out_of_id_order_fails_before_paging_past_it(
@@ -292,7 +294,11 @@ def test_the_token_is_renewed_before_it_expires(
 
     assert report["orders_rows"] == 5
     assert len(extensiv.logins) > 1
-    assert len(set(extensiv.headers)) == len(extensiv.headers)
+    # Each request signs in again; a customer check shares its token with
+    # the stock request it clears.
+    checks = len(extensiv.asked("customers"))
+    assert checks == len(extensiv.asked("inventory/stocksummaries"))
+    assert len(set(extensiv.headers)) == len(extensiv.headers) - checks
 
 
 @pytest.mark.parametrize(

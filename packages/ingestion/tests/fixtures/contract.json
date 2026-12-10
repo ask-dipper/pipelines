@@ -598,12 +598,12 @@
           {
             "name": "user_login_id",
             "label": "User login ID",
-            "description": "The number of the warehouse user the API acts as.",
+            "description": "The login ID of the warehouse user the API acts as.",
             "secret": false,
             "kind": "text",
             "required": true,
-            "pattern": "[1-9][0-9]*",
-            "rule": "a whole number"
+            "pattern": "[0-9A-Za-z]+",
+            "rule": "letters and digits only"
           }
         ]
       },

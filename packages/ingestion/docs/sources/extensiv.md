@@ -55,16 +55,19 @@ the secret.
   customer and facility (`rql=readOnly.customerIdentifier.id==<id>;
   readOnly.facilityIdentifier.id==<id>;...`). A row of any other customer or
   facility fails the read before anything loads. Stock can be filtered only
-  by facility and its rows name no customer, so before asking for stock the
-  read lists the customers the user sees, and fails unless Extensiv reports
-  exactly one, this customer. Orders and receivers don't need that list.
+  by facility and its rows name no customer, so before asking for stock with
+  a token, including one renewed mid-read, the read lists the customers that
+  token sees, and fails unless Extensiv reports exactly one, this customer.
+  Orders and receivers don't need that list.
   A stock row without a qualifier reads as unqualified, `''`.
 - **Days.** Extensiv writes times in the facility's clock without an offset
   and filters on them the same way. So a window asks for every facility day
   it touches, `[first day 00:00, last day + 1 00:00)`
   (`kit.windowed.read_days` with `time_zone`), and a day that a daylight
   saving change makes 23 or 25 hours long is still one day. Each time is
-  converted to UTC; an hour that a fall-back repeats reads as its first.
+  converted to UTC; an hour that a fall-back repeats reads as its first, and
+  a time in the hour that a spring-forward skips reads with the offset
+  before the change.
 - **Pages.** Lists page 500 rows at a time. Orders and receivers sort by
   ID, and each next page asks for IDs past the last one read
   (`readOnly.orderId=gt=<id>`), so a record that is changed mid-read
@@ -72,15 +75,17 @@ the secret.
   is in a later window, since its last-modified time moves. They stop on a
   page that holds every record left. An ID not past the one before it,
   even inside a page, fails the read, since paging past it could skip a
-  record. Extensiv can't sort stock, so stock pages by `pgnum` up to
-  `totalResults`. There a record removed and another added mid-read would
-  keep the total and skip an item, so stock on more than one page is read
-  twice, and the read fails unless both passes hold the same items once
-  each, in any order. A total that changes between stock pages also fails the read.
-  Pages load as they arrive; a failed check fails the read before stock is
-  replaced. Neither asks for the empty page after the last. A page with
-  fewer or more rows than `totalResults` promises, or a record sent twice
-  in a read, fails the read.
+  record. Extensiv can't sort stock or page it past an ID, and pages by
+  number would shift when an item leaves or joins mid-read. So stock is
+  read in item-ID ranges (`itemId=ge=<id>;itemId=lt=<id>`) of at most one
+  page each: the first answer covers every ID, and a range holding more than
+  a page splits at the middle ID of the page it sent until each part fits.
+  Each range is one answer, so an item there throughout the read is never
+  skipped. More than a page of one item, or an item outside the range asked
+  for, fails the read. Pages load as they arrive; a failed check fails the
+  read before stock is replaced. Neither asks for the empty page after the
+  last. A page with fewer or more rows than `totalResults` promises, or a
+  record sent twice in a read, fails the read.
 - **Errors.** dlt retries 429s and server errors. Any other error answer
   fails the read rather than loading nothing.
 
@@ -123,7 +128,11 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 - The lane is daily.
 - A first load is a Dagster backfill of the days you want.
 - Coverage (`extensiv.<connection>` in `pipelines.coverage`) moves to a
-  window's end once every table has every earlier day.
+  window's end once every table has every earlier day. It stops at the last
+  facility midnight a read has passed (`kit.windowed.read_days`), so when
+  the facility's time zone differs from the reporting one, every requested
+  partition can be loaded while coverage shows an earlier time. Stock read
+  less often than orders can hold it back further.
 
 Another orchestrator can call the same `load` with its own windows.
 

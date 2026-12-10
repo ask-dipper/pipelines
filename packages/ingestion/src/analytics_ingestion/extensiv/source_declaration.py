@@ -33,10 +33,10 @@ SETTINGS = SettingsFile(
         Field(
             "user_login_id",
             "User login ID",
-            "The number of the warehouse user the API acts as.",
+            "The login ID of the warehouse user the API acts as.",
             secret=False,
-            pattern=r"[1-9][0-9]*",
-            rule="a whole number",
+            pattern=r"[0-9A-Za-z]+",
+            rule="letters and digits only",
         ),
     ),
 )

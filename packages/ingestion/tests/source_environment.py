@@ -117,7 +117,7 @@ SETTINGS: dict[str, dict[str, object]] = {
     f"extensiv_{EXTENSIV_CONNECTION}": {
         "client_id": EXTENSIV_CLIENT_ID,
         "client_secret": EXTENSIV_SECRET,
-        "user_login_id": "7",
+        "user_login_id": "abc123",
     },
 }
 

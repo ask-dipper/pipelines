@@ -8,13 +8,14 @@ the connection `east`.
 {
   "client_id": "1a2b3c4d-0000-1111-2222-333344445555",
   "client_secret": "...",
-  "user_login_id": "7"
+  "user_login_id": "abc123"
 }
 ```
 
 - `client_id`: the REST API client ID, a GUID.
 - `client_secret`: the secret that goes with the client ID.
-- `user_login_id`: the number of the warehouse user the API acts as.
+- `user_login_id`: the login ID of the warehouse user the API acts as,
+  letters and digits.
 
 ## Getting the keys
 

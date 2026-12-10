@@ -15,7 +15,8 @@ for one fails the test. ``hidden`` leaves that many records off each page
 while still counting them, as an incomplete answer would, a path in
 ``refused`` answers 403, and each page served runs the next of
 ``between_pages``, to change the records under a read. Stock filters only
-by ``facilityId``, as Extensiv's does. A text value equal to ``EXACT`` or
+by ``facilityId`` and an ``itemId`` ``ge``/``lt`` range, as Extensiv's
+does; ``ignores_range`` ignores the range. A text value equal to ``EXACT`` or
 ``TOO_PRECISE`` is sent as that JSON number: more digits than a float keeps,
 and more decimal places than a raw amount keeps. ``ignores_after`` ignores
 the ``gt`` bound and ``unsorted`` the sort, as an API that does not honor
@@ -222,6 +223,7 @@ class FakeExtensiv:
         self.ignores_after = False
         self.unsorted = False
         self.empty_past_end = False
+        self.ignores_range = False
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.headers: list[str] = []
         self.logins: list[tuple[str, Record]] = []
@@ -271,10 +273,7 @@ class FakeExtensiv:
                 }
             )
         if path == "inventory/stocksummaries":
-            facility = int(params["rql"].removeprefix("facilityId=="))
-            rows = [
-                row for row in self.stock if self.leak or row["facilityId"] == facility
-            ]
+            rows = [row for row in self.stock if self._holds(row, params["rql"])]
             return self._page(params, rows, lambda found: {"summaries": found})
         rel, held, key = {
             "orders": (ORDER_REL, self.orders, "orderId"),
@@ -291,6 +290,23 @@ class FakeExtensiv:
         return self._page(
             params, rows, lambda found: {"_embedded": {rel: found}} if found else {}
         )
+
+    def _holds(self, row: Record, rql: str) -> bool:
+        """Whether stock ``row`` is in the facility and item range ``rql`` names."""
+        item = int(cast(str, cast(Record, row["itemIdentifier"])["id"]))
+        bounds = {"ge": item, "lt": item + 1}
+        for term in rql.split(";"):
+            field, _, value = term.partition("==")
+            if (
+                field == "facilityId"
+                and not self.leak
+                and value != str(row["facilityId"])
+            ):
+                return False
+            if term.startswith("itemId=") and not self.ignores_range:
+                bound, _, value = term.removeprefix("itemId=").partition("=")
+                bounds[bound] = int(value)
+        return bounds["ge"] <= item < bounds["lt"]
 
     def _matches(self, row: Record, rql: str) -> bool:
         read_only = _read_only(row)

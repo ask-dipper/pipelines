@@ -52,7 +52,7 @@ def test_a_window_signs_in_once_and_asks_only_for_its_scope_and_days(
         "stock": 3,
     }
     assert extensiv.logins == [
-        (basic(), {"grant_type": "client_credentials", "user_login_id": "7"})
+        (basic(), {"grant_type": "client_credentials", "user_login_id": "abc123"})
     ]
     assert set(extensiv.headers) == {f"Bearer {TOKEN}"}
     # Whole facility days: 05:00 UTC is midnight in New York in January.
@@ -150,12 +150,13 @@ def test_lists_page_past_the_last_id_read_and_never_past_the_end(
     ]
     assert {(ask["pgnum"], ask["pgsiz"]) for ask in asked} == {("1", "2")}
     assert len(extensiv.asked("inventory/receivers")) == 1
-    # Stock on more than one page is read twice, and both passes must agree.
-    assert [ask["pgnum"] for ask in extensiv.asked("inventory/stocksummaries")] == [
-        "1",
-        "2",
-        "1",
-        "2",
+    # Stock past one page splits into item ranges of one page each.
+    assert [
+        (ask["rql"], ask["pgnum"]) for ask in extensiv.asked("inventory/stocksummaries")
+    ] == [
+        (f"facilityId=={FACILITY}", "1"),
+        (f"facilityId=={FACILITY};itemId=lt=42", "1"),
+        (f"facilityId=={FACILITY};itemId=ge=42", "1"),
     ]
 
 
@@ -408,6 +409,8 @@ def test_a_refused_sign_in_names_no_secret(
         ("2026-11-01T01:30:00", datetime(2026, 11, 1, 5, 30, tzinfo=UTC)),
         ("2026-11-01T02:30:00", datetime(2026, 11, 1, 7, 30, tzinfo=UTC)),
         ("2026-03-08T03:30:00", datetime(2026, 3, 8, 7, 30, tzinfo=UTC)),
+        # Spring forward skips 02:00-03:00; a skipped time takes standard time.
+        ("2026-03-08T02:30:00", datetime(2026, 3, 8, 7, 30, tzinfo=UTC)),
         ("2026-01-15T12:00:00Z", datetime(2026, 1, 15, 12, tzinfo=UTC)),
     ],
 )

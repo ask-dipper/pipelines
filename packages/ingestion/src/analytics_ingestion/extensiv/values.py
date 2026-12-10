@@ -36,7 +36,8 @@ def exact_numbers(response: Response) -> Response:
 
 def utc(value: object, zone: ZoneInfo) -> datetime | None:
     """A facility-local time as Extensiv writes it, in UTC. A time with an
-    offset keeps it; a repeated fall-back hour reads as its first."""
+    offset keeps it; a repeated fall-back hour reads as its first, and a
+    time a spring-forward skips reads with the offset before the change."""
     if value is None:
         return None
     if not isinstance(value, str):
