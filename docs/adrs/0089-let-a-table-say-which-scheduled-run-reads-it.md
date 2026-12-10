@@ -4,8 +4,8 @@ Date: 2026-12-10
 
 ## Status
 
-Proposed, awaiting the owner's acceptance. It implements the shape of issue
-#341, which the owner asked to be built on 2026-12-10. Amends
+Accepted by the owner on 2026-12-10. It implements the shape of issue #341.
+Amends
 [0077](0077-pair-source-refreshes-with-described-audit-schedules.md), which
 has the daily audit read every non-weekly table and the weekly audit read
 only slow snapshots and rereads.
