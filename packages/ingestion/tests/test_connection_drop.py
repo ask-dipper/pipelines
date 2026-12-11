@@ -85,7 +85,7 @@ def test_local_shared_staging_goes_only_with_the_last_connection(
         _ = db.execute("create schema local_staging")
         for name in (
             "stg_veracore__canceled_orders",  # Published toolkit model.
-            "stg_veracore__orders",  # Client model with the same prefix.
+            "stg_veracore__wholesale",  # Client model with the same prefix.
             "stg_klaviyo__events",
         ):
             _ = db.execute(f"create view local_staging.{name} as select 1 as id")
@@ -107,7 +107,7 @@ def test_local_shared_staging_goes_only_with_the_last_connection(
         assert db.execute(
             "select table_name from information_schema.tables "
             "where table_schema = 'local_staging' order by table_name"
-        ).fetchall() == [("stg_klaviyo__events",), ("stg_veracore__orders",)]
+        ).fetchall() == [("stg_klaviyo__events",), ("stg_veracore__wholesale",)]
         assert db.execute(
             "select * from local_staging.stg_klaviyo__events"
         ).fetchall() == [(1,)]

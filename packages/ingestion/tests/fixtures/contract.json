@@ -1126,6 +1126,30 @@
             "required": true,
             "pattern": "[A-Za-z0-9]{6}",
             "rule": "a six-character system ID"
+          },
+          {
+            "name": "inventory_report",
+            "label": "Inventory report",
+            "description": "The Dynamic Reporting report read for stock balances by warehouse, when it is not Inventory (By Warehouse).",
+            "secret": false,
+            "kind": "text",
+            "required": false
+          },
+          {
+            "name": "backorders_report",
+            "label": "Backorders report",
+            "description": "The Dynamic Reporting report read for open backorders, when it is not Backorders Detail.",
+            "secret": false,
+            "kind": "text",
+            "required": false
+          },
+          {
+            "name": "receipts_report",
+            "label": "Receipts report",
+            "description": "The Dynamic Reporting report read for inventory receipts. Receipts load only when it is set.",
+            "secret": false,
+            "kind": "text",
+            "required": false
           }
         ]
       }

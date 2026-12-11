@@ -3650,7 +3650,7 @@
         "history_start": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "The first day of warehouse orders, packages and cancellations, in the reporting time zone. A date, YYYY-MM-DD."
+          "description": "The first day of orders, warehouse orders, packages, cancellations and receipts, in the reporting time zone. A date, YYYY-MM-DD."
         },
         "schedule": {
           "type": "object",

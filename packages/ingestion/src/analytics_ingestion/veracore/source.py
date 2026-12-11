@@ -1,13 +1,15 @@
-"""VeraCore warehouse orders, packages and stock for one window (ADR 0058).
+"""VeraCore orders, warehouse orders, packages and stock for one window
+(ADR 0058).
 
 ``source(name)`` is the source's public interface for one client.yaml
 connection, ``veracore.<name>`` (ADR 0067): one VeraCore system, read with
 the web service user in ``veracore_<name>.json`` and loaded into
-``raw_veracore_<name>``. Its manifest is ``TABLES``; callers use ``kit.windowed.load``.
-It imports no orchestrator and keeps no cursor.
+``raw_veracore_<name>``. Its manifest is ``TABLES`` and ``REPORTS``; callers
+use ``kit.windowed.load``. It imports no orchestrator and keeps no cursor.
 
 ``read`` signs in once with the web service user (``POST api/Login``) and is
-then a dlt ``rest_api`` config for VeraCore's Public.Api lists:
+then a dlt ``rest_api`` config for VeraCore's Public.Api lists, with one
+resource more for each Dynamic Reporting table (``reports``):
 
 * Warehouse orders by creation time, packages by the time they were
   recorded as shipped and fully canceled orders by cancellation time, each
@@ -19,6 +21,9 @@ then a dlt ``rest_api`` config for VeraCore's Public.Api lists:
   Packages have none, so a reread window replaces every package stamped
   with a time it lists (dlt's delete-insert on that time). Reading a window
   twice is harmless.
+* Orders (``orders``) by the time they were assigned to a processing
+  stream, halved the same way, after one request for every unprocessed
+  order, which has no such time.
 * Offers and per-warehouse inventory have no time to filter by, so they are
   snapshots, read in full and replaced.
 
@@ -34,7 +39,6 @@ from typing import cast
 
 import dlt
 from dlt.extract.source import DltSource
-from dlt.sources.helpers.requests import Client
 from dlt.sources.helpers.rest_client.paginators import (
     BasePaginator,
     PageNumberPaginator,
@@ -45,21 +49,25 @@ from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 from requests import Request, Response
 
 from analytics_ingestion.kit import windowed
-from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
 from analytics_ingestion.kit.settings_file import SettingsFile, text_value
+from analytics_ingestion.veracore import reports
+from analytics_ingestion.veracore.api import (
+    base_url,
+    error,
+    refuse_errors,
+    session,
+    sign_in,
+)
+from analytics_ingestion.veracore.report_tables import REPORTS
 from analytics_ingestion.veracore.source_declaration import SETTINGS
-from analytics_ingestion.veracore.tables import TABLES, Table
+from analytics_ingestion.veracore.table import Table
+from analytics_ingestion.veracore.tables import TABLES
 
 SOURCE = "veracore"
 PAGE_SIZE = 1000
 # VeraCore's 400 answer to a range holding 5,000 or more orders.
 CAP = "5000+ orders"
-REQUEST_TIMEOUT_SECONDS = 180
-
-
-def base_url(host: str) -> str:
-    return f"https://{host}/VeraCore/Public.Api/"
 
 
 def stamp(moment: datetime) -> str:
@@ -75,49 +83,31 @@ def source(name: str) -> windowed.WindowedSource:
     def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         return read(env, settings, (start, end))
 
-    manifest = tuple(table.manifest for table in TABLES.values())
+    manifest = tuple(table.manifest for table in (*TABLES.values(), *REPORTS.values()))
     return windowed.WindowedSource(f"{SOURCE}.{name}", manifest, window)
-
-
-def session() -> Client:
-    return Client(request_timeout=REQUEST_TIMEOUT_SECONDS, raise_for_status=False)
-
-
-def sign_in(env: Mapping[str, str], file: SettingsFile) -> str:
-    """A bearer token for the web service user. Errors never repeat a secret."""
-    settings = file.read(env)
-    response = session().session.post(
-        base_url(text_value(settings, "host")) + "api/Login",
-        json={
-            "userName": text_value(settings, "username"),
-            "password": text_value(settings, "password"),
-            "systemId": text_value(settings, "system_id"),
-        },
-    )
-    if not response.ok:
-        raise ValueError(f"VeraCore sign-in failed: HTTP {response.status_code}")
-    body = json_object(cast(object, response.json()))
-    token = None if body is None else body.get("Token")
-    if not isinstance(token, str) or not token:
-        error = None if body is None else body.get("Error")
-        raise ValueError(f"VeraCore sign-in failed: {error or 'no token returned'}")
-    return token
 
 
 def read(
     env: Mapping[str, str], file: SettingsFile, window: tuple[datetime, datetime]
 ) -> DltSource:
-    """Every table: the windowed ones over ``[start, end)``, offers and
-    inventory in full. Settings fail before any request."""
+    """Every table: the windowed ones over ``[start, end)``, the snapshots
+    in full. Settings fail before any request."""
     start, end = window
-    host = text_value(file.read(env), "host")
+    settings = file.read(env)
+    api = reports.Api(base_url(text_value(settings, "host")), sign_in(env, file))
     config: RESTAPIConfig = {
         "client": {
-            "base_url": base_url(host),
-            "auth": {"type": "bearer", "token": sign_in(env, file)},
+            "base_url": api.base_url,
+            "auth": {"type": "bearer", "token": api.token},
             "session": session().session,
         },
-        "resources": [resource(table, start, end) for table in TABLES.values()],
+        "resources": [
+            *(resource(table, start, end) for table in TABLES.values()),
+            *(
+                reports.resource(report, api, settings, window)
+                for report in REPORTS.values()
+            ),
+        ],
     }
     # Times stay VeraCore's text; staging reads them, with or without offset.
     schema = dlt.Schema(SOURCE)
@@ -133,6 +123,8 @@ def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
         params[high] = stamp(end)
     if table.paged:
         params["request.pageSize"] = PAGE_SIZE
+    if table.status is not None:
+        params[table.status[0]] = table.status[1]
     found: EndpointResource = {
         "name": table.name,
         "write_disposition": "replace" if table.window_field is None else "merge",
@@ -172,24 +164,27 @@ def paginator(table: Table, start: datetime, end: datetime) -> BasePaginator:
             base_page=1, page_param="request.page", total_path=None
         )
     if table.bounds is not None:
-        return HalvingPaginator(table.bounds, start, end)
+        return HalvingPaginator(table, start, end)
     return SinglePagePaginator()
 
 
 class HalvingPaginator(BasePaginator):
     """Asks for ``[start, end)`` whole; each range VeraCore refuses as holding
-    5,000 or more orders is asked again as two halves, the earlier first."""
+    5,000 or more orders is asked again as two halves, the earlier first. A
+    table with a ``status`` is first asked once without bounds, for the rows
+    of its other status."""
 
-    def __init__(self, bounds: tuple[str, str], start: datetime, end: datetime) -> None:
+    def __init__(self, table: Table, start: datetime, end: datetime) -> None:
         super().__init__()
-        self.bounds = bounds
-        self.start = start
-        self.end = end
-        # Ranges still to ask, the next one last.
-        self.ranges: list[tuple[datetime, datetime]] = []
+        assert table.bounds is not None
+        self.bounds = table.bounds
+        self.status = table.status
+        self.window = (start, end)
+        # Ranges still to ask, the next one last; None is the unbounded ask.
+        self.ranges: list[tuple[datetime, datetime] | None] = []
 
     def init_request(self, request: Request) -> None:
-        self.ranges = [(self.start, self.end)]
+        self.ranges = [self.window] if self.status is None else [self.window, None]
         self._has_next_page = True
         self._ask(request)
 
@@ -197,13 +192,9 @@ class HalvingPaginator(BasePaginator):
         self, response: Response, data: list[object] | None = None
     ) -> None:
         del data  # A refused range answers no rows.
-        low, high = self.ranges.pop()
+        asked = self.ranges.pop()
         if capped(response):
-            # Bounds are whole seconds, so a second cannot be split.
-            middle = low + timedelta(seconds=(high - low).total_seconds() // 2)
-            if middle == low:
-                refuse_errors(response)
-            self.ranges += [(middle, high), (low, middle)]
+            self.ranges += halves(asked, response)
         self._has_next_page = bool(self.ranges)
 
     def update_request(self, request: Request) -> None:
@@ -214,24 +205,35 @@ class HalvingPaginator(BasePaginator):
         # dlt's rest_api sends the endpoint's params as a dict.
         params = cast(dict[str, str], request.params or {})
         low, high = self.bounds
-        params[low], params[high] = map(stamp, self.ranges[-1])
+        asked = self.ranges[-1]
+        if asked is None:
+            assert self.status is not None
+            params[self.status[0]] = self.status[2]
+            _ = params.pop(low, None), params.pop(high, None)
+        else:
+            params[low], params[high] = map(stamp, asked)
+            if self.status is not None:
+                params[self.status[0]] = self.status[1]
         request.params = params
 
 
-def error(response: Response) -> object:
-    body = json_object(cast(object, response.json()))
-    return None if body is None else body.get("Error") or body.get("error")
+def halves(
+    asked: tuple[datetime, datetime] | None, response: Response
+) -> list[tuple[datetime, datetime] | None]:
+    """A refused range as its two halves, the later first. Bounds are whole
+    seconds, so a second cannot be split, and neither can an unbounded ask."""
+    if asked is None:
+        _ = refuse_errors(response)
+        return []
+    low, high = asked
+    middle = low + timedelta(seconds=(high - low).total_seconds() // 2)
+    if middle == low:
+        _ = refuse_errors(response)
+    return [(middle, high), (low, middle)]
 
 
 def capped(response: Response) -> bool:
     return CAP in str(error(response) or "")
-
-
-def refuse_errors(response: Response, *_: object, **__: object) -> Response:
-    """Fail on an answer whose ``Error`` is set, which VeraCore sends with 200."""
-    if found := error(response):
-        raise ValueError(f"VeraCore {response.request.path_url} failed: {found}")
-    return response
 
 
 def halved_on_cap(response: Response, *_: object, **__: object) -> Response:

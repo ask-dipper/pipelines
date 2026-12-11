@@ -1,0 +1,140 @@
+"""VeraCore's order list: unprocessed orders first, then the window's."""
+
+from datetime import timedelta
+from pathlib import Path
+
+from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.veracore.source import source
+from tests.conftest import ThrottledAdapter
+from tests.source_environment import VERACORE_CONNECTION
+from tests.veracore_fakes import (
+    END,
+    START,
+    FakeVeraCore,
+    day,
+    environment,
+    oms_order,
+    rows,
+)
+
+VERACORE = source(VERACORE_CONNECTION)
+LOW = "request.streamAssignedUTCStartDate"
+HIGH = "request.streamAssignedUTCEndDate"
+
+
+def test_orders_are_the_unprocessed_ones_and_the_windows(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+
+    report = load(VERACORE, environment(tmp_path), (START, END), ["orders"])
+
+    assert report["orders_rows"] == 3
+    # No window lists an order without a stream, so those are asked first.
+    assert veracore.asked("api/Orders") == [
+        {"request.status": "Unprocessed"},
+        {
+            "request.status": "All",
+            LOW: "2026-01-01T00:00:00",
+            HIGH: "2026-01-11T00:00:00",
+        },
+    ]
+    assert rows(
+        tmp_path,
+        "select id, current_order_status, order_classification__campaign_id, "
+        "order_classification__order_processing_stream "
+        "from raw_veracore_oms.orders order by 1",
+    ) == [
+        ("1", "Complete", "BFCM", "Default"),
+        ("2", "Complete", "BFCM", "Default"),
+        ("9", "Unprocessed", "BFCM", None),
+    ]
+
+
+def test_a_kit_lists_its_products_and_a_plain_offer_is_its_own(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    _ = FakeVeraCore().install(throttled_adapter)
+
+    _ = load(VERACORE, environment(tmp_path), (START, END), ["orders"])
+
+    assert rows(
+        tmp_path,
+        "select o.id, p.offer_id, p.product_id, p.quantity_ordered, "
+        "p.requested_freight_code, p.ship_to_city, p.shipment_number "
+        "from raw_veracore_oms.orders o join raw_veracore_oms.orders__products p "
+        "on p._dlt_parent_id = o._dlt_id order by 1, 3",
+    ) == [
+        ("1", "BLANKET-1", "BLANKET-1", 1, "U11", "Austin", 1),
+        ("2", "BUNDLE-9", "BLANKET-1", 1, "U11", "Austin", 1),
+        ("2", "BUNDLE-9", "PILLOW-3", 2, "U11", "Austin", 1),
+        ("9", "BLANKET-1", "BLANKET-1", 1, "U11", "Austin", 1),
+    ]
+    loaded = {
+        str(name)
+        for (name,) in rows(
+            tmp_path,
+            "select column_name from information_schema.columns "
+            "where table_name in ('orders', 'orders__products')",
+        )
+    }
+    # Names, emails and comments never load.
+    assert not {name for name in loaded if "name" in name or "email" in name}
+    assert "comments" not in loaded
+
+
+def test_an_order_processed_later_replaces_its_unprocessed_row(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+    env = environment(tmp_path)
+    _ = load(VERACORE, env, (START, END), ["orders"])
+    veracore.held["api/Orders"][2] = oms_order(9, "Processed", kit=True)
+    veracore.assigned["9"] = day(3)
+
+    _ = load(VERACORE, env, (START, END), ["orders"])
+
+    assert rows(
+        tmp_path,
+        "select current_order_status, (select count(*) from "
+        "raw_veracore_oms.orders__products p where p._dlt_parent_id = o._dlt_id), "
+        "(select count(*) from raw_veracore_oms.orders__products) "
+        "from raw_veracore_oms.orders o where id = '9'",
+    ) == [("Processed", 2, 5)]
+
+
+def test_an_order_both_requests_list_loads_once(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    # An order assigned to its stream between the two requests is in both.
+    veracore = FakeVeraCore().install(throttled_adapter)
+    veracore.assigned["9"] = day(3)
+
+    _ = load(VERACORE, environment(tmp_path), (START, END), ["orders"])
+
+    assert rows(
+        tmp_path,
+        "select (select count(*) from raw_veracore_oms.orders where id = '9'), "
+        "count(*) from raw_veracore_oms.orders__products",
+    ) == [(1, 4)]
+
+
+def test_a_window_of_orders_over_the_cap_is_halved(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+    veracore.most = {"api/Orders": 1}
+
+    window = (START, START + timedelta(days=2))
+    report = load(VERACORE, environment(tmp_path), window, ["orders"])
+
+    assert report["orders_rows"] == 3
+    assert [
+        (ask["request.status"], ask.get(LOW, "")[8:10], ask.get(HIGH, "")[8:10])
+        for ask in veracore.asked("api/Orders")
+    ] == [
+        ("Unprocessed", "", ""),
+        ("All", "01", "03"),
+        ("All", "01", "02"),
+        ("All", "02", "03"),
+    ]

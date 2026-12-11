@@ -14,6 +14,26 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- VeraCore loads four more tables into each connection's
+  `raw_veracore_<name>`: `orders` with `orders__products` (every order in
+  the OMS, unprocessed ones included, with its classification and the
+  physical products each offer ships, from `GET api/Orders`), and
+  `inventory_balances`, `backorders_detail` and `receipts`, each read from a
+  Dynamic Reporting report. Staging adds `stg_veracore__orders`,
+  `stg_veracore__order_products`, `stg_veracore__inventory_balances`,
+  `stg_veracore__backorders` and `stg_veracore__receipts`. A refresh faster
+  than daily reads orders with the other order tables; the report tables
+  wait for the daily audit. `veracore_<name>.json` takes three optional
+  report names, `inventory_report`, `backorders_report` and
+  `receipts_report`; receipts load only when theirs is set. See
+  [VeraCore](packages/ingestion/docs/sources/veracore.md). Upgrade step: a
+  client with a VeraCore connection must give its web service user the
+  `GetOrders` and `DynamicReporting` permissions in PMA, and access to the
+  `Inventory (By Warehouse)` and `Backorders Detail` reports or the reports
+  its settings file names, as
+  [VeraCore credentials](packages/ingestion/docs/credentials/veracore.md)
+  describes; until then its loads fail. A client model named like one
+  of the five new staging models must be renamed first. Other clients: none.
 - `lake-cutover` moves only what Pipelines owns and needs no Dipper checkout.
   `scripts/platform development lake-cutover bucket|disk` switches the
   catalog root and the code locations, then stops with the writer fenced and

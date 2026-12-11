@@ -216,7 +216,7 @@ def test_a_client_with_two_veracore_connections_passes(tmp_path: Path) -> None:
         assert db.execute(
             "select count(*) from information_schema.tables where table_schema = "
             "'client_check_staging' and table_name like 'stg_veracore__%'"
-        ).fetchall() == [(8,)]
+        ).fetchall() == [(13,)]
 
 
 def test_invalid_client_yaml_fails(tmp_path: Path) -> None:

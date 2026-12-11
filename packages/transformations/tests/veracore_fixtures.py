@@ -93,6 +93,77 @@ select house as warehouse_system_id, house || ' warehouse' as warehouse_name,
     'i1' as _dlt_parent_id, index as _dlt_list_idx
 from (values ('WHEAST', cast(21 as bigint), cast(0 as bigint)),
     ('WHWEST', 0, 1)) as balances(house, available, index);
+
+-- Order 9 is still unprocessed: no stream yet. Order 2 is a kit of two
+-- products; order 9's offer lists none, so the loader made it its own.
+create table RAW_SCHEMA.orders as
+select key as id, {NULL} as purchase_order, '#' || key as reference_number,
+    status as current_order_status,
+    '2026-01-01T08:00:00.25' as order_dates__utc_order_date,
+    '2026-01-01T03:00:01' as order_dates__server_date_captured,
+    {NULL} as order_dates__needed_by_date,
+    {NULL} as order_classification__customer_code,
+    'Online' as order_classification__store,
+    'Default' as order_classification__order_entry_view,
+    stream as order_classification__order_processing_stream,
+    'BFCM' as order_classification__campaign_id,
+    'false' as order_classification__rush_order,
+    'Web' as order_classification__source_type,
+    'Shopify' as order_classification__source,
+    {NULL} as order_classification__source_detail, 'o' || key as _dlt_id
+from (values ('2', 'Complete', 'Default'), ('9', 'Unprocessed', null))
+    as keys(key, status, stream);
+
+create table RAW_SCHEMA.orders__products as
+select cast(1 as bigint) as shipment_number,
+    cast(1 as bigint) as shipping_unit_number, cast(1 as bigint) as line_number,
+    offer as offer_id, offer as offer_title,
+    cast(1 as bigint) as offer_quantity_ordered,
+    cast(99.5 as decimal(38, 9)) as price, 'Each' as price_type,
+    product as product_id, product as product_description, pieces as quantity_ordered,
+    cast(null as decimal(38, 9)) as weight, 'oz' as weight_type,
+    'UPS Ground' as requested_shipping_option, 'UPS' as requested_freight_carrier,
+    'STANDARD' as requested_freight_service, 'U11' as requested_freight_code,
+    'Provo' as ship_to_city, 'UT' as ship_to_state, '84601' as ship_to_postal_code,
+    'US' as ship_to_country, parent as _dlt_parent_id, index as _dlt_list_idx
+from (values ('BUNDLE-9', 'BLANKET-1', cast(1 as bigint), 'o2', cast(0 as bigint)),
+    ('BUNDLE-9', 'PILLOW-3', 2, 'o2', 1), ('THROW-2', 'THROW-2', 1, 'o9', 0))
+    as products(offer, product, pieces, parent, index);
+
+-- A Dynamic Reporting report sends every value as text.
+create table RAW_SCHEMA.inventory_balances as
+select 'BLANKET-1' as product_id, 'Blanket' as product_description,
+    'LOLA' as product_owner_id, 'Lola' as product_owner_description,
+    house as product_warehouse_id, house || ' warehouse' as warehouse_description,
+    'LOT-7' as product_version_id, '01/02/2026' as product_version_date,
+    {NULL} as product_version_start_date, {NULL} as product_version_end_date,
+    'Active' as product_version_status, '4' as product_reserved_quantity,
+    on_hand as product_version_on_hand_quantity,
+    '6' as product_version_marked_quantity,
+    '3' as product_version_unavailable_quantity,
+    '21' as product_version_available_quantity,
+    {NULL} as warehouse_reorder_point, {NULL} as warehouse_reorder_amount,
+    'b' || house as _dlt_id
+from (values ('WHEAST', '1,030'), ('WHWEST', '30.00')) as balances(house, on_hand);
+
+create table RAW_SCHEMA.backorders_detail as
+select 'THROW-2' as product_id, 'Throw' as product_description, '9' as order_id,
+    {NULL} as purchase_order, '#9' as reference_number,
+    'WHEAST' as current_warehouse_id, 'WHEAST' as initial_warehouse_id,
+    'Yes' as backordered_order_flag, '01/01/2026' as order_date,
+    'Default' as stream, '2' as quantity_ordered, '0' as quantity_reserved,
+    '0' as quantity_marked, '0' as quantity_shipped, '0' as quantity_canceled,
+    '2' as quantity_backordered, 'Ground' as requested_service,
+    'Provo' as ship_to_city, 'UT' as ship_to_state, '84601' as ship_to_postal_code,
+    'US' as ship_to_country, 'k1' as _dlt_id;
+
+create table RAW_SCHEMA.receipts as
+select 'BLANKET-1' as product_id, 'Blanket' as product_description,
+    {NULL} as product_owner_id, {NULL} as product_version_id,
+    {NULL} as transaction_warehouse_description,
+    '01/02/2026 09:15:00 AM' as transaction_date_time,
+    'Receipt' as transaction_type_description, 'PO 77' as transaction_details,
+    '40' as transaction_quantity, 'r1' as _dlt_id;
 """
 
 

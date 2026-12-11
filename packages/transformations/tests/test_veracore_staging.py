@@ -30,6 +30,11 @@ pytestmark = pytest.mark.dbt(
     "+stg_veracore__canceled_order_items",
     "+stg_veracore__offers",
     "+stg_veracore__inventory",
+    "+stg_veracore__orders",
+    "+stg_veracore__order_products",
+    "+stg_veracore__inventory_balances",
+    "+stg_veracore__backorders",
+    "+stg_veracore__receipts",
 )
 
 
@@ -80,6 +85,61 @@ def test_text_becomes_typed_and_keyed(
         "select order_id, offer_id, quantity_canceled "
         "from veracore_staging.stg_veracore__canceled_order_items",
     ) == [("2", "THROW-2", 1)]
+
+
+def test_orders_keep_their_classification_and_list_their_products(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = tmp_path / "veracore.duckdb"
+    _ = STAGING.build(monkeypatch, raw)
+
+    assert rows(
+        raw,
+        "select order_id, order_status_when_read, order_processing_stream, "
+        "campaign_id, is_rush_order, is_unprocessed, cast(ordered_at as varchar) "
+        "from veracore_staging.stg_veracore__orders order by 1",
+    ) == [
+        ("2", "Complete", "Default", "BFCM", False, False, "2026-01-01 08:00:00.25"),
+        ("9", "Unprocessed", None, "BFCM", False, True, "2026-01-01 08:00:00.25"),
+    ]
+    assert rows(
+        raw,
+        "select order_id, product_index, offer_id, product_id, quantity_ordered, "
+        "requested_carrier_code, ship_to_city "
+        "from veracore_staging.stg_veracore__order_products order by 1, 2",
+    ) == [
+        ("2", 0, "BUNDLE-9", "BLANKET-1", 1, "U11", "Provo"),
+        ("2", 1, "BUNDLE-9", "PILLOW-3", 2, "U11", "Provo"),
+        ("9", 0, "THROW-2", "THROW-2", 1, "U11", "Provo"),
+    ]
+
+
+def test_report_text_becomes_numbers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = tmp_path / "veracore.duckdb"
+    _ = STAGING.build(monkeypatch, raw)
+
+    # A report may group thousands with commas or write a fraction.
+    assert rows(
+        raw,
+        "select warehouse_id, on_hand_quantity, available_quantity, "
+        "warehouse_reorder_point, product_version_date_text "
+        "from veracore_staging.stg_veracore__inventory_balances order by 1",
+    ) == [
+        ("WHEAST", Decimal(1030), Decimal(21), None, "01/02/2026"),
+        ("WHWEST", Decimal(30), Decimal(21), None, "01/02/2026"),
+    ]
+    assert rows(
+        raw,
+        "select order_id, product_id, quantity_ordered, quantity_backordered, "
+        "order_date_text from veracore_staging.stg_veracore__backorders",
+    ) == [("9", "THROW-2", Decimal(2), Decimal(2), "01/01/2026")]
+    assert rows(
+        raw,
+        "select product_id, quantity_received, received_at_text, "
+        "transaction_details from veracore_staging.stg_veracore__receipts",
+    ) == [("BLANKET-1", Decimal(40), "01/02/2026 09:15:00 AM", "PO 77")]
 
 
 def test_a_voided_package_is_left_out(

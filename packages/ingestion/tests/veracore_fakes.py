@@ -10,9 +10,13 @@ only as ``request.startDate`` and ``request.endDate``, and answers 400
 otherwise. Packages carry no ``ShippingUnitId``, as VeraCore's do not.
 An unpaged list refuses a window holding more rows than ``most`` allows for
 it with a 400, as VeraCore refuses one holding 5,000 or more orders.
+``api/Orders`` answers the orders of the status asked for, and, between
+bounds, those assigned to a stream in them (``assigned``), a time its rows
+do not carry. Reports are ``tests.veracore_report_fakes``'s.
 """
 
 import json
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
@@ -28,6 +32,7 @@ from tests.source_environment import (
     VERACORE_HOST,
     write_settings,
 )
+from tests.veracore_report_fakes import ReportDesk
 
 # Every fake dated row is in the first ten days of January 2026.
 START = datetime(2026, 1, 1, tzinfo=UTC)
@@ -124,6 +129,51 @@ def canceled(key: int, at: str) -> Record:
     return header
 
 
+def oms_order(key: int, status: str = "Complete", kit: bool = False) -> Record:
+    """An ``api/Orders`` row: one shipment of one shipping unit of one offer,
+    which lists two products when it is a kit and none otherwise."""
+    listed = [
+        {"ID": "BLANKET-1", "Description": "Blanket", "QuantityOrdered": 1},
+        {"ID": "PILLOW-3", "Description": "Pillow", "QuantityOrdered": 2},
+    ]
+    return {
+        "ID": str(key),
+        "PurchaseOrder": None,
+        "ReferenceNumber": f"#{1000 + key}",
+        "Comments": "Leave at the door",
+        "CurrentOrderStatus": status,
+        "OrderDates": {"UTCOrderDate": day(1), "ServerDateCaptured": None},
+        "OrderClassification": {
+            "Store": "Online",
+            "OrderProcessingStream": None if status == "Unprocessed" else "Default",
+            "CampaignID": "BFCM",
+            "RushOrder": False,
+        },
+        "OrderedBy": {"Name": "Ada Fixture", "Email": "ada@example.com"},
+        "Shipments": [
+            {
+                "ShipTo": {"Name": "Ada Fixture", "City": "Austin", "Country": "US"},
+                "ShippingUnits": [
+                    {
+                        "RequestedFreightCarrier": "UPS",
+                        "RequestedFreightCode": "U11",
+                        "Items": [
+                            {
+                                "LineNumber": 1,
+                                "ID": "BUNDLE-9" if kit else "BLANKET-1",
+                                "Title": "Bundle" if kit else "Blanket",
+                                "QuantityOrdered": 1,
+                                "Pricing": {"Price": 99.5, "PriceType": "Each"},
+                                "Products": listed if kit else [],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+
+
 def offer(key: str) -> Record:
     return {
         "Id": key,
@@ -173,6 +223,11 @@ LISTS = {
         ("request.startDate", "request.endDate"),
     ),
     "api/GetCanceledOrders": ("CanceledOrders", "OrderDates.UTCCompleteDate", DATES),
+    "api/Orders": (
+        "Orders",
+        None,
+        ("request.streamAssignedUTCStartDate", "request.streamAssignedUTCEndDate"),
+    ),
     "api/Offers": ("Offers", None, DATES),
     "api/GetInventoryDetails": ("Inventory", None, DATES),
 }
@@ -198,9 +253,18 @@ class FakeVeraCore:
             # The last two are identical boxes of one shipment.
             "api/GetPackages": [package(key, day(key)) for key in (1, 2, 3, 4, 5, 5)],
             "api/GetCanceledOrders": [canceled(3, day(4))],
+            # Order 9 is unprocessed: no stream, so no window lists it.
+            "api/Orders": [
+                oms_order(1),
+                oms_order(2, kit=True),
+                oms_order(9, "Unprocessed"),
+            ],
             "api/Offers": [offer("BLANKET-1"), offer("THROW-2")],
             "api/GetInventoryDetails": [stock("BLANKET-1"), stock("THROW-2")],
         }
+        # When each order was assigned to a stream, by order ID.
+        self.assigned: dict[str, str] = {"1": day(1), "2": day(2)}
+        self.reports = ReportDesk()
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.headers: list[str] = []
         self.logins: list[Record] = []
@@ -229,22 +293,20 @@ class FakeVeraCore:
         assert url.path.startswith(PREFIX)
         path = url.path.removeprefix(PREFIX)
         if path == "api/Login":
-            body = request.body
-            login = cast(
-                Record,
-                json.loads(body.decode() if isinstance(body, bytes) else str(body)),
-            )
-            self.logins.append(login)
-            if login.get("systemId") in self.refused:
-                return 200, json.dumps({"Token": None, "Error": "Invalid login"})
-            return 200, json.dumps({"Token": TOKEN, "Error": None})
+            return self._login(request)
         params = {key: values[0] for key, values in parse_qs(url.query).items()}
-        self.requests.append((path, params))
         self.headers.append(str(request.headers.get("Authorization")))
+        if path.startswith("api/reports"):
+            return self.reports.answer(path, request.body)
+        self.requests.append((path, params))
         if self.errors.get(path):
             return 200, json.dumps({"Error": self.errors[path].pop(0)})
         selector, field, (start, end) = LISTS[path]
         rows = self.held[path]
+        if path == "api/Orders":
+            rows = self._orders(params)
+            if len(rows) > self.most.get(path, len(rows)):
+                return 400, json.dumps({"Error": TOO_MANY})
         if field is not None:
             if start not in params:
                 return 400, json.dumps({"Message": MISSING_START})
@@ -258,12 +320,41 @@ class FakeVeraCore:
             rows = rows[(index - 1) * PAGE : index * PAGE]
         return 200, json.dumps({selector: rows, "Error": None})
 
+    def _login(self, request: requests.PreparedRequest) -> tuple[int, str]:
+        body = request.body
+        login = cast(
+            Record,
+            json.loads(body.decode() if isinstance(body, bytes) else str(body)),
+        )
+        self.logins.append(login)
+        if login.get("systemId") in self.refused:
+            return 200, json.dumps({"Token": None, "Error": "Invalid login"})
+        return 200, json.dumps({"Token": TOKEN, "Error": None})
+
+    def _orders(self, params: dict[str, str]) -> list[Record]:
+        status = params["request.status"]
+        rows = [
+            row
+            for row in self.held["api/Orders"]
+            if status in ("All", row["CurrentOrderStatus"])
+        ]
+        if "request.streamAssignedUTCStartDate" not in params:
+            return rows
+        low = _utc(params["request.streamAssignedUTCStartDate"])
+        high = _utc(params["request.streamAssignedUTCEndDate"])
+        return [
+            row
+            for row in rows
+            if str(row["ID"]) in self.assigned
+            and low <= _time(self.assigned, str(row["ID"])) < high
+        ]
+
 
 def _utc(text: str) -> datetime:
     return datetime.fromisoformat(text).replace(tzinfo=UTC)
 
 
-def _time(row: Record, field: str) -> datetime:
+def _time(row: Mapping[str, object], field: str) -> datetime:
     found: object = row
     for step in field.split("."):
         holder = json_object(found)
