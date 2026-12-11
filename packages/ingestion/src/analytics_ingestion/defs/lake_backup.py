@@ -10,6 +10,12 @@ from analytics_client_config.run_tags import DBT_PROJECT, WORK_LANE
 
 from analytics_ingestion.backup.__main__ import check
 from analytics_ingestion.backup.operations import backup, days
+from analytics_ingestion.backup.store import (
+    ARCHIVE_URI,
+    MAX_AGE_HOURS,
+    RETENTION_DAYS,
+    SCHEDULE,
+)
 from analytics_ingestion.client import client_config
 from analytics_ingestion.defs.lake_maintenance import LAKE_ENVIRONMENTS
 
@@ -50,11 +56,11 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
     if (
         config.ducklake is None
         or env.get("ANALYTICS_ENVIRONMENT") not in LAKE_ENVIRONMENTS
-        or not env.get("DUCKLAKE_BACKUP_URI")
+        or not env.get(ARCHIVE_URI)
     ):
         return dg.Definitions()
-    days(env, "DUCKLAKE_BACKUP_RETENTION_DAYS")
-    days(env, "DUCKLAKE_BACKUP_MAX_AGE_HOURS")
+    days(env, RETENTION_DAYS)
+    days(env, MAX_AGE_HOURS)
     schedules = [
         dg.ScheduleDefinition(
             job=job,
@@ -63,7 +69,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
             default_status=dg.DefaultScheduleStatus.RUNNING,
         )
         for job, cron in (
-            (lake_backup, env["DUCKLAKE_BACKUP_CRON"]),
+            (lake_backup, env[SCHEDULE]),
             (lake_backup_freshness, "15 * * * *"),
         )
     ]

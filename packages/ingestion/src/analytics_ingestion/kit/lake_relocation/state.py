@@ -17,13 +17,15 @@ from pydantic import BaseModel
 from sqlalchemy.engine import Connection
 
 from analytics_ingestion.backup.catalog import LOCK, ROOT, Catalog, exclusive
-from analytics_ingestion.backup.store import Disk, Objects, backup_store
+from analytics_ingestion.backup.store import ARCHIVE_URI, Disk, Objects, backup_store
 
 type Side = Literal["disk", "bucket"]
 type Stage = Literal[
     "copying", "prepared", "switching", "deploying", "testing", "released", "complete"
 ]
 TABLE = "public.ducklake_relocation"
+# contract.json names it under ducklake_relocation.
+MOVE_BUCKET = "DUCKLAKE_MOVE_BUCKET"
 
 
 class Move(BaseModel):
@@ -56,9 +58,7 @@ class Settings:
         self.env = env
         self.catalog = Catalog(env)
         disk = storage_location(dict(env, DUCKLAKE_DATA_PATH=env["DUCKLAKE_MOVE_DISK"]))
-        bucket = storage_location(
-            dict(env, DUCKLAKE_DATA_PATH=env["DUCKLAKE_MOVE_BUCKET"])
-        )
+        bucket = storage_location(dict(env, DUCKLAKE_DATA_PATH=env[MOVE_BUCKET]))
         if not isinstance(disk, Path) or not isinstance(bucket, Bucket):
             raise ValueError(
                 "configure the original disk root and a dedicated bucket prefix"
@@ -66,7 +66,7 @@ class Settings:
         self.disk = Disk(disk)
         self.bucket = Objects(bucket)
         self.endpoint = read_settings(bucket).endpoint_url
-        if env.get("DUCKLAKE_BACKUP_URI"):
+        if env.get(ARCHIVE_URI):
             archive = backup_store(env)
             if (
                 self.bucket.bucket == archive.bucket

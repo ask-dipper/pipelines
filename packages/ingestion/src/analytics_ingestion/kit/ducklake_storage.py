@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import override
 
 import duckdb
-from analytics_client_config.ducklake_storage import Bucket, read_settings
+from analytics_client_config.ducklake_storage import URL_STYLE, Bucket, read_settings
 from dlt.common.configuration.specs.aws_credentials import AwsCredentials
 from dlt.common.destination import DestinationCapabilitiesContext
 from dlt.common.schema import Schema
@@ -24,7 +24,7 @@ def dlt_storage(location: Path | Bucket) -> str | FilesystemConfiguration:
     credentials.aws_secret_access_key = settings.secret_access_key
     credentials.endpoint_url = settings.endpoint_url
     credentials.region_name = settings.region
-    credentials.s3_url_style = "path"
+    credentials.s3_url_style = URL_STYLE
     return FilesystemConfiguration(
         bucket_url=location.uri, credentials=credentials.resolve()
     )

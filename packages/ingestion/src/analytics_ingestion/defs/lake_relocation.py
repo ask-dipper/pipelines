@@ -11,6 +11,7 @@ from pydantic import Field
 from analytics_ingestion.client import client_config
 from analytics_ingestion.defs.lake_maintenance import LAKE_ENVIRONMENTS
 from analytics_ingestion.kit.lake_relocation.operations import prepare
+from analytics_ingestion.kit.lake_relocation.state import MOVE_BUCKET
 
 
 class Approval(dg.Config):
@@ -55,7 +56,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
     if (
         config.ducklake is None
         or env.get("ANALYTICS_ENVIRONMENT") not in LAKE_ENVIRONMENTS
-        or not env.get("DUCKLAKE_MOVE_BUCKET")
+        or not env.get(MOVE_BUCKET)
     ):
         return dg.Definitions()
     jobs = [

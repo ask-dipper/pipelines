@@ -5,12 +5,14 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import cast
+from typing import Literal, cast
 
 from analytics_client_config.reader import ConfigError
 
 DATA_PATH = "DUCKLAKE_DATA_PATH"
 SETTINGS_PATH = "DUCKLAKE_S3_SETTINGS_PATH"
+# Every connection addresses the bucket this way, so one endpoint serves any provider.
+URL_STYLE: Literal["path"] = "path"
 SETTINGS_FIELDS = ("endpoint_url", "region", "access_key_id", "secret_access_key")
 BUCKET_ROOT = re.compile(
     r"s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)+"
