@@ -20,6 +20,7 @@ from analytics_ingestion.backup.generations import (
     publish,
 )
 from analytics_ingestion.backup.store import (
+    RETENTION_DAYS,
     Disk,
     Objects,
     Store,
@@ -56,7 +57,7 @@ def backup(env: Mapping[str, str], owner: UUID) -> Manifest:
     archive = backup_store(env)
     lake = lake_store(env, archive)
     catalog = Catalog(env)
-    retention = timedelta(days=days(env, "DUCKLAKE_BACKUP_RETENTION_DAYS"))
+    retention = timedelta(days=days(env, RETENTION_DAYS))
     with TemporaryDirectory() as directory, exclusive(catalog) as admin:
         work = Path(directory)
         pause = time.monotonic()

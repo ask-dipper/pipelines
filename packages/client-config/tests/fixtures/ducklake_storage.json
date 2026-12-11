@@ -1,10 +1,7 @@
 {
   "location_env": "DUCKLAKE_DATA_PATH",
-  "locations": ["absolute-directory", "s3://bucket/prefix/"],
   "settings_file_env": "DUCKLAKE_S3_SETTINGS_PATH",
   "settings_host_file_env": "DUCKLAKE_S3_SETTINGS_HOST_PATH",
   "settings_fields": ["endpoint_url", "region", "access_key_id", "secret_access_key"],
-  "url_style": "path",
-  "writer_permissions": ["list", "read", "write", "delete"],
-  "reader_permissions": ["list", "read"]
+  "url_style": "path"
 }

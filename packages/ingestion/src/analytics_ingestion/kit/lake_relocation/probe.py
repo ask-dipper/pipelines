@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import duckdb
 import sqlalchemy as sa
-from analytics_client_config.ducklake_storage import Bucket, read_settings
+from analytics_client_config.ducklake_storage import URL_STYLE, Bucket, read_settings
 
 from analytics_ingestion.backup.archive import relative_key
 from analytics_ingestion.backup.store import Disk, Objects, request
@@ -101,7 +101,7 @@ def attach(
             raise ValueError("configure a separate reader on the same object store")
         db.execute(
             "CREATE SECRET (TYPE S3, KEY_ID ?, SECRET ?, REGION ?, "
-            "ENDPOINT ?, URL_STYLE 'path', USE_SSL ?, SCOPE ?)",
+            f"ENDPOINT ?, URL_STYLE '{URL_STYLE}', USE_SSL ?, SCOPE ?)",
             [
                 secret.access_key_id,
                 secret.secret_access_key,

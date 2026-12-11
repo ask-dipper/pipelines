@@ -4,6 +4,7 @@ import os
 from typing import override
 
 from analytics_client_config.ducklake_storage import (
+    URL_STYLE,
     Bucket,
     storage_location,
 )
@@ -23,7 +24,7 @@ class Plugin(BasePlugin):
             _ = conn.execute(
                 "CREATE OR REPLACE TEMPORARY SECRET pipelines_lake "
                 "(TYPE S3, KEY_ID ?, SECRET ?, REGION ?, ENDPOINT ?, "
-                "URL_STYLE 'path', USE_SSL ?, SCOPE ?)",
+                f"URL_STYLE '{URL_STYLE}', USE_SSL ?, SCOPE ?)",
                 [
                     os.environ["DBT_ENV_SECRET_DUCKLAKE_ACCESS_ID"],
                     os.environ["DBT_ENV_SECRET_DUCKLAKE_KEY"],

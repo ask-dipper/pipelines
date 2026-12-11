@@ -14,6 +14,16 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Breaking: `ducklake_storage` in `contract.json` no longer lists
+  `locations`, `writer_permissions` and `reader_permissions`. Nothing in the
+  toolkit could hold them equal to the code, and
+  [ADR 0084](docs/adrs/0084-store-ducklake-data-in-a-bucket.md) describes
+  the accepted roots and the access each identity needs. Every remaining
+  field of `ducklake_storage`, `ducklake_backup` and `ducklake_relocation`
+  is now compared with the name the code, the Compose file or
+  `scripts/platform` reads, so a rename fails a test. No variable, job or
+  command changed its name. Upgrade step: a consumer that reads one of the
+  three removed fields must stop. Other clients: none.
 - New source: Extensiv (3PL Warehouse Manager, formerly 3PL Central), with
   named connections, one per customer at one facility. Connection `<name>`
   reads `extensiv_<name>.json` (`client_id`, `client_secret`,
