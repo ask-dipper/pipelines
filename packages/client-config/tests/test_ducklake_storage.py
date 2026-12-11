@@ -8,6 +8,7 @@ from analytics_client_config.ducklake_storage import (
     DATA_PATH,
     SETTINGS_FIELDS,
     SETTINGS_PATH,
+    URL_STYLE,
     Bucket,
     read_settings,
     storage_location,
@@ -24,6 +25,16 @@ def test_storage_contract(tmp_path: Path) -> None:
     assert record["location_env"] == DATA_PATH
     assert record["settings_file_env"] == SETTINGS_PATH
     assert record["settings_fields"] == list(SETTINGS_FIELDS)
+    assert record["url_style"] == URL_STYLE
+    # scripts/test_lake_contract.py holds settings_host_file_env to the Compose
+    # file, which this package's check cannot see. Nothing else may be listed.
+    assert set(record) == {
+        "location_env",
+        "settings_file_env",
+        "settings_host_file_env",
+        "settings_fields",
+        "url_style",
+    }
     uri = "s3://synthetic/tenant/data/"
     assert storage_location({DATA_PATH: str(tmp_path)}) == tmp_path
     assert storage_location(

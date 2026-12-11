@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from analytics_client_config.ducklake_storage import (
     DATA_PATH,
     SETTINGS_PATH,
+    URL_STYLE,
     Bucket,
     read_settings,
     storage_location,
@@ -24,6 +25,14 @@ from analytics_ingestion.backup.archive import relative_key
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
+
+
+# The variables a backup reads. contract.json lists them under ducklake_backup.
+ARCHIVE_URI = "DUCKLAKE_BACKUP_URI"
+ARCHIVE_SETTINGS_PATH = "DUCKLAKE_BACKUP_SETTINGS_PATH"
+SCHEDULE = "DUCKLAKE_BACKUP_CRON"
+RETENTION_DAYS = "DUCKLAKE_BACKUP_RETENTION_DAYS"
+MAX_AGE_HOURS = "DUCKLAKE_BACKUP_MAX_AGE_HOURS"
 
 
 class Store(Protocol):
@@ -86,7 +95,8 @@ class Objects:
             client(
                 "s3",
                 config=Config(
-                    s3={"addressing_style": "path"}, retries={"total_max_attempts": 3}
+                    s3={"addressing_style": URL_STYLE},
+                    retries={"total_max_attempts": 3},
                 ),
                 endpoint_url=settings.endpoint_url,
                 region_name=settings.region,
@@ -131,8 +141,8 @@ class Objects:
 def backup_store(env: Mapping[str, str]) -> Objects:
     location = storage_location(
         {
-            DATA_PATH: env["DUCKLAKE_BACKUP_URI"],
-            SETTINGS_PATH: env["DUCKLAKE_BACKUP_SETTINGS_PATH"],
+            DATA_PATH: env[ARCHIVE_URI],
+            SETTINGS_PATH: env[ARCHIVE_SETTINGS_PATH],
         }
     )
     if not isinstance(location, Bucket):

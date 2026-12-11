@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 import boto3
 from analytics_client_config.ducklake_storage import (
+    URL_STYLE,
     Bucket,
     read_settings,
     storage_location,
@@ -29,7 +30,7 @@ def client(location: Bucket) -> "S3Client":
             region_name=settings.region,
             aws_access_key_id=settings.access_key_id,
             aws_secret_access_key=settings.secret_access_key,
-            config=Config(s3={"addressing_style": "path"}),
+            config=Config(s3={"addressing_style": URL_STYLE}),
         ),
     )
 

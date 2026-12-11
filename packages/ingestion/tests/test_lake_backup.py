@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 from analytics_client_config import parse
 
+from analytics_ingestion.backup import store
 from analytics_ingestion.backup.archive import Entry, Manifest, digest, relative_key
 from analytics_ingestion.backup.catalog import Catalog
 from analytics_ingestion.backup.generations import (
@@ -159,13 +160,17 @@ def test_archived_settings_are_declared_in_contract() -> None:
     fields = cast(dict[str, str], json.loads(record.read_text()))
     assert fields["backup_job"] == lake_backup.name
     assert fields["freshness_job"] == lake_backup_freshness.name
-    assert {v for k, v in fields.items() if k.endswith("_env")} == {
-        "DUCKLAKE_BACKUP_URI",
-        "DUCKLAKE_BACKUP_SETTINGS_HOST_PATH",
-        "DUCKLAKE_BACKUP_SETTINGS_PATH",
-        "DUCKLAKE_BACKUP_CRON",
-        "DUCKLAKE_BACKUP_RETENTION_DAYS",
-        "DUCKLAKE_BACKUP_MAX_AGE_HOURS",
+    # scripts/test_lake_contract.py holds archive_credentials_host_env to the
+    # Compose file, which this package's check cannot see.
+    assert fields.pop("archive_credentials_host_env")
+    assert fields == {
+        "backup_job": lake_backup.name,
+        "freshness_job": lake_backup_freshness.name,
+        "archive_uri_env": store.ARCHIVE_URI,
+        "archive_credentials_env": store.ARCHIVE_SETTINGS_PATH,
+        "schedule_utc_env": store.SCHEDULE,
+        "retention_days_env": store.RETENTION_DAYS,
+        "freshness_hours_env": store.MAX_AGE_HOURS,
     }
 
 

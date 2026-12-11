@@ -12,12 +12,12 @@ from uuid import UUID, uuid4
 from analytics_ingestion.backup.catalog import Catalog, exclusive, release
 from analytics_ingestion.backup.generations import fresh
 from analytics_ingestion.backup.operations import backup, days, restore
-from analytics_ingestion.backup.store import backup_store
+from analytics_ingestion.backup.store import MAX_AGE_HOURS, backup_store
 
 
 def check() -> UUID:
     with TemporaryDirectory() as work:
-        age = timedelta(hours=days(os.environ, "DUCKLAKE_BACKUP_MAX_AGE_HOURS"))
+        age = timedelta(hours=days(os.environ, MAX_AGE_HOURS))
         return fresh(backup_store(os.environ), age, Path(work)).generation
 
 

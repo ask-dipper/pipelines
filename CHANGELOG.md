@@ -34,6 +34,30 @@ first whether an upgrade needs any step.
   [VeraCore credentials](packages/ingestion/docs/credentials/veracore.md)
   describes; until then its loads fail. A client model named like one
   of the five new staging models must be renamed first. Other clients: none.
+- `lake-cutover` moves only what Pipelines owns and needs no Dipper checkout.
+  `scripts/platform development lake-cutover bucket|disk` switches the
+  catalog root and the code locations, then stops with the writer fenced and
+  launches paused. Whoever runs a reader points it at the new root, and
+  `scripts/platform development lake-cutover finish` releases the writer and
+  restores the daemon and webserver. The command no longer reads
+  `DIPPER_DIR` or `DIPPER_CLIENT_DIR`, writes Dipper's `.env` or recreates
+  Cube, and the `lake-backup` and `lake-move` drills read the lake with
+  DuckDB as `ducklake_reader` instead of building Dipper's Cube image. See
+  [Move a DuckLake](docs/lake-move.md). Upgrade step: a client that moves
+  its lake must move its readers itself between the two commands; with
+  Dipper, set `DIPPER_LAKE_READER_SETTINGS_HOST_PATH` or
+  `DIPPER_LAKE_VOLUME` in its client's `.env` and recreate `cube`. Other
+  clients: none.
+- Breaking: `ducklake_storage` in `contract.json` no longer lists
+  `locations`, `writer_permissions` and `reader_permissions`. Nothing in the
+  toolkit could hold them equal to the code, and
+  [ADR 0084](docs/adrs/0084-store-ducklake-data-in-a-bucket.md) describes
+  the accepted roots and the access each identity needs. Every remaining
+  field of `ducklake_storage`, `ducklake_backup` and `ducklake_relocation`
+  is now compared with the name the code, the Compose file or
+  `scripts/platform` reads, so a rename fails a test. No variable, job or
+  command changed its name. Upgrade step: a consumer that reads one of the
+  three removed fields must stop. Other clients: none.
 - New source: Extensiv (3PL Warehouse Manager, formerly 3PL Central), with
   named connections, one per customer at one facility. Connection `<name>`
   reads `extensiv_<name>.json` (`client_id`, `client_secret`,

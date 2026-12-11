@@ -106,22 +106,24 @@ scripts/platform development compose exec -T ingestion python -m analytics_inges
 
 ## Time a synthetic drill
 
-With Docker and a Dipper checkout containing its bucket reader, run
-`DIPPER_DIR=../dipper scripts/platform local lake-backup`. The command uses
+With Docker, run `scripts/platform local lake-backup`. The command uses
 disposable Postgres and S3 services on an internal network. It tests both
 disk and bucket lakes with a historical snapshot, update, delete, inlined
 row, a later commit excluded by recovery, a resumed write, and a query
-through the deployed Cube DuckDB driver using the read-only catalog login.
+from a fresh DuckDB connection using the read-only catalog login and, in a
+bucket, the read-only key.
 The printed recovery interval includes that final reader query.
 
 A local Docker rehearsal on 2026-12-06 produced the following timings for
 5,000 original rows and three retained Parquet files. Recovery starts at
-restore invocation and includes verification, a new dlt load, starting the
-Cube driver container, and its successful count. These fixture timings
+restore invocation and includes verification, a new dlt load, and the
+reader's successful count. That rehearsal read through a Cube container,
+whose start is in these numbers; the drill now reads with DuckDB alone, and
+Dipper's own checks cover Cube. These fixture timings
 establish the procedure. Measure the client's retained data volume and
 network throughput before choosing recovery targets.
 
-| Source | Writer hold | Verified backup | Restore through Cube read |
+| Source | Writer hold | Verified backup | Restore through reader |
 | --- | ---: | ---: | ---: |
 | Disk | 0.18 s | 0.32 s | 24.63 s |
 | S3-compatible fixture | 0.18 s | 0.30 s | 23.20 s |

@@ -9,6 +9,7 @@ from analytics_client_config import parse
 
 from analytics_ingestion.backup.store import Disk
 from analytics_ingestion.defs.lake_relocation import Approval, build_definitions
+from analytics_ingestion.kit.lake_relocation.state import MOVE_BUCKET
 from analytics_ingestion.kit.lake_relocation.transfer import copy_inventory
 from tests.test_contract import describe
 from tests.test_lake_maintenance_job import LAKE
@@ -34,6 +35,16 @@ def test_only_configured_ducklake_clients_offer_the_confirmed_jobs() -> None:
     record = Path(__file__).parent / "fixtures" / "lake_relocation.json"
     contract = cast(dict[str, str], json.loads(record.read_text()))
     env = {"ANALYTICS_ENVIRONMENT": "development", contract["bucket_env"]: "s3://a/b/"}
+    assert contract["bucket_env"] == MOVE_BUCKET
+    # scripts/test_lake_contract.py holds host_command to scripts/platform,
+    # which this package's check cannot see. Nothing else may be listed.
+    assert set(contract) == {
+        "move_job",
+        "rollback_job",
+        "confirmation_setting",
+        "bucket_env",
+        "host_command",
+    }
     config = parse(LAKE)
     defs = build_definitions(config, env)
     for key in ("move_job", "rollback_job"):
