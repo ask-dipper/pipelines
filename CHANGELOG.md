@@ -14,6 +14,20 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- `lake-cutover` moves only what Pipelines owns and needs no Dipper checkout.
+  `scripts/platform development lake-cutover bucket|disk` switches the
+  catalog root and the code locations, then stops with the writer fenced and
+  launches paused. Whoever runs a reader points it at the new root, and
+  `scripts/platform development lake-cutover finish` releases the writer and
+  restores the daemon and webserver. The command no longer reads
+  `DIPPER_DIR` or `DIPPER_CLIENT_DIR`, writes Dipper's `.env` or recreates
+  Cube, and the `lake-backup` and `lake-move` drills read the lake with
+  DuckDB as `ducklake_reader` instead of building Dipper's Cube image. See
+  [Move a DuckLake](docs/lake-move.md). Upgrade step: a client that moves
+  its lake must move its readers itself between the two commands; with
+  Dipper, set `DIPPER_LAKE_READER_SETTINGS_HOST_PATH` or
+  `DIPPER_LAKE_VOLUME` in its client's `.env` and recreate `cube`. Other
+  clients: none.
 - Breaking: `ducklake_storage` in `contract.json` no longer lists
   `locations`, `writer_permissions` and `reader_permissions`. Nothing in the
   toolkit could hold them equal to the code, and

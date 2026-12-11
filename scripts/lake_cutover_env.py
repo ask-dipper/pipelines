@@ -47,18 +47,12 @@ def update(file: Path, values: dict[str, str], check: bool = False) -> None:
 def main(args: list[str]) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_const", const="yes")
-    parser.add_argument("role", choices=["pipelines", "dipper"])
-    for name in ("file", "root", "reader", "volume"):
+    for name in ("file", "root"):
         parser.add_argument(name)
     opts = cast(dict[str, str], vars(parser.parse_args(args)))
-    values = {"DUCKLAKE_DATA_PATH": opts["root"]}
-    if opts["role"] == "dipper":
-        bucket = opts["root"].startswith("s3://")
-        values.update(
-            DIPPER_LAKE_VOLUME="" if bucket else opts["volume"],
-            DIPPER_LAKE_READER_SETTINGS_HOST_PATH=opts["reader"] if bucket else "",
-        )
-    update(Path(opts["file"]), values, opts["check"] == "yes")
+    update(
+        Path(opts["file"]), {"DUCKLAKE_DATA_PATH": opts["root"]}, opts["check"] == "yes"
+    )
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Cutover updates only the selected settings and preserves the host secret file."""
+"""Cutover updates only the data root and preserves the host secret file."""
 
 import stat
 import unittest
@@ -12,23 +12,18 @@ class CutoverEnv(unittest.TestCase):
     def test_preflight_then_switch_and_rollback(self) -> None:
         with TemporaryDirectory() as directory:
             file = Path(directory) / ".env"
-            original = "# client\nTOKEN=fixture\nDIPPER_LAKE_VOLUME=old"
+            original = "# client\nTOKEN=fixture\nDUCKLAKE_DATA_PATH=/old"
             file.write_text(original)
             file.chmod(0o600)
-            args = ["dipper", str(file), "s3://lake/t/", "/a b/key", "lake-vol"]
-            main(["--check", *args])
+            main(["--check", str(file), "s3://lake/t/"])
             self.assertEqual(file.read_text(), original)
-            main(args)
-            self.assertIn(
-                'DIPPER_LAKE_READER_SETTINGS_HOST_PATH="/a b/key"', file.read_text()
-            )
-            args[2] = "/var/lib/analytics/lake"
-            main(args)
+            main([str(file), "s3://lake/t/"])
+            self.assertIn("DUCKLAKE_DATA_PATH=s3://lake/t/\n", file.read_text())
+            main([str(file), "/var/lib/analytics/lake"])
             self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o600)
             self.assertEqual(
                 file.read_text(),
-                "# client\nTOKEN=fixture\nDUCKLAKE_DATA_PATH=/var/lib/analytics/lake\n"
-                "DIPPER_LAKE_VOLUME=lake-vol\nDIPPER_LAKE_READER_SETTINGS_HOST_PATH=\n",
+                "# client\nTOKEN=fixture\nDUCKLAKE_DATA_PATH=/var/lib/analytics/lake\n",
             )
 
     def test_symlink_rejected_during_preflight(self) -> None:
@@ -38,5 +33,5 @@ class CutoverEnv(unittest.TestCase):
             alias = target.with_name("alias")
             alias.symlink_to(target)
             with self.assertRaisesRegex(ValueError, "regular"):
-                main(["--check", "pipelines", str(alias), "/lake", "/reader", "vol"])
+                main(["--check", str(alias), "/lake"])
             self.assertEqual(target.read_text(), "DUCKLAKE_DATA_PATH=/lake\n")
