@@ -52,6 +52,7 @@ services:
       - ${FIXTURE}/work:/fixture
       - ${FIXTURE}/client.yaml:/etc/analytics/client.yaml:ro
       - ../../packages/ingestion/rehearsals/backup.py:/backup-drill.py:ro
+      - ../../packages/ingestion/rehearsals/reader.py:/reader-drill.py:ro
 networks:
   default:
     internal: true

@@ -21,7 +21,7 @@ class Approval(dg.Config):
         description=(
             "Set true to confirm that this job should copy and verify the "
             "lake's files at the other storage location. It changes no "
-            "catalog and moves no reader; the host's lake-cutover does that."
+            "catalog; the host's lake-cutover does that."
         )
     )
 
