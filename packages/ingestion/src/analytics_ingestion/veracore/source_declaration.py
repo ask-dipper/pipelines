@@ -82,12 +82,12 @@ def _declared() -> Declared:
 
 
 def _loader(
-    _config: ClientConfig, _env: Mapping[str, str], connection: str | None
+    config: ClientConfig, _env: Mapping[str, str], connection: str | None
 ) -> WindowedSource:
     from analytics_ingestion.veracore.source import source
 
     assert connection is not None
-    return source(connection)
+    return source(connection, config.reporting_time_zone)
 
 
 SOURCE = SourceDeclaration(

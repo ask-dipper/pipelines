@@ -2949,6 +2949,7 @@
   ],
   "source.analytics_toolkit.veracore.inventory_balances": [
     "_dlt_id",
+    "_snapshot_date",
     "product_description",
     "product_id",
     "product_owner_description",

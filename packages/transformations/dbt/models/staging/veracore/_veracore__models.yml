@@ -920,10 +920,10 @@ models:
     config:
       meta: {pii: false}
 - name: stg_veracore__inventory_balances
-  description: 'Stock balances per product version and warehouse from VeraCore''s Dynamic Reporting, as of the last read. Dates stay as the report writes them.'
+  description: 'Stock balances per product version and warehouse from VeraCore''s Dynamic Reporting, one copy per day read. Filter to the latest snapshot_date for stock as last read. Dates stay as the report writes them.'
   config:
     meta:
-      grain: One row per VeraCore product version and warehouse, as the report lists them
+      grain: One row per VeraCore product version and warehouse, as the report lists them, per day read
       no_unique_key_reason: 'VeraCore''s report gives no row ID, and its columns are not promised to identify a row. inventory_balance_id is dlt''s row ID, which changes each time the report is read.'
   data_tests:
   - unique_combination:
@@ -942,7 +942,14 @@ models:
     - not_null
   - name: inventory_balance_id
     data_type: varchar
-    description: 'dlt''s row ID for the balance, since the report gives none. It changes with each read.'
+    description: 'dlt''s row ID for the balance, since the report gives none. It changes with each read of its day.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: snapshot_date
+    data_type: date
+    description: 'The day this copy was read, in the reporting time zone. A later read of the same day replaces that day''s copy.'
     config:
       meta: {pii: false}
     data_tests:

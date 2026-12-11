@@ -123,12 +123,14 @@ def test_report_text_becomes_numbers(
     # A report may group thousands with commas or write a fraction.
     assert rows(
         raw,
-        "select warehouse_id, on_hand_quantity, available_quantity, "
-        "warehouse_reorder_point, product_version_date_text "
-        "from veracore_staging.stg_veracore__inventory_balances order by 1",
+        "select cast(snapshot_date as varchar), warehouse_id, on_hand_quantity, "
+        "available_quantity, warehouse_reorder_point, product_version_date_text "
+        "from veracore_staging.stg_veracore__inventory_balances order by 1, 2",
     ) == [
-        ("WHEAST", Decimal(1030), Decimal(21), None, "01/02/2026"),
-        ("WHWEST", Decimal(30), Decimal(21), None, "01/02/2026"),
+        # Each day read keeps its own copy.
+        ("2026-01-01", "WHEAST", Decimal(1100), Decimal(21), None, "01/02/2026"),
+        ("2026-01-02", "WHEAST", Decimal(1030), Decimal(21), None, "01/02/2026"),
+        ("2026-01-02", "WHWEST", Decimal(30), Decimal(21), None, "01/02/2026"),
     ]
     assert rows(
         raw,

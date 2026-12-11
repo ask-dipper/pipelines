@@ -14,6 +14,18 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- VeraCore's `inventory_balances` keeps one copy of the stock report per
+  day instead of only the last read. Each row carries `_snapshot_date`, the
+  day it was read in the reporting time zone, and a later read of the same
+  day replaces only that day's copy. `stg_veracore__inventory_balances`
+  gains `snapshot_date` and lists every day read; filter to the latest day
+  for stock as last read. See
+  [VeraCore](packages/ingestion/docs/sources/veracore.md). Upgrade step: a
+  client that loaded `inventory_balances` with 6.0.0 has rows without a
+  `_snapshot_date`; delete them from `raw_veracore_<name>.inventory_balances`
+  (`where _snapshot_date is null`) after `raw_upgrade` adds the column.
+  Other clients: none.
+
 ## 6.0.0
 
 - VeraCore loads four more tables into each connection's

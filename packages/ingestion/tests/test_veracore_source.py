@@ -25,7 +25,7 @@ from tests.veracore_fakes import (
 )
 
 HOUR = timedelta(hours=1)
-VERACORE = source(VERACORE_CONNECTION)
+VERACORE = source(VERACORE_CONNECTION, "UTC")
 TABLES = ("warehouse_orders", "packages", "canceled_orders", "offers", "inventory")
 ALL = (*TABLES, "orders", "inventory_balances", "backorders_detail", "receipts")
 

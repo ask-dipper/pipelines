@@ -1,7 +1,7 @@
 """VeraCore orders, warehouse orders, packages and stock for one window
 (ADR 0058).
 
-``source(name)`` is the source's public interface for one client.yaml
+``source(name, time_zone)`` is the source's public interface for one client.yaml
 connection, ``veracore.<name>`` (ADR 0067): one VeraCore system, read with
 the web service user in ``veracore_<name>.json`` and loaded into
 ``raw_veracore_<name>``. Its manifest is ``TABLES`` and ``REPORTS``; callers
@@ -34,8 +34,9 @@ rather than loading nothing.
 """
 
 from collections.abc import Mapping
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import cast
+from zoneinfo import ZoneInfo
 
 import dlt
 from dlt.extract.source import DltSource
@@ -76,24 +77,31 @@ def stamp(moment: datetime) -> str:
     return windowed.utc_text(moment, "")
 
 
-def source(name: str) -> windowed.WindowedSource:
-    """Connection ``name``'s VeraCore system, as client.yaml lists it."""
+def source(name: str, time_zone: str) -> windowed.WindowedSource:
+    """Connection ``name``'s VeraCore system, as client.yaml lists it.
+    ``time_zone`` is the one a daily copy of stock balances takes its day in."""
     settings = SETTINGS.connection(name)
+    zone = ZoneInfo(time_zone)
 
     def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-        return read(env, settings, (start, end))
+        return read(env, settings, (start, end), end.astimezone(zone).date())
 
     manifest = tuple(table.manifest for table in (*TABLES.values(), *REPORTS.values()))
     return windowed.WindowedSource(f"{SOURCE}.{name}", manifest, window)
 
 
 def read(
-    env: Mapping[str, str], file: SettingsFile, window: tuple[datetime, datetime]
+    env: Mapping[str, str],
+    file: SettingsFile,
+    window: tuple[datetime, datetime],
+    day: date,
 ) -> DltSource:
     """Every table: the windowed ones over ``[start, end)``, the snapshots
-    in full. Settings fail before any request."""
+    in full, a daily copy stamped ``day``. Settings fail before any
+    request."""
     start, end = window
     settings = file.read(env)
+    asked = reports.Asked(settings, window, day)
     api = reports.Api(base_url(text_value(settings, "host")), sign_in(env, file))
     config: RESTAPIConfig = {
         "client": {
@@ -103,10 +111,7 @@ def read(
         },
         "resources": [
             *(resource(table, start, end) for table in TABLES.values()),
-            *(
-                reports.resource(report, api, settings, window)
-                for report in REPORTS.values()
-            ),
+            *(reports.resource(report, api, asked) for report in REPORTS.values()),
         ],
     }
     # Times stay VeraCore's text; staging reads them, with or without offset.

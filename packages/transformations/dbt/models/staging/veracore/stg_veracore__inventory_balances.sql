@@ -7,6 +7,8 @@ select
     source.connection,
     -- The report gives no row ID, so dlt's row ID stands in for one.
     source._dlt_id as inventory_balance_id,
+    -- One copy per day; filter to the latest day for the stock as last read.
+    source._snapshot_date as snapshot_date,
     source.product_id,
     source.product_description,
     source.product_owner_id,

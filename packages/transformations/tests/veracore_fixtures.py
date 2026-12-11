@@ -143,8 +143,9 @@ select 'BLANKET-1' as product_id, 'Blanket' as product_description,
     '3' as product_version_unavailable_quantity,
     '21' as product_version_available_quantity,
     {NULL} as warehouse_reorder_point, {NULL} as warehouse_reorder_amount,
-    'b' || house as _dlt_id
-from (values ('WHEAST', '1,030'), ('WHWEST', '30.00')) as balances(house, on_hand);
+    'b' || house || day as _dlt_id, cast(day as date) as _snapshot_date
+from (values ('WHEAST', '1,030', '2026-01-02'), ('WHWEST', '30.00', '2026-01-02'),
+    ('WHEAST', '1,100', '2026-01-01')) as balances(house, on_hand, day);
 
 create table RAW_SCHEMA.backorders_detail as
 select 'THROW-2' as product_id, 'Throw' as product_description, '9' as order_id,

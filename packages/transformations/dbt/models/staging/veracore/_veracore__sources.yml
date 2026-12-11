@@ -781,8 +781,13 @@ sources:
       description: 'Position of the entry among the order''s products.'
       data_type: bigint
   - name: inventory_balances
-    description: 'Stock balances per product version and warehouse, from a Dynamic Reporting report, replaced in full by each read.'
+    description: 'Stock balances per product version and warehouse, from a Dynamic Reporting report: one copy per day, which _snapshot_date names. A later read of a day replaces that day''s copy.'
     columns:
+    - name: _snapshot_date
+      config:
+        meta: {pii: false}
+      description: 'The day this copy was read, in the reporting time zone.'
+      data_type: date
     - name: product_id
       config:
         meta: {pii: false}

@@ -17,7 +17,7 @@ from tests.veracore_fakes import (
     rows,
 )
 
-VERACORE = source(VERACORE_CONNECTION)
+VERACORE = source(VERACORE_CONNECTION, "UTC")
 LOW = "request.streamAssignedUTCStartDate"
 HIGH = "request.streamAssignedUTCEndDate"
 
