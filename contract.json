@@ -10083,6 +10083,96 @@
         ]
       },
       "veracore": {
+        "stg_veracore__backorders": [
+          {
+            "name": "connection",
+            "type": "varchar"
+          },
+          {
+            "name": "backorder_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "reference_number",
+            "type": "varchar"
+          },
+          {
+            "name": "purchase_order",
+            "type": "varchar"
+          },
+          {
+            "name": "product_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_description",
+            "type": "varchar"
+          },
+          {
+            "name": "current_warehouse_id",
+            "type": "varchar"
+          },
+          {
+            "name": "initial_warehouse_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_processing_stream",
+            "type": "varchar"
+          },
+          {
+            "name": "order_date_text",
+            "type": "varchar"
+          },
+          {
+            "name": "requested_service",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_city",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_state",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_postal_code",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_country",
+            "type": "varchar"
+          },
+          {
+            "name": "quantity_ordered",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "quantity_reserved",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "quantity_marked",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "quantity_shipped",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "quantity_canceled",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "quantity_backordered",
+            "type": "decimal(38, 9)"
+          }
+        ],
         "stg_veracore__canceled_order_items": [
           {
             "name": "connection",
@@ -10193,6 +10283,88 @@
             "type": "bigint"
           }
         ],
+        "stg_veracore__inventory_balances": [
+          {
+            "name": "connection",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_balance_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_description",
+            "type": "varchar"
+          },
+          {
+            "name": "product_owner_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_owner_name",
+            "type": "varchar"
+          },
+          {
+            "name": "warehouse_id",
+            "type": "varchar"
+          },
+          {
+            "name": "warehouse_name",
+            "type": "varchar"
+          },
+          {
+            "name": "product_version_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_version_status",
+            "type": "varchar"
+          },
+          {
+            "name": "product_version_date_text",
+            "type": "varchar"
+          },
+          {
+            "name": "product_version_start_date_text",
+            "type": "varchar"
+          },
+          {
+            "name": "product_version_end_date_text",
+            "type": "varchar"
+          },
+          {
+            "name": "on_hand_quantity",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "marked_quantity",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "unavailable_quantity",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "available_quantity",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "product_reserved_quantity",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "warehouse_reorder_point",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "warehouse_reorder_amount",
+            "type": "decimal(38, 9)"
+          }
+        ],
         "stg_veracore__offers": [
           {
             "name": "connection",
@@ -10236,6 +10408,178 @@
           },
           {
             "name": "is_inactive",
+            "type": "boolean"
+          }
+        ],
+        "stg_veracore__order_products": [
+          {
+            "name": "connection",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_index",
+            "type": "bigint"
+          },
+          {
+            "name": "shipment_number",
+            "type": "bigint"
+          },
+          {
+            "name": "shipping_unit_number",
+            "type": "bigint"
+          },
+          {
+            "name": "order_line_number",
+            "type": "bigint"
+          },
+          {
+            "name": "offer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "offer_title",
+            "type": "varchar"
+          },
+          {
+            "name": "offer_quantity_ordered",
+            "type": "bigint"
+          },
+          {
+            "name": "offer_price",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "offer_price_type",
+            "type": "varchar"
+          },
+          {
+            "name": "product_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_description",
+            "type": "varchar"
+          },
+          {
+            "name": "quantity_ordered",
+            "type": "bigint"
+          },
+          {
+            "name": "product_weight",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "product_weight_unit",
+            "type": "varchar"
+          },
+          {
+            "name": "requested_shipping_option",
+            "type": "varchar"
+          },
+          {
+            "name": "requested_carrier",
+            "type": "varchar"
+          },
+          {
+            "name": "requested_carrier_service",
+            "type": "varchar"
+          },
+          {
+            "name": "requested_carrier_code",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_city",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_state",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_postal_code",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_country",
+            "type": "varchar"
+          }
+        ],
+        "stg_veracore__orders": [
+          {
+            "name": "connection",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "reference_number",
+            "type": "varchar"
+          },
+          {
+            "name": "purchase_order",
+            "type": "varchar"
+          },
+          {
+            "name": "order_status_when_read",
+            "type": "varchar"
+          },
+          {
+            "name": "customer_code",
+            "type": "varchar"
+          },
+          {
+            "name": "store",
+            "type": "varchar"
+          },
+          {
+            "name": "order_entry_view",
+            "type": "varchar"
+          },
+          {
+            "name": "order_processing_stream",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_source_type",
+            "type": "varchar"
+          },
+          {
+            "name": "order_source",
+            "type": "varchar"
+          },
+          {
+            "name": "order_source_detail",
+            "type": "varchar"
+          },
+          {
+            "name": "ordered_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "captured_at_server_time",
+            "type": "timestamp"
+          },
+          {
+            "name": "needed_by_date_text",
+            "type": "varchar"
+          },
+          {
+            "name": "is_rush_order",
+            "type": "boolean"
+          },
+          {
+            "name": "is_unprocessed",
             "type": "boolean"
           }
         ],
@@ -10369,6 +10713,52 @@
           {
             "name": "package_weight_unit",
             "type": "varchar"
+          }
+        ],
+        "stg_veracore__receipts": [
+          {
+            "name": "connection",
+            "type": "varchar"
+          },
+          {
+            "name": "receipt_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_description",
+            "type": "varchar"
+          },
+          {
+            "name": "product_owner_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_version_id",
+            "type": "varchar"
+          },
+          {
+            "name": "warehouse_name",
+            "type": "varchar"
+          },
+          {
+            "name": "received_at_text",
+            "type": "varchar"
+          },
+          {
+            "name": "transaction_type",
+            "type": "varchar"
+          },
+          {
+            "name": "transaction_details",
+            "type": "varchar"
+          },
+          {
+            "name": "quantity_received",
+            "type": "decimal(38, 9)"
           }
         ],
         "stg_veracore__warehouse_order_items": [
@@ -14463,7 +14853,7 @@
           "history_start": {
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "description": "The first day of warehouse orders, packages and cancellations, in the reporting time zone. A date, YYYY-MM-DD."
+            "description": "The first day of orders, warehouse orders, packages, cancellations and receipts, in the reporting time zone. A date, YYYY-MM-DD."
           },
           "schedule": {
             "type": "object",
@@ -15174,6 +15564,30 @@
             "required": true,
             "pattern": "[A-Za-z0-9]{6}",
             "rule": "a six-character system ID"
+          },
+          {
+            "name": "inventory_report",
+            "label": "Inventory report",
+            "description": "The Dynamic Reporting report read for stock balances by warehouse, when it is not Inventory (By Warehouse).",
+            "secret": false,
+            "kind": "text",
+            "required": false
+          },
+          {
+            "name": "backorders_report",
+            "label": "Backorders report",
+            "description": "The Dynamic Reporting report read for open backorders, when it is not Backorders Detail.",
+            "secret": false,
+            "kind": "text",
+            "required": false
+          },
+          {
+            "name": "receipts_report",
+            "label": "Receipts report",
+            "description": "The Dynamic Reporting report read for inventory receipts. Receipts load only when it is set.",
+            "secret": false,
+            "kind": "text",
+            "required": false
           }
         ]
       }

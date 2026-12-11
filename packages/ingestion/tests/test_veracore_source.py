@@ -7,6 +7,7 @@ import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.veracore import reports
 from analytics_ingestion.veracore.source import source
 from tests.conftest import ThrottledAdapter
 from tests.source_environment import SETTINGS, VERACORE_CONNECTION
@@ -26,21 +27,31 @@ from tests.veracore_fakes import (
 HOUR = timedelta(hours=1)
 VERACORE = source(VERACORE_CONNECTION)
 TABLES = ("warehouse_orders", "packages", "canceled_orders", "offers", "inventory")
+ALL = (*TABLES, "orders", "inventory_balances", "backorders_detail", "receipts")
 
 
 def test_a_window_signs_in_once_and_loads_every_table(
-    tmp_path: Path, throttled_adapter: ThrottledAdapter
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     veracore = FakeVeraCore().install(throttled_adapter)
 
+    waits: list[float] = []
+    monkeypatch.setattr(reports.time, "sleep", waits.append)
+
     report = load(VERACORE, environment(tmp_path), (START, END))
 
-    assert {name: report[f"{name}_rows"] for name in TABLES} == {
+    assert {name: report[f"{name}_rows"] for name in ALL} == {
         "warehouse_orders": 3,
         "packages": 6,
         "canceled_orders": 1,
         "offers": 2,
         "inventory": 2,
+        "orders": 3,
+        "inventory_balances": 1,
+        "backorders_detail": 1,
+        "receipts": 0,
     }
     assert veracore.logins == [
         {

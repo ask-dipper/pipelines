@@ -25,7 +25,7 @@ sources:
     b:
       history_start: 2026-01-01
 """
-DATED = ("warehouse_orders", "packages", "canceled_orders")
+DATED = ("orders", "warehouse_orders", "packages", "canceled_orders")
 FIXTURE = SETTINGS[f"veracore_{VERACORE_CONNECTION}"]
 
 
@@ -106,7 +106,7 @@ def test_a_refused_sign_in_fails_only_that_connection(
     assert not raw_file(tmp_path, "veracore.b").exists()
 
 
-def test_a_refresh_faster_than_daily_leaves_offers_and_stock_to_the_daily_audit(
+def test_a_refresh_faster_than_daily_leaves_stock_and_reports_to_the_daily_audit(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     body = LISTED.replace(
@@ -130,7 +130,8 @@ def test_a_refresh_faster_than_daily_leaves_offers_and_stock_to_the_daily_audit(
         "every_5_minutes every_15_minutes every_30_minutes hourly daily weekly"
     )
     at = datetime(2026, 1, 5, 15, tzinfo=UTC)
-    # VeraCore asks that stock be read once a day, after the day's orders.
+    # VeraCore asks that stock be read once a day, after the day's orders,
+    # and reports are slow: receipts wait for the audit with the snapshots.
     [live] = tick(refresh, at).requests
     assert live.asset_selection == [key("a", name) for name in DATED]
     [audit] = tick(schedules["veracore_a_daily_audit_schedule"], at).requests

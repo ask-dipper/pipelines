@@ -1,6 +1,6 @@
 sources:
 - name: veracore
-  description: 'Raw VeraCore warehouse orders, packages and fully canceled orders merged on their keys, and the current offers and per-warehouse stock. Only declared columns load: names, street addresses and contact details are dropped by the loader.'
+  description: 'Raw VeraCore orders, warehouse orders, packages and fully canceled orders merged on their keys, the current offers and per-warehouse stock, and the stock balances, open backorders and receipts read from Dynamic Reporting. Only declared columns load: names, street addresses and contact details are dropped by the loader.'
   # ADR 0067 / ADR 0069: each VeraCore system is a connection, veracore.<name>,
   # that loads raw_veracore_<name>; staging models read every enabled one
   # through union_connections().
@@ -574,3 +574,473 @@ sources:
         meta: {pii: false}
       description: 'Position of the entry in VeraCore''s list.'
       data_type: bigint
+  - name: orders
+    description: 'Every order in the OMS, unprocessed ones included, as of the read, merged on id. A window lists the orders assigned to a processing stream in it, a time the row does not carry.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'VeraCore order ID; merge key.'
+      data_type: text
+    - name: purchase_order
+      config:
+        meta: {pii: false}
+      description: 'Purchase order number.'
+      data_type: text
+    - name: reference_number
+      config:
+        meta: {pii: false}
+      description: 'Reference number, usually the store''s order name.'
+      data_type: text
+    - name: current_order_status
+      config:
+        meta: {pii: false}
+      description: 'The order''s status when it was read: Unprocessed, Processed, PartiallyShipped, Complete or Canceled.'
+      data_type: text
+    - name: order_dates__utc_order_date
+      config:
+        meta: {pii: false}
+      description: 'When the order was placed; stands in as the window field.'
+      data_type: text
+    - name: order_dates__server_date_captured
+      config:
+        meta: {pii: false}
+      description: 'When the VeraCore server captured the order, in the server''s time.'
+      data_type: text
+    - name: order_dates__needed_by_date
+      config:
+        meta: {pii: false}
+      description: 'The order''s needed-by date.'
+      data_type: text
+    - name: order_classification__customer_code
+      config:
+        meta: {pii: false}
+      description: 'Customer code on the order.'
+      data_type: text
+    - name: order_classification__store
+      config:
+        meta: {pii: false}
+      description: 'The store the order was placed for.'
+      data_type: text
+    - name: order_classification__order_entry_view
+      config:
+        meta: {pii: false}
+      description: 'The VeraCore view or portal the order came in through.'
+      data_type: text
+    - name: order_classification__order_processing_stream
+      config:
+        meta: {pii: false}
+      description: 'The order processing stream; empty until the order is processed.'
+      data_type: text
+    - name: order_classification__campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign ID on the order.'
+      data_type: text
+    - name: order_classification__rush_order
+      config:
+        meta: {pii: false}
+      description: 'Whether the order is a rush order, as VeraCore writes it.'
+      data_type: text
+    - name: order_classification__source_type
+      config:
+        meta: {pii: false}
+      description: 'The order''s source type.'
+      data_type: text
+    - name: order_classification__source
+      config:
+        meta: {pii: false}
+      description: 'The order''s source.'
+      data_type: text
+    - name: order_classification__source_detail
+      config:
+        meta: {pii: false}
+      description: 'Detail of the order''s source.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the row, which its nested rows name as their parent.'
+      data_type: text
+  - name: orders__products
+    description: 'The products each order ships, one row per product of each offer of each shipping unit, replaced with its order.'
+    columns:
+    - name: shipment_number
+      config:
+        meta: {pii: false}
+      description: 'The shipment''s place in the order, from 1.'
+      data_type: bigint
+    - name: shipping_unit_number
+      config:
+        meta: {pii: false}
+      description: 'The shipping unit''s place in its shipment, from 1.'
+      data_type: bigint
+    - name: line_number
+      config:
+        meta: {pii: false}
+      description: 'The offer''s line number on the order.'
+      data_type: bigint
+    - name: offer_id
+      config:
+        meta: {pii: false}
+      description: 'Offer ID.'
+      data_type: text
+    - name: offer_title
+      config:
+        meta: {pii: false}
+      description: 'Offer description.'
+      data_type: text
+    - name: offer_quantity_ordered
+      config:
+        meta: {pii: false}
+      description: 'Quantity of the offer ordered.'
+      data_type: bigint
+    - name: price
+      config:
+        meta: {pii: false}
+      description: 'The offer''s price.'
+      data_type: decimal
+    - name: price_type
+      config:
+        meta: {pii: false}
+      description: 'How the price is counted, such as Each.'
+      data_type: text
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Product ID, the physical item; the offer''s ID when VeraCore lists no product for the offer.'
+      data_type: text
+    - name: product_description
+      config:
+        meta: {pii: false}
+      description: 'Product description; the offer''s when no product is listed.'
+      data_type: text
+    - name: quantity_ordered
+      config:
+        meta: {pii: false}
+      description: 'Pieces of the product ordered; the offer''s quantity when no product is listed.'
+      data_type: bigint
+    - name: weight
+      config:
+        meta: {pii: false}
+      description: 'The product''s weight.'
+      data_type: decimal
+    - name: weight_type
+      config:
+        meta: {pii: false}
+      description: 'Weight unit, such as oz.'
+      data_type: text
+    - name: requested_shipping_option
+      config:
+        meta: {pii: false}
+      description: 'The shipping option the order asked for.'
+      data_type: text
+    - name: requested_freight_carrier
+      config:
+        meta: {pii: false}
+      description: 'The carrier the order asked for.'
+      data_type: text
+    - name: requested_freight_service
+      config:
+        meta: {pii: false}
+      description: 'The carrier service the order asked for.'
+      data_type: text
+    - name: requested_freight_code
+      config:
+        meta: {pii: false}
+      description: 'VeraCore carrier code asked for, such as U11.'
+      data_type: text
+    - name: ship_to_city
+      config:
+        meta: {pii: false}
+      description: 'Ship-to city of the shipment.'
+      data_type: text
+    - name: ship_to_state
+      config:
+        meta: {pii: false}
+      description: 'Ship-to state or province.'
+      data_type: text
+    - name: ship_to_postal_code
+      config:
+        meta: {pii: false}
+      description: 'Ship-to postal code.'
+      data_type: text
+    - name: ship_to_country
+      config:
+        meta: {pii: false}
+      description: 'Ship-to country.'
+      data_type: text
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the orders row the entry belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the entry among the order''s products.'
+      data_type: bigint
+  - name: inventory_balances
+    description: 'Stock balances per product version and warehouse, from a Dynamic Reporting report, replaced in full by each read.'
+    columns:
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Product ID, the physical item.'
+      data_type: text
+    - name: product_description
+      config:
+        meta: {pii: false}
+      description: 'Product description.'
+      data_type: text
+    - name: product_owner_id
+      config:
+        meta: {pii: false}
+      description: 'The product owner''s ID.'
+      data_type: text
+    - name: product_owner_description
+      config:
+        meta: {pii: false}
+      description: 'The product owner''s name.'
+      data_type: text
+    - name: product_warehouse_id
+      config:
+        meta: {pii: false}
+      description: 'Warehouse ID.'
+      data_type: text
+    - name: warehouse_description
+      config:
+        meta: {pii: false}
+      description: 'Warehouse name.'
+      data_type: text
+    - name: product_version_id
+      config:
+        meta: {pii: false}
+      description: 'Product version, such as a lot.'
+      data_type: text
+    - name: product_version_date
+      config:
+        meta: {pii: false}
+      description: 'The version''s date.'
+      data_type: text
+    - name: product_version_start_date
+      config:
+        meta: {pii: false}
+      description: 'First day the version may ship.'
+      data_type: text
+    - name: product_version_end_date
+      config:
+        meta: {pii: false}
+      description: 'Last day the version may ship.'
+      data_type: text
+    - name: product_version_status
+      config:
+        meta: {pii: false}
+      description: 'The version''s status, such as Active.'
+      data_type: text
+    - name: product_reserved_quantity
+      config:
+        meta: {pii: false}
+      description: 'Pieces of the product reserved for orders, repeated on each of its rows.'
+      data_type: text
+    - name: product_version_on_hand_quantity
+      config:
+        meta: {pii: false}
+      description: 'Pieces of the version on hand in the warehouse.'
+      data_type: text
+    - name: product_version_marked_quantity
+      config:
+        meta: {pii: false}
+      description: 'Pieces marked for shipping orders.'
+      data_type: text
+    - name: product_version_unavailable_quantity
+      config:
+        meta: {pii: false}
+      description: 'Pieces that cannot ship, such as held or damaged ones.'
+      data_type: text
+    - name: product_version_available_quantity
+      config:
+        meta: {pii: false}
+      description: 'On hand less marked and unavailable pieces.'
+      data_type: text
+    - name: warehouse_reorder_point
+      config:
+        meta: {pii: false}
+      description: 'The warehouse''s reorder point for the product.'
+      data_type: text
+    - name: warehouse_reorder_amount
+      config:
+        meta: {pii: false}
+      description: 'The warehouse''s reorder amount for the product.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the row, which stands in for the ID the report does not give.'
+      data_type: text
+  - name: backorders_detail
+    description: 'Open backorders, one row per order and product ordered, from a Dynamic Reporting report, replaced in full by each read.'
+    columns:
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Product ID, the physical item.'
+      data_type: text
+    - name: product_description
+      config:
+        meta: {pii: false}
+      description: 'Product description.'
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: 'VeraCore order ID.'
+      data_type: text
+    - name: purchase_order
+      config:
+        meta: {pii: false}
+      description: 'Purchase order number.'
+      data_type: text
+    - name: reference_number
+      config:
+        meta: {pii: false}
+      description: 'Reference number, usually the store''s order name.'
+      data_type: text
+    - name: current_warehouse_id
+      config:
+        meta: {pii: false}
+      description: 'The warehouse the line is assigned to now.'
+      data_type: text
+    - name: initial_warehouse_id
+      config:
+        meta: {pii: false}
+      description: 'The warehouse the line was first assigned to.'
+      data_type: text
+    - name: backordered_order_flag
+      config:
+        meta: {pii: false}
+      description: 'Whether the order is backordered, as VeraCore writes it.'
+      data_type: text
+    - name: order_date
+      config:
+        meta: {pii: false}
+      description: 'When the order was placed.'
+      data_type: text
+    - name: stream
+      config:
+        meta: {pii: false}
+      description: 'The order processing stream.'
+      data_type: text
+    - name: quantity_ordered
+      config:
+        meta: {pii: false}
+      description: 'Pieces of the product ordered.'
+      data_type: text
+    - name: quantity_reserved
+      config:
+        meta: {pii: false}
+      description: 'Pieces reserved for the line.'
+      data_type: text
+    - name: quantity_marked
+      config:
+        meta: {pii: false}
+      description: 'Pieces marked for a shipping order.'
+      data_type: text
+    - name: quantity_shipped
+      config:
+        meta: {pii: false}
+      description: 'Pieces pulled and shipped.'
+      data_type: text
+    - name: quantity_canceled
+      config:
+        meta: {pii: false}
+      description: 'Pieces canceled.'
+      data_type: text
+    - name: quantity_backordered
+      config:
+        meta: {pii: false}
+      description: 'Pieces still on backorder.'
+      data_type: text
+    - name: requested_service
+      config:
+        meta: {pii: false}
+      description: 'The class of service the shipment asked for.'
+      data_type: text
+    - name: ship_to_city
+      config:
+        meta: {pii: false}
+      description: 'Ship-to city.'
+      data_type: text
+    - name: ship_to_state
+      config:
+        meta: {pii: false}
+      description: 'Ship-to state or province.'
+      data_type: text
+    - name: ship_to_postal_code
+      config:
+        meta: {pii: false}
+      description: 'Ship-to postal code.'
+      data_type: text
+    - name: ship_to_country
+      config:
+        meta: {pii: false}
+      description: 'Ship-to country.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the row, which stands in for the ID the report does not give.'
+      data_type: text
+  - name: receipts
+    description: 'Inventory receipts, one row per transaction and product, from a Dynamic Reporting report the connection names. VeraCore gives no transaction ID, so rereading a window replaces the rows stamped with the times its days list.'
+    columns:
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Product ID, the physical item.'
+      data_type: text
+    - name: product_description
+      config:
+        meta: {pii: false}
+      description: 'Product description.'
+      data_type: text
+    - name: product_owner_id
+      config:
+        meta: {pii: false}
+      description: 'The product owner''s ID.'
+      data_type: text
+    - name: product_version_id
+      config:
+        meta: {pii: false}
+      description: 'Product version, such as a lot.'
+      data_type: text
+    - name: transaction_warehouse_description
+      config:
+        meta: {pii: false}
+      description: 'The warehouse that received the product.'
+      data_type: text
+    - name: transaction_date_time
+      config:
+        meta: {pii: false}
+      description: 'When the receipt was posted, in the server''s time; the window field.'
+      data_type: text
+    - name: transaction_type_description
+      config:
+        meta: {pii: false}
+      description: 'The transaction''s type, Receipt unless the report lists others.'
+      data_type: text
+    - name: transaction_details
+      config:
+        meta: {pii: false}
+      description: 'The warehouse''s note on the receipt, such as a purchase order.'
+      data_type: text
+    - name: transaction_quantity
+      config:
+        meta: {pii: false}
+      description: 'Pieces received.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the row, which stands in for the ID the report does not give.'
+      data_type: text

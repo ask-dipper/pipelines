@@ -665,3 +665,576 @@ models:
     description: 'On hand less unavailable pieces, so it counts pieces marked for orders.'
     config:
       meta: {pii: false}
+- name: stg_veracore__orders
+  description: 'Every order in the VeraCore OMS, as last read, with its classification. Unprocessed orders are included; names, addresses and comments are not loaded.'
+  config:
+    meta:
+      grain: One row per VeraCore order
+      key:
+      - connection
+      - order_id
+  data_tests:
+  - unique_combination:
+      name: veracore__orders_unique_key
+      arguments:
+        columns:
+        - connection
+        - order_id
+  columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_id
+    data_type: varchar
+    description: 'VeraCore order ID; matches order_id in the warehouse order, package and cancellation models.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: reference_number
+    data_type: varchar
+    description: 'The order''s reference number, usually the store''s order name.'
+    config:
+      meta: {pii: false}
+  - name: purchase_order
+    data_type: varchar
+    description: 'The order''s purchase order number.'
+    config:
+      meta: {pii: false}
+  - name: order_status_when_read
+    data_type: varchar
+    description: 'The order''s status when it was last read: Unprocessed, Processed, PartiallyShipped, Complete or Canceled. An order is read again only while it is unprocessed or when its stream assignment falls in a window that is read.'
+    config:
+      meta: {pii: false}
+  - name: customer_code
+    data_type: varchar
+    description: 'Customer code on the order.'
+    config:
+      meta: {pii: false}
+  - name: store
+    data_type: varchar
+    description: 'The store the order was placed for.'
+    config:
+      meta: {pii: false}
+  - name: order_entry_view
+    data_type: varchar
+    description: 'The VeraCore view or portal the order came in through.'
+    config:
+      meta: {pii: false}
+  - name: order_processing_stream
+    data_type: varchar
+    description: 'The order processing stream; empty until the order is processed.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign ID on the order.'
+    config:
+      meta: {pii: false}
+  - name: order_source_type
+    data_type: varchar
+    description: 'The order''s source type.'
+    config:
+      meta: {pii: false}
+  - name: order_source
+    data_type: varchar
+    description: 'The order''s source.'
+    config:
+      meta: {pii: false}
+  - name: order_source_detail
+    data_type: varchar
+    description: 'Detail of the order''s source.'
+    config:
+      meta: {pii: false}
+  - name: ordered_at
+    data_type: timestamp
+    description: 'When the order was placed, UTC.'
+    config:
+      meta: {pii: false}
+  - name: captured_at_server_time
+    data_type: timestamp
+    description: 'When the VeraCore server captured the order, in the server''s own time, which VeraCore sends without a zone.'
+    config:
+      meta: {pii: false}
+  - name: needed_by_date_text
+    data_type: varchar
+    description: 'The order''s needed-by date, as VeraCore writes it.'
+    config:
+      meta: {pii: false}
+  - name: is_rush_order
+    data_type: boolean
+    description: 'Whether the order is a rush order.'
+    config:
+      meta: {pii: false}
+  - name: is_unprocessed
+    data_type: boolean
+    description: 'Whether the order was still unprocessed, with no stream, when it was last read.'
+    config:
+      meta: {pii: false}
+- name: stg_veracore__order_products
+  description: 'The physical products each VeraCore order ships: one row per product of each offer of each shipping unit. An offer VeraCore lists no product for is its own product.'
+  config:
+    meta:
+      grain: One row per product of an offer of a shipping unit of a VeraCore order
+      key:
+      - connection
+      - order_id
+      - product_index
+  data_tests:
+  - unique_combination:
+      name: veracore__order_products_unique_key
+      arguments:
+        columns:
+        - connection
+        - order_id
+        - product_index
+  columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_id
+    data_type: varchar
+    description: 'VeraCore order ID; matches stg_veracore__orders.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_index
+    data_type: bigint
+    description: 'Position of the row among the order''s products, from 0.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: shipment_number
+    data_type: bigint
+    description: 'The shipment''s place in the order, from 1.'
+    config:
+      meta: {pii: false}
+  - name: shipping_unit_number
+    data_type: bigint
+    description: 'The shipping unit''s place in its shipment, from 1.'
+    config:
+      meta: {pii: false}
+  - name: order_line_number
+    data_type: bigint
+    description: 'The offer''s line number on the order.'
+    config:
+      meta: {pii: false}
+  - name: offer_id
+    data_type: varchar
+    description: 'Offer ID; matches offer_id in stg_veracore__offers.'
+    config:
+      meta: {pii: false}
+  - name: offer_title
+    data_type: varchar
+    description: 'Offer description.'
+    config:
+      meta: {pii: false}
+  - name: offer_quantity_ordered
+    data_type: bigint
+    description: 'Quantity of the offer ordered.'
+    config:
+      meta: {pii: false}
+  - name: offer_price
+    data_type: decimal(38, 9)
+    description: 'The offer''s price.'
+    config:
+      meta: {pii: false}
+  - name: offer_price_type
+    data_type: varchar
+    description: 'How the price is counted, such as Each.'
+    config:
+      meta: {pii: false}
+  - name: product_id
+    data_type: varchar
+    description: 'Product ID, the physical item; the offer''s ID when VeraCore lists no product for the offer. Matches product_id in the report models.'
+    config:
+      meta: {pii: false}
+  - name: product_description
+    data_type: varchar
+    description: 'Product description; the offer''s when no product is listed.'
+    config:
+      meta: {pii: false}
+  - name: quantity_ordered
+    data_type: bigint
+    description: 'Pieces of the product ordered; the offer''s quantity when no product is listed.'
+    config:
+      meta: {pii: false}
+  - name: product_weight
+    data_type: decimal(38, 9)
+    description: 'The product''s weight.'
+    config:
+      meta: {pii: false}
+  - name: product_weight_unit
+    data_type: varchar
+    description: 'Weight unit, such as oz.'
+    config:
+      meta: {pii: false}
+  - name: requested_shipping_option
+    data_type: varchar
+    description: 'The shipping option the order asked for.'
+    config:
+      meta: {pii: false}
+  - name: requested_carrier
+    data_type: varchar
+    description: 'The carrier the order asked for.'
+    config:
+      meta: {pii: false}
+  - name: requested_carrier_service
+    data_type: varchar
+    description: 'The carrier service the order asked for.'
+    config:
+      meta: {pii: false}
+  - name: requested_carrier_code
+    data_type: varchar
+    description: 'VeraCore carrier code the order asked for, such as U11.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_city
+    data_type: varchar
+    description: 'Ship-to city of the shipment.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_state
+    data_type: varchar
+    description: 'Ship-to state or province.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_postal_code
+    data_type: varchar
+    description: 'Ship-to postal code.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_country
+    data_type: varchar
+    description: 'Ship-to country.'
+    config:
+      meta: {pii: false}
+- name: stg_veracore__inventory_balances
+  description: 'Stock balances per product version and warehouse from VeraCore''s Dynamic Reporting, as of the last read. Dates stay as the report writes them.'
+  config:
+    meta:
+      grain: One row per VeraCore product version and warehouse, as the report lists them
+      no_unique_key_reason: 'VeraCore''s report gives no row ID, and its columns are not promised to identify a row. inventory_balance_id is dlt''s row ID, which changes each time the report is read.'
+  data_tests:
+  - unique_combination:
+      name: veracore__inventory_balances_unique_id
+      arguments:
+        columns:
+        - connection
+        - inventory_balance_id
+  columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_balance_id
+    data_type: varchar
+    description: 'dlt''s row ID for the balance, since the report gives none. It changes with each read.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: 'Product ID, the physical item.'
+    config:
+      meta: {pii: false}
+  - name: product_description
+    data_type: varchar
+    description: 'Product description.'
+    config:
+      meta: {pii: false}
+  - name: product_owner_id
+    data_type: varchar
+    description: 'The product owner''s ID.'
+    config:
+      meta: {pii: false}
+  - name: product_owner_name
+    data_type: varchar
+    description: 'The product owner''s name.'
+    config:
+      meta: {pii: false}
+  - name: warehouse_id
+    data_type: varchar
+    description: 'Warehouse ID.'
+    config:
+      meta: {pii: false}
+  - name: warehouse_name
+    data_type: varchar
+    description: 'Warehouse name.'
+    config:
+      meta: {pii: false}
+  - name: product_version_id
+    data_type: varchar
+    description: 'Product version, such as a lot.'
+    config:
+      meta: {pii: false}
+  - name: product_version_status
+    data_type: varchar
+    description: 'The version''s status, such as Active.'
+    config:
+      meta: {pii: false}
+  - name: product_version_date_text
+    data_type: varchar
+    description: 'The version''s date, as the report writes it.'
+    config:
+      meta: {pii: false}
+  - name: product_version_start_date_text
+    data_type: varchar
+    description: 'First day the version may ship, as the report writes it.'
+    config:
+      meta: {pii: false}
+  - name: product_version_end_date_text
+    data_type: varchar
+    description: 'Last day the version may ship, as the report writes it.'
+    config:
+      meta: {pii: false}
+  - name: on_hand_quantity
+    data_type: decimal(38, 9)
+    description: 'Pieces of the version on hand in the warehouse.'
+    config:
+      meta: {pii: false}
+  - name: marked_quantity
+    data_type: decimal(38, 9)
+    description: 'Pieces marked for shipping orders.'
+    config:
+      meta: {pii: false}
+  - name: unavailable_quantity
+    data_type: decimal(38, 9)
+    description: 'Pieces that cannot ship, such as held or damaged ones.'
+    config:
+      meta: {pii: false}
+  - name: available_quantity
+    data_type: decimal(38, 9)
+    description: 'On hand less marked and unavailable pieces.'
+    config:
+      meta: {pii: false}
+  - name: product_reserved_quantity
+    data_type: decimal(38, 9)
+    description: 'Pieces of the product reserved for orders. It is the product''s total, repeated on each of its rows, so do not sum it across versions or warehouses.'
+    config:
+      meta: {pii: false}
+  - name: warehouse_reorder_point
+    data_type: decimal(38, 9)
+    description: 'The warehouse''s reorder point for the product.'
+    config:
+      meta: {pii: false}
+  - name: warehouse_reorder_amount
+    data_type: decimal(38, 9)
+    description: 'The warehouse''s reorder amount for the product.'
+    config:
+      meta: {pii: false}
+- name: stg_veracore__backorders
+  description: 'Open VeraCore backorders from Dynamic Reporting, as of the last read: one row per order and product ordered. A product repeats when an order has it on several lines or ships to several addresses.'
+  config:
+    meta:
+      grain: One row per backordered VeraCore order and product ordered, as the report lists them
+      no_unique_key_reason: 'VeraCore''s report gives no row ID, and its columns are not promised to identify a row. backorder_id is dlt''s row ID, which changes each time the report is read.'
+  data_tests:
+  - unique_combination:
+      name: veracore__backorders_unique_id
+      arguments:
+        columns:
+        - connection
+        - backorder_id
+  columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: backorder_id
+    data_type: varchar
+    description: 'dlt''s row ID for the row, since the report gives none. It changes with each read.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_id
+    data_type: varchar
+    description: 'VeraCore order ID; matches stg_veracore__orders.'
+    config:
+      meta: {pii: false}
+  - name: reference_number
+    data_type: varchar
+    description: 'The order''s reference number, usually the store''s order name.'
+    config:
+      meta: {pii: false}
+  - name: purchase_order
+    data_type: varchar
+    description: 'The order''s purchase order number.'
+    config:
+      meta: {pii: false}
+  - name: product_id
+    data_type: varchar
+    description: 'Product ID, the physical item.'
+    config:
+      meta: {pii: false}
+  - name: product_description
+    data_type: varchar
+    description: 'Product description.'
+    config:
+      meta: {pii: false}
+  - name: current_warehouse_id
+    data_type: varchar
+    description: 'The warehouse the line is assigned to now.'
+    config:
+      meta: {pii: false}
+  - name: initial_warehouse_id
+    data_type: varchar
+    description: 'The warehouse the line was first assigned to.'
+    config:
+      meta: {pii: false}
+  - name: order_processing_stream
+    data_type: varchar
+    description: 'The order processing stream.'
+    config:
+      meta: {pii: false}
+  - name: order_date_text
+    data_type: varchar
+    description: 'When the order was placed, as the report writes it.'
+    config:
+      meta: {pii: false}
+  - name: requested_service
+    data_type: varchar
+    description: 'The class of service the shipment asked for.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_city
+    data_type: varchar
+    description: 'Ship-to city.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_state
+    data_type: varchar
+    description: 'Ship-to state or province.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_postal_code
+    data_type: varchar
+    description: 'Ship-to postal code.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_country
+    data_type: varchar
+    description: 'Ship-to country.'
+    config:
+      meta: {pii: false}
+  - name: quantity_ordered
+    data_type: decimal(38, 9)
+    description: 'Pieces of the product ordered.'
+    config:
+      meta: {pii: false}
+  - name: quantity_reserved
+    data_type: decimal(38, 9)
+    description: 'Pieces reserved for the line.'
+    config:
+      meta: {pii: false}
+  - name: quantity_marked
+    data_type: decimal(38, 9)
+    description: 'Pieces marked for a shipping order.'
+    config:
+      meta: {pii: false}
+  - name: quantity_shipped
+    data_type: decimal(38, 9)
+    description: 'Pieces pulled and shipped.'
+    config:
+      meta: {pii: false}
+  - name: quantity_canceled
+    data_type: decimal(38, 9)
+    description: 'Pieces canceled.'
+    config:
+      meta: {pii: false}
+  - name: quantity_backordered
+    data_type: decimal(38, 9)
+    description: 'Pieces still on backorder.'
+    config:
+      meta: {pii: false}
+- name: stg_veracore__receipts
+  description: 'Inventory receipts from the Dynamic Reporting report a VeraCore connection names; empty for a connection that names none. One row per transaction and product.'
+  config:
+    meta:
+      grain: One row per VeraCore receipt transaction and product, as the report lists them
+      no_unique_key_reason: 'VeraCore''s report gives no row ID, and its columns are not promised to identify a row. receipt_id is dlt''s row ID, which changes each time the report is read.'
+  data_tests:
+  - unique_combination:
+      name: veracore__receipts_unique_id
+      arguments:
+        columns:
+        - connection
+        - receipt_id
+  columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: receipt_id
+    data_type: varchar
+    description: 'dlt''s row ID for the receipt, since the report gives none. It changes when the receipt''s day is read again.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: 'Product ID, the physical item.'
+    config:
+      meta: {pii: false}
+  - name: product_description
+    data_type: varchar
+    description: 'Product description.'
+    config:
+      meta: {pii: false}
+  - name: product_owner_id
+    data_type: varchar
+    description: 'The product owner''s ID, when the report lists it.'
+    config:
+      meta: {pii: false}
+  - name: product_version_id
+    data_type: varchar
+    description: 'Product version, such as a lot, when the report lists it.'
+    config:
+      meta: {pii: false}
+  - name: warehouse_name
+    data_type: varchar
+    description: 'The warehouse that received the product, when the report lists it.'
+    config:
+      meta: {pii: false}
+  - name: received_at_text
+    data_type: varchar
+    description: 'When the receipt was posted, in the VeraCore server''s time, as the report writes it.'
+    config:
+      meta: {pii: false}
+  - name: transaction_type
+    data_type: varchar
+    description: 'The transaction''s type, Receipt unless the report lists others.'
+    config:
+      meta: {pii: false}
+  - name: transaction_details
+    data_type: varchar
+    description: 'The warehouse''s note on the receipt, such as a purchase order.'
+    config:
+      meta: {pii: false}
+  - name: quantity_received
+    data_type: decimal(38, 9)
+    description: 'Pieces received.'
+    config:
+      meta: {pii: false}

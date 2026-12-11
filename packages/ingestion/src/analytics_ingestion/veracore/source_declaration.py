@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 from analytics_client_config import ClientConfig
 
+from analytics_ingestion.kit.reads import Reads
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
@@ -37,14 +38,40 @@ SETTINGS = SettingsFile(
             pattern=r"[A-Za-z0-9]{6}",
             rule="a six-character system ID",
         ),
+        Field(
+            "inventory_report",
+            "Inventory report",
+            "The Dynamic Reporting report read for stock balances by "
+            "warehouse, when it is not Inventory (By Warehouse).",
+            secret=False,
+            required=False,
+        ),
+        Field(
+            "backorders_report",
+            "Backorders report",
+            "The Dynamic Reporting report read for open backorders, when it "
+            "is not Backorders Detail.",
+            secret=False,
+            required=False,
+        ),
+        Field(
+            "receipts_report",
+            "Receipts report",
+            "The Dynamic Reporting report read for inventory receipts. "
+            "Receipts load only when it is set.",
+            secret=False,
+            required=False,
+        ),
     ),
 )
 
 
 def _declared() -> Declared:
     from analytics_ingestion.veracore import tables as veracore_tables
+    from analytics_ingestion.veracore.report_tables import REPORTS
 
     return {
+        **{name: report.columns() for name, report in REPORTS.items()},
         **{name: table.columns() for name, table in veracore_tables.TABLES.items()},
         **{
             f"{name}__{child}": columns(fields)
@@ -72,4 +99,7 @@ SOURCE = SourceDeclaration(
     shared_staging=True,
     rerun_days=3,
     incremental=True,
+    # Reports are slow, so a refresh faster than daily leaves receipts, like
+    # the snapshots, to the daily audit.
+    reads=(Reads(frozenset({"receipts"}), "daily"),),
 )
