@@ -133,7 +133,7 @@ from (values ('BUNDLE-9', 'BLANKET-1', cast(1 as bigint), 'o2', cast(0 as bigint
 -- A Dynamic Reporting report sends every value as text.
 create table RAW_SCHEMA.inventory_balances as
 select 'BLANKET-1' as product_id, 'Blanket' as product_description,
-    'LOLA' as product_owner_id, 'Lola' as product_owner_description,
+    'OWNER1' as product_owner_id, 'Owner One' as product_owner_description,
     house as product_warehouse_id, house || ' warehouse' as warehouse_description,
     'LOT-7' as product_version_id, '01/02/2026' as product_version_date,
     {NULL} as product_version_start_date, {NULL} as product_version_end_date,

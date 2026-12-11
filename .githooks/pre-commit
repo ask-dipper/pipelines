@@ -1,5 +1,5 @@
 #!/bin/sh
-# Block commits that add secrets, data files or large files.
+# Block commits that add secrets, client names, data files or large files.
 # Enable with: git config core.hooksPath .githooks
 set -eu
 if ! command -v gitleaks >/dev/null 2>&1; then
@@ -8,3 +8,4 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 gitleaks git --pre-commit --staged --redact --no-banner .
 python3 scripts/staged_files.py
+python3 scripts/client_identifiers.py

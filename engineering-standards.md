@@ -325,6 +325,10 @@ that deferred gate.
 - Secrets never appear in source, images, build arguments, or logs.
   *(checked: gitleaks in CI and the `.githooks/pre-commit` hook)* Allowlist
   only documented fixture values in `.gitleaks.toml`.
+- *(checked: `scripts/client_identifiers.py` in `platform ci check` and the
+  `.githooks/pre-commit` hook)* No client's name, handle or codes in a tracked
+  file: the repository is public, so fixtures use made-up values. Add a new
+  client's identifiers with `python3 scripts/client_identifiers.py --add`.
 - *(checked: `scripts/staged_files.py` in the `.githooks/pre-commit` hook)*
   No data files (Parquet, DuckDB, CSV, spreadsheets and similar) outside a
   package's `tests/fixtures/`, and no file over 500 KB except `uv.lock`.
