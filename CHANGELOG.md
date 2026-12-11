@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 6.0.0
+
 - VeraCore loads four more tables into each connection's
   `raw_veracore_<name>`: `orders` with `orders__products` (every order in
   the OMS, unprocessed ones included, with its classification and the
