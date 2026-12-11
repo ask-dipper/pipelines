@@ -23,7 +23,7 @@ its list endpoints and three from Dynamic Reporting:
 | `canceled_orders`, `canceled_orders__items` | `GetCanceledOrders` | Windowed on `order_dates__utc_complete_date`, when the order was canceled in full | `order_id` |
 | `offers` | `Offers` | Snapshot | `id` |
 | `inventory`, `inventory__warehouse_balances` | `GetInventoryDetails` | Snapshot: available stock per offer and warehouse | `id` |
-| `inventory_balances` | Report `Inventory (By Warehouse)` | Snapshot: on hand, marked, unavailable and available pieces per product version and warehouse | None |
+| `inventory_balances` | Report `Inventory (By Warehouse)` | Snapshot kept by day: on hand, marked, unavailable and available pieces per product version and warehouse | None |
 | `backorders_detail` | Report `Backorders Detail` | Snapshot: open backorders per order and product | None |
 | `receipts` | The report `receipts_report` names | Windowed on `transaction_date_time`, when the receipt was posted | None |
 
@@ -100,7 +100,12 @@ of its name or alias; a report without one of a table's
 other declared column it lacks is empty, and every other report column is
 dropped, including names, emails and street addresses.
 
-- `inventory_balances` sends no filter and is replaced in full.
+- `inventory_balances` sends no filter and keeps one copy per day. Each row
+  carries `_snapshot_date`, the day the read's window ends in the client's
+  reporting time zone, and a later read of the same day replaces only that
+  day's copy (dlt's `delete-insert` on `_snapshot_date`). A report with no
+  rows adds no copy, and an earlier copy of the same day stays. Copies are
+  never trimmed: the table grows by one copy of the report a day.
 - `backorders_detail` asks for orders of every date, since the report's own
   filter keeps 30 days, and is replaced in full.
 - `receipts` asks for the window's days through the report's
@@ -121,8 +126,8 @@ when its day is read again.
 
 Item lists are keyed by their place in VeraCore's list (`_dlt_list_idx`),
 not by `order_line_number`, which VeraCore often leaves empty. Offers,
-inventory, inventory balances and backorders are replaced in full by every
-read that includes them.
+inventory and backorders are replaced in full by every read that includes
+them; inventory balances replace only the day's copy.
 
 ## Changes after a row's window
 
@@ -143,8 +148,10 @@ read that includes them.
   while it is unprocessed, then whenever the window holding its stream
   assignment is read. `current_order_status` does not move after that, so
   use packages and cancellations for what happened since.
-- **Stock history.** `inventory_balances` and `backorders_detail` hold only
-  the last read; no earlier day's balances are kept.
+- **Stock history.** `inventory_balances` keeps the last read of each day,
+  so it answers what VeraCore held in each warehouse on a day the daily
+  audit or a refresh read it. `backorders_detail`, `inventory` and `offers`
+  hold only the last read.
 - **Voided receipts** leave `receipts` when their day is read again.
 
 ## How it runs

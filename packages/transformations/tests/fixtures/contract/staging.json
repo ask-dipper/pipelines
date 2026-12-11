@@ -10248,6 +10248,10 @@
           "type": "varchar"
         },
         {
+          "name": "snapshot_date",
+          "type": "date"
+        },
+        {
           "name": "product_id",
           "type": "varchar"
         },

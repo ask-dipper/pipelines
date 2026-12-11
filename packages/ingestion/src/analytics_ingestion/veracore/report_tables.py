@@ -23,8 +23,10 @@ INVENTORY_BALANCES = Report(
     default="Inventory (By Warehouse)",
     description=(
         "Stock balances per product version and warehouse, from a Dynamic "
-        "Reporting report, replaced in full by each read."
+        "Reporting report: one copy per day, which _snapshot_date names. A "
+        "later read of a day replaces that day's copy."
     ),
+    daily=True,
     listed=(
         *_PRODUCT,
         _same("product_owner_id", "Product Owner ID", "The product owner's ID."),

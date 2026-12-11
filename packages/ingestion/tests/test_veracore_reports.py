@@ -14,7 +14,7 @@ from tests.source_environment import SETTINGS, VERACORE_CONNECTION
 from tests.veracore_fakes import END, START, FakeVeraCore, environment, rows
 from tests.veracore_report_fakes import STOCK, receipt
 
-VERACORE = source(VERACORE_CONNECTION)
+VERACORE = source(VERACORE_CONNECTION, "America/New_York")
 SNAPSHOTS = ["inventory_balances", "backorders_detail"]
 FIXTURE = SETTINGS[f"veracore_{VERACORE_CONNECTION}"]
 NAMED = {**FIXTURE, "receipts_report": "LOL Receipts"}
@@ -85,23 +85,51 @@ def test_a_column_loads_from_its_alias_and_other_headings_are_dropped(
     assert not {name for name in loaded if "name" in name or "address" in name}
 
 
-def test_a_snapshot_report_replaces_its_rows(
+def test_balances_keep_one_copy_per_day(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     veracore = FakeVeraCore().install(throttled_adapter)
     env = environment(tmp_path)
-    _ = load(VERACORE, env, (START, END), ["inventory_balances"])
+    # The day is the one the window ends in, in the reporting time zone:
+    # 03:00 UTC on the 11th is still the 10th in New York.
+    evening = (START, datetime(2026, 1, 11, 3, tzinfo=UTC))
+    _ = load(VERACORE, env, evening, ["inventory_balances"])
     veracore.reports.held["Inventory (By Warehouse)"] = [
         {**STOCK, "Product Version On Hand Quantity": "12"}
     ]
+    _ = load(VERACORE, env, evening, ["inventory_balances"])
+    veracore.reports.held["Inventory (By Warehouse)"] = [
+        {**STOCK, "Product Version On Hand Quantity": "9"}
+    ]
 
-    _ = load(VERACORE, env, (START, END), ["inventory_balances"])
+    _ = load(
+        VERACORE,
+        env,
+        (START, datetime(2026, 1, 12, tzinfo=UTC)),
+        ["inventory_balances"],
+    )
 
+    # A later read of a day replaces that day's copy and no other.
     assert rows(
         tmp_path,
-        "select product_version_on_hand_quantity "
-        "from raw_veracore_oms.inventory_balances",
-    ) == [("12",)]
+        "select cast(_snapshot_date as varchar), product_version_on_hand_quantity "
+        "from raw_veracore_oms.inventory_balances order by 1",
+    ) == [("2026-01-10", "12"), ("2026-01-11", "9")]
+
+
+def test_backorders_are_replaced_by_each_read(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+    env = environment(tmp_path)
+    _ = load(VERACORE, env, (START, END), ["backorders_detail"])
+    veracore.reports.held["Backorders Detail"] = []
+
+    _ = load(VERACORE, env, (START, END), ["backorders_detail"])
+
+    assert rows(
+        tmp_path, "select count(*) from raw_veracore_oms.backorders_detail"
+    ) == [(0,)]
 
 
 def test_a_connection_can_name_another_report(

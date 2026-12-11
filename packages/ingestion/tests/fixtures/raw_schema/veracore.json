@@ -240,6 +240,11 @@
     }
   },
   "inventory_balances": {
+    "_snapshot_date": {
+      "data_type": "date",
+      "description": "The day this copy was read, in the reporting time zone.",
+      "nullable": false
+    },
     "product_description": {
       "data_type": "text",
       "description": "Product description.",

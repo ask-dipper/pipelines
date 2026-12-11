@@ -19,7 +19,7 @@ row an ID, so the tables have no key.
 import time
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import cast
 
 import dlt
@@ -43,6 +43,7 @@ TOO_LARGE = "request too large"
 # A date filter that holds every row a snapshot report can list.
 EVER = "01/01/2000"
 DAY = timedelta(days=1)
+SNAPSHOT_DATE = "_snapshot_date"
 
 # A task request: the report's name and any filters.
 Body = dict[str, str | list[dict[str, str]]]
@@ -66,6 +67,9 @@ class Report:
     # through it, a snapshot every day there is.
     date_filter: str | None = None
     window_field: str | None = None
+    # Whether a snapshot keeps one copy per day, stamped ``_snapshot_date``,
+    # where a read replaces only its own day's copy.
+    daily: bool = False
 
     @property
     def fields(self) -> Fields:
@@ -75,8 +79,24 @@ class Report:
     def manifest(self) -> windowed.Table:
         return windowed.Table(self.name, (), self.window_field, self.description)
 
+    @property
+    def merge_key(self) -> str | None:
+        """The column whose values a read replaces the rows of; None for a
+        table replaced whole."""
+        return SNAPSHOT_DATE if self.daily else self.window_field
+
     def columns(self) -> TTableSchemaColumns:
-        return columns(self.fields)
+        found = columns(self.fields)
+        if self.daily:
+            found[SNAPSHOT_DATE] = {
+                "name": SNAPSHOT_DATE,
+                "data_type": "date",
+                "nullable": False,
+                "description": (
+                    "The day this copy was read, in the reporting time zone."
+                ),
+            }
+        return found
 
     def body(self, report: str, start: datetime, end: datetime) -> Body:
         """The task request. VeraCore filters whole days in the server's
@@ -129,34 +149,41 @@ class Api:
         return cast(object, refuse_errors(response).json())
 
 
-def resource(
-    report: Report,
-    api: Api,
-    settings: Mapping[str, Value],
-    window: tuple[datetime, datetime],
-) -> DltResource:
-    """``report``'s table for one read: replaced by a snapshot report, and
-    by a windowed one for every time the window's days list, as packages are."""
-    named = settings.get(report.setting, report.default)
+@dataclass(frozen=True)
+class Asked:
+    """One read: the connection's settings, its window and the day the
+    window ends in the reporting time zone."""
+
+    settings: Mapping[str, Value]
+    window: tuple[datetime, datetime]
+    day: date
+
+
+def resource(report: Report, api: Api, asked: Asked) -> DltResource:
+    """``report``'s table for one read. A snapshot report replaces it, or
+    its day's copy when it keeps one per day; a windowed one replaces the
+    rows of every time the window's days list, as packages are."""
+    named = asked.settings.get(report.setting, report.default)
+    stamp = {SNAPSHOT_DATE: asked.day} if report.daily else {}
 
     def rows() -> Iterator[object]:
         # A report with no rows, or none named, still leaves its table.
         yield dlt.mark.materialize_table_schema()
         if isinstance(named, str):
-            for found in run(api, report.body(named, *window)):
-                yield report.row(named, found)
+            for found in run(api, report.body(named, *asked.window)):
+                yield {**report.row(named, found), **stamp}
 
     made = dlt.resource(
         rows,
         name=report.name,
         write_disposition="replace"
-        if report.window_field is None
+        if report.merge_key is None
         else {"disposition": "merge", "strategy": "delete-insert"},
         columns=report.columns(),
         schema_contract=DECLARED_ONLY,
     )
-    if report.window_field is not None:
-        made.apply_hints(merge_key=report.window_field)
+    if report.merge_key is not None:
+        made.apply_hints(merge_key=report.merge_key)
     return made
 
 
