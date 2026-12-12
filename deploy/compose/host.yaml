@@ -13,6 +13,9 @@ services:
     environment:
       # Read only when client.yaml turns on Slack alerts (alerts.slack).
       SLACK_WEBHOOK_PATH: /run/secrets/slack_webhook
+      # Only ingestion and the runs launched from this location can decrypt
+      # an encrypted source directory (ADR 0091). No key material in the env.
+      ANALYTICS_SOURCE_KEY_PATH: ${SOURCE_SETTINGS_KEY_HOST_PATH:+/run/secrets/source-settings-key}
       # Set only with CLIENT_REPO_HOST_DIR: source_check and the loads of the
       # pipes client.yaml lists then read a client's own pipes from that
       # repository's commits.
@@ -25,6 +28,12 @@ services:
       # folder, such as shopify.json. Unset mounts an empty folder; those
       # sources then fail before they read anything.
       - ${SOURCE_SETTINGS_HOST_DIR:-./no-source-settings}:/run/secrets/sources:ro
+      - type: bind
+        source: ${SOURCE_SETTINGS_KEY_HOST_PATH:-/dev/null}
+        target: /run/secrets/source-settings-key
+        read_only: true
+        bind:
+          create_host_path: false
       # The client repository, read-only, for the client's own pipes
       # (ADR 0049). Unset mounts an empty folder: source_check stays off, and
       # a client.yaml that lists pipes stops definitions loading (ADR 0050).

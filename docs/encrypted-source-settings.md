@@ -75,9 +75,13 @@ arguments, shell output or logs.
   group access to the private key. If the writer keeps private metadata
   such as `.dipper`, transfer it separately as its owner, preserving private
   permissions. The ingestion tool never copies those notes.
-- Mount the new directory read-only at `ANALYTICS_SOURCE_SECRETS_ROOT`.
-  Mount the matching private file separately and read-only for ingestion
-  and its runs at `ANALYTICS_SOURCE_KEY_PATH`. Only paths go in the environment.
+- Set `SOURCE_SETTINGS_HOST_DIR` to the new directory and
+  `SOURCE_SETTINGS_KEY_HOST_PATH` to the absolute path of the matching
+  private file. Only the file path goes in the deployment environment.
+  Compose mounts both read-only for ingestion and its runs. Keep the
+  private key outside every other host mount. On other platforms give
+  ingestion the paths as `ANALYTICS_SOURCE_SECRETS_ROOT` and
+  `ANALYTICS_SOURCE_KEY_PATH` respectively.
   Point the writer at the same settings directory. Recreate the services
   and verify that the ingestion code location loads every enabled source.
   Confirm the writer reports the existing keys as set. Keep writes paused
