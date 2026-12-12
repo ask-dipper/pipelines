@@ -19,7 +19,13 @@ The five Google systems share one way of making a credential:
 
 ## Where the files go
 
-Keep the files in one folder outside the checkout, readable only by you:
+If a form writes your keys, [prepare an encrypted settings
+folder](../../../../docs/encrypted-source-settings.md) first. The JSON in
+each guide describes the fields inside the encrypted file. Never paste plain
+JSON into a prepared directory.
+
+When you supply JSON directly, keep the files outside the checkout in a
+private directory:
 
 ```sh
 mkdir -p ~/.config/analytics-platform/local/sources
