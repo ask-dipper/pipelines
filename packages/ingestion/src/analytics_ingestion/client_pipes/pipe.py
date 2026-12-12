@@ -27,6 +27,7 @@ A resource may name a function in ``pipes/<pipe>.py`` instead of an endpoint
 lists, and never holds their values.
 """
 
+import base64
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -88,6 +89,17 @@ class Pipe:
             for key, value in auth.items()
             if key in AUTH[str(auth["type"])][0] or _is_setting(value)
         )
+
+    def private_values(self, values: Mapping[str, str]) -> list[str]:
+        """A Basic header carries the password in a reversible, combined value."""
+        hidden = list(values.values())
+        client = mapping(self.rest_api_config(values)["client"], "client")
+        auth = mapping(client.get("auth", {}), "client.auth")
+        if auth.get("type") == "http_basic":
+            # dlt's HttpBasicAuth encodes both fields as one UTF-8 string.
+            pair = f"{auth.get('username', '')}:{auth['password']}"
+            hidden.append(base64.b64encode(pair.encode()).decode())
+        return hidden
 
     def rest_api_config(self, values: Mapping[str, str]) -> dict[str, object]:
         """dlt's REST API settings with each secret filled in from ``values``."""

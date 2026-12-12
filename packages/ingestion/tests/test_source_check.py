@@ -1,7 +1,10 @@
+import io
+import json
 from pathlib import Path
 
 import dagster as dg
 import pytest
+import requests
 
 from analytics_ingestion.client_pipes.check import CheckFailed, check_pipe
 from analytics_ingestion.defs.source_check import JOB_NAME, build_definitions, job
@@ -37,6 +40,34 @@ def test_a_check_loads_a_sample_into_its_scratch_dataset(
     assert {r.headers["Authorization"] for r in api.requests} == {f"Bearer {TOKEN}"}
     # Each check is a new pipeline, dropped afterwards; no state is left.
     assert not list((tmp_path / "state" / "helpdesk" / "local").glob("check_*"))
+
+
+@pytest.mark.parametrize(
+    ("auth", "scheme"),
+    [
+        ("bearer, token", "Bearer"),
+        ("http_basic, username: fixture, password", "Basic"),
+    ],
+)
+def test_a_preview_removes_an_echoed_authorization_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, auth: str, scheme: str
+) -> None:
+    class Echo(FakeApi):
+        def answer(self, request: requests.PreparedRequest) -> requests.Response:
+            response = super().answer(request)
+            row = {"id": 1, "echo": request.headers["Authorization"]}
+            response.raw = io.BytesIO(json.dumps({"data": [row]}).encode())
+            return response
+
+    api = Echo(1).install(monkeypatch)
+    env, ref = _environment(tmp_path, PIPE.replace("bearer, token", auth))
+
+    report = check_pipe(env, ref, "helpdesk")
+
+    (table,) = report.tables
+    assert table.sample[0]["id"] == 1
+    assert table.sample[0]["echo"] == f"{scheme} ***"
+    assert str(api.requests[0].headers["Authorization"]) not in str(report)
 
 
 def test_a_check_stops_at_its_row_limit(

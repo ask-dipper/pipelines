@@ -21,7 +21,8 @@ import sys
 import tempfile
 import threading
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import IO, cast
 
@@ -57,10 +58,14 @@ class Sender:
     """Sends the code's requests: the pipe, its secrets and its session."""
 
     pipe: Pipe
-    secrets: Mapping[str, str]
+    secrets: Mapping[str, str] = field(repr=False)
     session: Session
-    auth: AuthBase | None = None
+    auth: AuthBase | None = field(default=None, repr=False)
     limits: Limits = Limits()
+
+    @cached_property
+    def _hidden(self) -> list[str]:
+        return self.pipe.private_values(self.secrets)
 
     @property
     def base_url(self) -> str:
@@ -131,14 +136,14 @@ class Sender:
         }
         if asked.get("binary") is True:
             found["base64"] = base64.b64encode(
-                redact_bytes(body, list(self.secrets.values()))
+                redact_bytes(body, self._hidden)
             ).decode()
         else:
             found["text"] = self.clean(response.text)
         return {"response": found}
 
     def clean(self, text: str) -> str:
-        return redact(text, list(self.secrets.values()))
+        return redact(text, self._hidden)
 
 
 class Refused(Exception):
