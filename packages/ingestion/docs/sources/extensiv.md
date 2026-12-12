@@ -11,7 +11,7 @@ one in one set of `stg_extensiv__*` views, with the connection's name in
 
 ## What it loads
 
-Three tables and their nested tables in the connection's dataset,
+Four tables and their nested tables in the connection's dataset,
 `raw_extensiv_<connection>`, from Extensiv's REST API at
 `https://secure-wms.com/`:
 
