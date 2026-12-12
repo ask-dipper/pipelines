@@ -10,14 +10,12 @@
   "source.analytics_toolkit.extensiv.order_billing__charges": [
     "_dlt_parent_id",
     "charge_index",
-    "charge_label",
     "charge_per_unit",
     "charge_type",
     "detail_index",
     "num_units",
     "sku",
-    "subtotal",
-    "unit_description"
+    "subtotal"
   ],
   "source.analytics_toolkit.extensiv.orders": [
     "_dlt_id",

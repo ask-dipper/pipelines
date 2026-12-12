@@ -53,10 +53,10 @@ create table RAW_SCHEMA.order_billing as select * from RAW_SCHEMA.orders;
 create table RAW_SCHEMA.order_billing__charges as
 select 'o101' as _dlt_parent_id, charge::bigint as charge_index,
     detail::bigint as detail_index, 2::bigint as charge_type,
-    amount::{DEC} as subtotal, 'Pick' as charge_label, 'BLANKET-1' as sku,
-    'Each' as unit_description, rate::{DEC} as charge_per_unit,
+    amount::{DEC} as subtotal, 'BLANKET-1' as sku,
+    rate::{DEC} as charge_per_unit,
     units::{DEC} as num_units
-from (values (0, 0, 8, 2.5, 2), (0, 1, 8, 3, null), (1, 0, 7, null, null),
+from (values (0, 0, 8, 2.5, 2), (0, 1, 8, 3, null), (1, 0, 20, 5, null),
     (2, 0, 4, null, null), (2, 1, 4, null, null))
     as c(charge, detail, amount, rate, units);
 

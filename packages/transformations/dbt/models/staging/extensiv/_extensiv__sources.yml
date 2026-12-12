@@ -616,19 +616,9 @@ sources:
       description: "Charge subtotal in invoice currency, repeated across details."
       config:
         meta: {pii: false}
-    - name: charge_label
-      data_type: text
-      description: "Billing charge label."
-      config:
-        meta: {pii: false}
     - name: sku
       data_type: text
       description: "SKU billed for this detail."
-      config:
-        meta: {pii: false}
-    - name: unit_description
-      data_type: text
-      description: "Unit used to calculate the charge."
       config:
         meta: {pii: false}
     - name: charge_per_unit

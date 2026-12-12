@@ -257,9 +257,7 @@ BILLING = TableSpec(
             "subtotal": _number(
                 "Charge subtotal in invoice currency, repeated across details."
             ),
-            "charge_label": _text("Billing charge label."),
             "sku": _text("SKU billed for this detail."),
-            "unit_description": _text("Unit used to calculate the charge."),
             "charge_per_unit": _number("Rate per billing unit in invoice currency."),
             "num_units": _number("Number of units billed."),
         }

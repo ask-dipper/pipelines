@@ -55,7 +55,7 @@ def test_raw_rows_become_keyed_and_named(
         "select order_id, invoice_number, charge_amount "
         "from extensiv_staging.stg_extensiv__order_billing_charges "
         "order by charge_index, detail_index"
-    ) == [(101, "INV1", amount) for amount in (5, 3, 7, None, None)]
+    ) == [(101, "INV1", amount) for amount in (5, None, 20, None, None)]
     assert staged(
         "select sum(allocated_primary_quantity) "
         "from extensiv_staging.stg_extensiv__order_items"

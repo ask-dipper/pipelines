@@ -721,19 +721,9 @@ models:
     description: "Charge subtotal in invoice currency, repeated across details."
     config:
       meta: {pii: false}
-  - name: charge_label
-    data_type: varchar
-    description: "Billing charge label."
-    config:
-      meta: {pii: false}
   - name: sku
     data_type: varchar
     description: "SKU billed for this detail."
-    config:
-      meta: {pii: false}
-  - name: unit_description
-    data_type: varchar
-    description: "Unit used to calculate the charge."
     config:
       meta: {pii: false}
   - name: charge_per_unit
@@ -748,6 +738,6 @@ models:
       meta: {pii: false}
   - name: charge_amount
     data_type: decimal(38, 9)
-    description: "Invoice currency billed for this detail. Missing rates use the subtotal only on a single detail."
+    description: "Invoice currency billed for this detail. Missing rates or unit counts use the subtotal only on a single detail."
     config:
       meta: {pii: false}

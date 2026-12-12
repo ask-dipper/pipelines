@@ -233,6 +233,7 @@ def test_names_streets_contacts_and_notes_never_load(
     _ = load(EXTENSIV, environment(tmp_path), (START, END))
 
     found = {table: columns(tmp_path, table) for table in TABLES}
+    assert "charge_label" not in found["order_billing__charges"]
     personal = {
         name
         for names in found.values()
@@ -256,7 +257,6 @@ def test_names_streets_contacts_and_notes_never_load(
         "read_only__facility_identifier__name",
         "read_only__unit_identifier__name",
         "package_def_identifier__name",
-        "unit_description",  # Billing unit, not customer notes.
     }
     assert {
         "ship_to__city",

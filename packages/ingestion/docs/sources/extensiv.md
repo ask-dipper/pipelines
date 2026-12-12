@@ -43,9 +43,10 @@ An empty list gives zero; uncertain quantities stay null.
 A second paged read with the same filters requests billing details. Each
 order replaces all its charges, even if none remain. Staging keys details by
 connection, order and zero-based charge and detail positions. Sum charge
-amounts, not repeated subtotals. A missing rate uses the subtotal only for
-a single line, including charges with no details. Missing units on a priced
-line mean one unit. Ship-to names and companies are not loaded.
+amounts, not repeated subtotals. A missing rate or unit count uses the subtotal
+only for a single line, including charges with no details. Other incomplete
+amounts stay null. Free-text billing labels, unit descriptions, ship-to
+names and companies are not loaded.
 
 The raw `orders__packages` table keeps `tracking_number`, `carrier` and `ship_date` (UTC) separately for each parcel. Missing values stay null, even when the order has a tracking number.
 

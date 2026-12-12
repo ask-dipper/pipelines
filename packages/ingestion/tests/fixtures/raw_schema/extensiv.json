@@ -32,11 +32,6 @@
       "description": "Position of this charge within the order, from zero.",
       "nullable": false
     },
-    "charge_label": {
-      "data_type": "text",
-      "description": "Billing charge label.",
-      "nullable": true
-    },
     "charge_per_unit": {
       "data_type": "decimal",
       "description": "Rate per billing unit in invoice currency.",
@@ -72,11 +67,6 @@
       "nullable": true,
       "precision": 38,
       "scale": 9
-    },
-    "unit_description": {
-      "data_type": "text",
-      "description": "Unit used to calculate the charge.",
-      "nullable": true
     }
   },
   "orders": {

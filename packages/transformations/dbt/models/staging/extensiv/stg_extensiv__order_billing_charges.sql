@@ -14,15 +14,15 @@ select
     charges.detail_index,
     charges.charge_type,
     charges.subtotal,
-    charges.charge_label,
     charges.sku,
-    charges.unit_description,
     charges.charge_per_unit,
     charges.num_units,
     cast(
         case
-            when charges.charge_per_unit is not null
-                then charges.charge_per_unit * coalesce(charges.num_units, 1)
+            when
+                charges.charge_per_unit is not null
+                and charges.num_units is not null
+                then charges.charge_per_unit * charges.num_units
             when count(*) over (
                 partition by
                     billing.connection, billing._dlt_id, charges.charge_index
