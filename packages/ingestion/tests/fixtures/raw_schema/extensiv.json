@@ -258,6 +258,11 @@
     }
   },
   "orders__packages": {
+    "carrier": {
+      "data_type": "text",
+      "description": "Carrier for this package.",
+      "nullable": true
+    },
     "carton_id": {
       "data_type": "text",
       "description": "Carton ID, the full UCC-128 label when one is used.",
@@ -300,6 +305,16 @@
     "package_type_id": {
       "data_type": "bigint",
       "description": "Package type ID.",
+      "nullable": true
+    },
+    "ship_date": {
+      "data_type": "timestamp",
+      "description": "When this package shipped. In UTC.",
+      "nullable": true
+    },
+    "tracking_number": {
+      "data_type": "text",
+      "description": "Tracking number for this package.",
       "nullable": true
     },
     "ucc128": {

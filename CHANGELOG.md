@@ -21,6 +21,7 @@ first whether an upgrade needs any step.
   per source with a schema rename, about 1.4 seconds each on a client with
   350 commits and growing with every commit. It now walks the history once
   per HEAD and answers every pipe name from that walk. Upgrade step: none.
+- Extensiv now keeps each package’s tracking number, carrier and ship date in `orders__packages`. Upgrade step: run `raw_upgrade` before staging existing tables. Reload earlier orders to populate their package details.
 - VeraCore's `inventory_balances` keeps one copy of the stock report per
   day instead of only the last read. Each row carries `_snapshot_date`, the
   day it was read in the reporting time zone, and a later read of the same

@@ -170,6 +170,11 @@ def test_lines_and_packages_load_as_nested_tables_and_times_are_utc(
     _ = load(EXTENSIV, environment(tmp_path), (START, END))
 
     schema = f"raw_extensiv_{EXTENSIV_CONNECTION}"
+    assert rows(
+        tmp_path,
+        f"select tracking_number, carrier, ship_date from {schema}.orders__packages "
+        "where package_id = 702",
+    ) == [("Parcel-2", "FedEx", datetime(2026, 1, 2, 17, 30, 0, 123456, tzinfo=UTC))]
     assert counts(tmp_path) == {
         "orders": 5,
         "orders__items": 5,
