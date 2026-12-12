@@ -36,7 +36,7 @@ x-client-config: &client-config
 # environment and mounts.
 x-code-location: &code-location
   <<: *service
-  depends_on:
+  depends_on: &code-prerequisites
     permissions: {condition: service_completed_successfully}
     postgres: {condition: service_healthy}
   healthcheck:
@@ -112,6 +112,11 @@ services:
 
   ingestion:
     <<: *code-location
+    # The two code servers can race to create Dagster's run tables on a fresh
+    # Postgres volume. Start dbt first so standalone dbt never starts ingestion.
+    depends_on:
+      <<: *code-prerequisites
+      transformations: {condition: service_healthy}
     image: ${INGESTION_IMAGE:-analytics-ingestion:local}
     build:
       <<: *python-build
