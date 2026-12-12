@@ -1705,6 +1705,13 @@
     "sold_gift_card_balance",
     "starting_gift_card_balance"
   ],
+  "source.analytics_toolkit.shopify_inventory._dlt_loads": [
+    "inserted_at",
+    "load_id",
+    "schema_name",
+    "schema_version_hash",
+    "status"
+  ],
   "source.analytics_toolkit.shopify_inventory.inventory_items": [
     "country_code_of_origin",
     "created_at",
@@ -1731,6 +1738,7 @@
     "shop_id"
   ],
   "source.analytics_toolkit.shopify_inventory.inventory_levels": [
+    "_dlt_load_id",
     "available_quantity",
     "available_updated_at",
     "committed_quantity",

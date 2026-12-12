@@ -68,7 +68,11 @@ enabled otherwise. A client model that reads an optional source uses the same
 expression in its `enabled` config.
 
 The product and inventory sources replace each table with what Shopify has
-now, so their staging models read raw straight through.
+now. Inventory levels also expose snapshot_at, the UTC completion time from
+_dlt_loads for the batch that wrote the level. Use it to count sales after a
+refresh, not updated_at (Shopify's last change). It is a batch cutoff, not
+an exact observation time for each item. If the load record is missing,
+the level remains and snapshot_at is null; leave sell-through blank.
 
 Staging leaves out records the source has deleted; raw keeps them. A Roster
 attribution or reward is deleted when a delete event names it, and a Gorgias

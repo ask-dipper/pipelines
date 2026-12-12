@@ -14,6 +14,9 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Shopify inventory levels now include `snapshot_at`, the UTC time the stock
+  batch finished loading. Upgrade step: rebuild staging; no reload is needed.
+
 - Fix: VeraCore retries dated order requests in smaller ranges when the server
   reports an execution timeout. Persistent timeouts still fail the load.
   Upgrade step: none.

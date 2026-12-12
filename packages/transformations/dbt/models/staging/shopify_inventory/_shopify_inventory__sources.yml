@@ -7,6 +7,34 @@ sources:
   # lookups match case.
   schema: raw_shopify_inventory
   tables:
+  - name: _dlt_loads
+    description: 'Loader metadata for completed batches in this dataset.'
+    columns:
+    - name: load_id
+      config:
+        meta: {pii: false}
+      description: 'Identifier shared with every row written by this load.'
+      data_type: text
+    - name: schema_name
+      config:
+        meta: {pii: false}
+      description: 'Name of the loaded schema.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Load result code; zero indicates success.'
+      data_type: bigint
+    - name: inserted_at
+      config:
+        meta: {pii: false}
+      description: 'Time the loader recorded completion.'
+      data_type: timestamp with time zone
+    - name: schema_version_hash
+      config:
+        meta: {pii: false}
+      description: 'Fingerprint of the schema used for this load.'
+      data_type: text
   - name: inventory_items
     description: 'One row per (shop_id, inventory_item_id): each inventory item Shopify has.'
     columns:
@@ -268,6 +296,11 @@ sources:
       config:
         meta: {pii: false}
       description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: _dlt_load_id
+      config:
+        meta: {pii: false}
+      description: 'Identifier of the load that wrote this inventory level.'
       data_type: text
     - name: inventory_level_id
       config:
