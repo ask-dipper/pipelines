@@ -187,6 +187,12 @@ seconds even on an idle stack. Readiness and liveness tests, timeouts, and
 startup grace periods are unchanged. Failure detection takes roughly three to
 four minutes, including check time and timeouts.
 
+On a fresh Postgres volume the first code server initializes Dagster's run
+storage. Compose waits for the transformations server to become healthy before
+starting ingestion so the two cannot create the same tables concurrently.
+A standalone `dbt` command still needs no ingestion service or source keys.
+Starting just the ingestion service through Compose also starts transformations.
+
 During startup, health checks probe every second except CI's Dagster
 code-location and daemon probes, which run every ten seconds. Those expensive
 Python probes compete with startup for CPU; CI accepts a longer readiness wait
