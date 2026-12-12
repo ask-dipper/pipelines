@@ -136,6 +136,9 @@ ORDERS = TableSpec(
         },
         "packages": {
             "package_id": _id("Extensiv package ID."),
+            "tracking_number": _text("Tracking number for this package."),
+            "carrier": _text("Carrier for this package."),
+            "ship_date": _time("When this package shipped."),
             "package_type_id": _id("Package type ID."),
             "package_def_identifier__name": _text("Package definition, such as a box."),
             "length": _number("Length."),

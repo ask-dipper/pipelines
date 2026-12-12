@@ -98,6 +98,9 @@ def order(
         read_only["packages"] = [
             {
                 "packageId": 700 + key,
+                "trackingNumber": f"Parcel-{key}",
+                "carrier": "FedEx",
+                "shipDate": modified,
                 "packageTypeId": 1,
                 "packageDefIdentifier": {"name": "Box", "id": 2},
                 "length": 10.0,

@@ -34,6 +34,8 @@ list or object, a time that is not one, an ID outside the 64-bit range the
 raw `bigint` column holds, or an amount with more than 9 decimal places,
 which the raw `decimal(38, 9)` column would round.
 
+The raw `orders__packages` table keeps `tracking_number`, `carrier` and `ship_date` (UTC) separately for each parcel. Missing values stay null, even when the order has a tracking number.
+
 Order lines and packages come with the order (`detail=All`;
 `itemdetail=None` skips line saved elements, which no column reads), so there are no per-order requests. Extensiv leaves
 `packages` out of some shipped orders; such an order loads with none. A list

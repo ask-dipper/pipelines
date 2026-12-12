@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Extensiv now keeps each package’s tracking number, carrier and ship date in `orders__packages`. Reload earlier orders to populate their package details. Upgrade step: none.
+
 - VeraCore's `inventory_balances` keeps one copy of the stock report per
   day instead of only the last read. Each row carries `_snapshot_date`, the
   day it was read in the reporting time zone, and a later read of the same
