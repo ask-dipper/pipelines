@@ -185,14 +185,16 @@ def resource(
 
     def rows() -> Iterator[object]:
         names, data = _table(values(tab), tab)
-        if names and not data:
+        emitted = False
+        for record in records(names, data):
+            emitted = True
+            yield record if stamp is None else {**record, SNAPSHOT_DATE: stamp}
+        if names and not emitted:
             columns: list[TColumnSchema] = [
                 {"name": name, "data_type": "text"} for name in names.values()
             ]
             _ = dlt.current.resource().apply_hints(columns=columns)
             yield dlt.mark.materialize_table_schema()
-        for record in records(names, data):
-            yield record if stamp is None else {**record, SNAPSHOT_DATE: stamp}
 
     if stamp is None:
         return dlt.resource(rows, name=tab.table, write_disposition="replace")

@@ -524,3 +524,20 @@ def test_headers_alone_create_a_text_table(
     )
     _ = load(snapshot((PRODUCTS,)), environment(tmp_path), WINDOW)
     assert not rows(tmp_path, "select sku from raw_google_sheets_catalog.products")
+
+
+def test_only_excluded_cells_leave_an_empty_typed_table(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tab = SheetTab("products", "sheet-1", 0, exclude_columns=("Email",))
+    values: Values = [["Email", "SKU"], ["hidden"]]
+    _ = FakeSheets({("sheet-1", 0): FakeTab("Products", values)}).install(
+        throttled_adapter, monkeypatch
+    )
+    _ = load(snapshot((tab,)), environment(tmp_path), WINDOW)
+    assert not rows(tmp_path, "select sku from raw_google_sheets_catalog.products")
+
+
+def test_range_is_outside_the_quoted_tab_title() -> None:
+    tab = SheetTab("products", "sheet-1", 0, column_range="Z:AA")
+    assert unquote(source.path(tab, "Bob's")) == "sheet-1/values/'Bob''s'!Z:AA"

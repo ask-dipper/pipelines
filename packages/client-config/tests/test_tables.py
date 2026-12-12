@@ -128,3 +128,9 @@ def test_tab_headers_and_rows() -> None:
     assert (found.column_range, found.header_row, found.data_start_row) == ("B:E", 3, 5)
     with pytest.raises(ConfigError, match="data_start_row"):
         _ = parse(MINIMAL + sheets(t=tab.replace("row: 5", "row: 3")))
+
+
+@pytest.mark.parametrize("setting", ["column_range: AA:Z", "header_aliases: null"])
+def test_rejects_invalid_header_settings(setting: str) -> None:
+    with pytest.raises(ConfigError, match=setting.split(":")[0]):
+        _ = parse(MINIMAL + sheets(t=f"{{spreadsheet_id: s, tab_id: 0, {setting}}}"))

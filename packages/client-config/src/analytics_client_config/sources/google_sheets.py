@@ -56,6 +56,8 @@ class SheetsConnection:
 
 
 def _aliases(tab: Reader) -> dict[str, str]:
+    if tab.has("header_aliases") and tab.raw("header_aliases") is None:
+        raise tab.error("must be a mapping", "header_aliases")
     aliases = tab.child("header_aliases")
     result: dict[str, str] = {}
     for key in aliases.values:
@@ -74,6 +76,15 @@ def _excluded(tab: Reader) -> tuple[str, ...]:
         if all(isinstance(item, str) and item.strip() for item in items):
             return tuple(str(item) for item in items)
     raise tab.error("must be a list of nonempty headers", "exclude_columns")
+
+
+def _column_range(tab: Reader) -> str | None:
+    value = tab.optional_text("column_range", re.compile(_RANGE))
+    if value is not None:
+        start, end = value.split(":")
+        if (len(start), start) > (len(end), end):
+            raise tab.error("must run from left to right", "column_range")
+    return value
 
 
 def _tab(tab: Reader, rules: Rules) -> SheetTab:
@@ -107,7 +118,7 @@ def _tab(tab: Reader, rules: Rules) -> SheetTab:
         data_start_row=tab.integer("data_start_row", header + 1, header + 1)
         if tab.has("data_start_row")
         else None,
-        column_range=tab.optional_text("column_range", re.compile(_RANGE)),
+        column_range=_column_range(tab),
         header_aliases=_aliases(tab),
         exclude_columns=_excluded(tab),
     )
