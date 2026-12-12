@@ -3,6 +3,9 @@
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
+from dlt.pipeline.exceptions import PipelineStepFailed
+
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.veracore.source import source
 from tests.conftest import ThrottledAdapter
@@ -18,6 +21,7 @@ from tests.veracore_fakes import (
 )
 
 VERACORE = source(VERACORE_CONNECTION, "UTC")
+TIMEOUT = "An unexpected error occurred: Execution Timeout Expired."
 LOW = "request.streamAssignedUTCStartDate"
 HIGH = "request.streamAssignedUTCEndDate"
 
@@ -117,6 +121,44 @@ def test_an_order_both_requests_list_loads_once(
         "select (select count(*) from raw_veracore_oms.orders where id = '9'), "
         "count(*) from raw_veracore_oms.orders__products",
     ) == [(1, 4)]
+
+
+def test_timed_out_orders_retry_both_halves(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+    veracore.errors["api/Orders"] = [None, TIMEOUT, TIMEOUT]
+    window = (START, START + timedelta(days=4))
+
+    report = load(VERACORE, environment(tmp_path), window, ["orders"])
+
+    assert report["orders_rows"] == 3
+    assert [
+        (ask.get(LOW, "")[8:10], ask.get(HIGH, "")[8:10])
+        for ask in veracore.asked("api/Orders")
+    ] == [
+        ("", ""),
+        ("01", "05"),
+        ("01", "03"),
+        ("01", "02"),
+        ("02", "03"),
+        ("03", "05"),
+    ]
+
+
+@pytest.mark.parametrize("unprocessed", [True, False])
+def test_order_timeouts_fail_when_no_more_splits_are_allowed(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, unprocessed: bool
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+    # A successful first half must not reset the budget for its sibling.
+    veracore.errors["api/Orders"] = (
+        [TIMEOUT] if unprocessed else [None, TIMEOUT, None] + [TIMEOUT] * 7
+    )
+
+    with pytest.raises(PipelineStepFailed, match="Execution Timeout Expired"):
+        _ = load(VERACORE, environment(tmp_path), (START, END), ["orders"])
+    assert len(veracore.asked("api/Orders")) == (1 if unprocessed else 10)
 
 
 def test_a_window_of_orders_over_the_cap_is_halved(

@@ -17,7 +17,7 @@ resource more for each Dynamic Reporting table (``reports``):
   UTC whole seconds, as VeraCore reads them. Orders merge on their key.
   The orders lists do not page, and VeraCore refuses a range holding 5,000
   or more orders, so a refused range is asked again as its two halves, down
-  to a second, VeraCore's smallest range.
+  to a second. Execution timeouts also split, with a limit per table read.
   Packages have none, so a reread window replaces every package stamped
   with a time it lists (dlt's delete-insert on that time). Reading a window
   twice is harmless.
@@ -69,6 +69,8 @@ SOURCE = "veracore"
 PAGE_SIZE = 1000
 # VeraCore's 400 answer to a range holding 5,000 or more orders.
 CAP = "5000+ orders"
+EXECUTION_TIMEOUT = "Execution Timeout Expired"
+MAX_TIMEOUT_SPLITS = 7
 
 
 def stamp(moment: datetime) -> str:
@@ -141,7 +143,7 @@ def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
             "paginator": paginator(table, start, end),
             "params": params,
             "response_actions": [
-                halved_on_cap if table.bounds and not table.paged else refuse_errors
+                halve_on_refusal if table.bounds and not table.paged else refuse_errors
             ],
         },
         "nested_hints": {
@@ -174,8 +176,7 @@ def paginator(table: Table, start: datetime, end: datetime) -> BasePaginator:
 
 
 class HalvingPaginator(BasePaginator):
-    """Asks for ``[start, end)`` whole; each range VeraCore refuses as holding
-    5,000 or more orders is asked again as two halves, the earlier first. A
+    """Retry capped or timed-out ranges in halves, earlier half first. A
     table with a ``status`` is first asked once without bounds, for the rows
     of its other status."""
 
@@ -185,10 +186,12 @@ class HalvingPaginator(BasePaginator):
         self.bounds = table.bounds
         self.status = table.status
         self.window = (start, end)
+        self.timeout_splits = 0
         # Ranges still to ask, the next one last; None is the unbounded ask.
         self.ranges: list[tuple[datetime, datetime] | None] = []
 
     def init_request(self, request: Request) -> None:
+        self.timeout_splits = 0
         self.ranges = [self.window] if self.status is None else [self.window, None]
         self._has_next_page = True
         self._ask(request)
@@ -198,7 +201,11 @@ class HalvingPaginator(BasePaginator):
     ) -> None:
         del data  # A refused range answers no rows.
         asked = self.ranges.pop()
-        if capped(response):
+        if failure := error(response):
+            if EXECUTION_TIMEOUT in str(failure):
+                if self.timeout_splits >= MAX_TIMEOUT_SPLITS:
+                    _ = refuse_errors(response)
+                self.timeout_splits += 1
             self.ranges += halves(asked, response)
         self._has_next_page = bool(self.ranges)
 
@@ -237,16 +244,13 @@ def halves(
     return [(middle, high), (low, middle)]
 
 
-def capped(response: Response) -> bool:
-    return CAP in str(error(response) or "")
-
-
-def halved_on_cap(response: Response, *_: object, **__: object) -> Response:
+def halve_on_refusal(response: Response, *_: object, **__: object) -> Response:
     """Like ``refuse_errors``, but leave a refused range to ``HalvingPaginator``.
 
-    VeraCore refuses it with a 400, which dlt would raise after this hook, so
-    the refusal is passed on as a 200 that answers no rows."""
-    if not capped(response):
+    Pass a 400 order cap to the paginator as a 200, like a timeout body,
+    so dlt doesn't raise before it can split the range."""
+    failure = str(error(response) or "")
+    if CAP not in failure and EXECUTION_TIMEOUT not in failure:
         return refuse_errors(response)
     response.status_code = 200
     return response

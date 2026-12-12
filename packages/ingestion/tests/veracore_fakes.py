@@ -270,8 +270,8 @@ class FakeVeraCore:
         self.logins: list[Record] = []
         # The system IDs whose sign-in VeraCore refuses.
         self.refused: set[str] = set()
-        # Bodies answered, in order, before a path's real answers.
-        self.errors: dict[str, list[str]] = {}
+        # Scripted errors in request order; None gives the normal answer.
+        self.errors: dict[str, list[str | None]] = {}
         # The most rows a window of an unpaged list may hold.
         self.most: dict[str, int] = {}
 
@@ -299,8 +299,8 @@ class FakeVeraCore:
         if path.startswith("api/reports"):
             return self.reports.answer(path, request.body)
         self.requests.append((path, params))
-        if self.errors.get(path):
-            return 200, json.dumps({"Error": self.errors[path].pop(0)})
+        if self.errors.get(path) and (failure := self.errors[path].pop(0)):
+            return 200, json.dumps({"Error": failure})
         selector, field, (start, end) = LISTS[path]
         rows = self.held[path]
         if path == "api/Orders":
