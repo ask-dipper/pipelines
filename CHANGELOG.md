@@ -14,6 +14,15 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- DuckLake maintenance now expires snapshots in bounded batches, raises Postgres
+  `max_locks_per_transaction` to 512 in `deploy/compose/ducklake.yaml`, vacuums
+  the Postgres catalog after expiry (using `VACUUM (FULL, ANALYZE)` with a
+  15-second lock timeout on core catalog tables after large expirations), and
+  adds a nightly `lake_compaction` job and `lake_compaction_schedule` that
+  compacts each idle source's raw schemas under that source's exclusive-resource
+  tag ([ADR 0090](docs/adrs/0090-batch-ducklake-expiry-vacuum-catalog-and-compact-sources.md)).
+  Upgrade step: restart the DuckLake stack so Postgres picks up the new
+  `max_locks_per_transaction` setting.
 - Fix: VeraCore no longer multiplies product quantities for repeated
   shipments or shipping units on multi-box orders. Reload affected order
   windows to correct earlier quantities. A canceled header alone does not
@@ -25,7 +34,6 @@ first whether an upgrade needs any step.
   the affected sources before building staging to create new tables. Reload
   earlier windows to populate history. Northbeam requires Category, Platform,
   Revenue Source and Targeting breakdowns on the account.
-
 - Fix: VeraCore retries dated order requests in smaller ranges when the server
   reports an execution timeout. Persistent timeouts still fail the load.
   Upgrade step: none.

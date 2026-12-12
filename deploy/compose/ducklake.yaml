@@ -61,7 +61,10 @@ services:
   # the script fails, Postgres still starts on the next try without the
   # catalog; remove the stack's volumes (down -v) and start again. The same
   # applies to changing the catalog password, which deletes the lake.
+  # Raising max_locks_per_transaction prevents DuckLake snapshot expiry from
+  # running out of lock table space when dropping many inlined-data tables.
   postgres:
+    command: ["postgres", "-c", "max_locks_per_transaction=512"]
     volumes:
       - *catalog-password
       - *reader-password
