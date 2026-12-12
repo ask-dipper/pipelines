@@ -114,3 +114,23 @@ def test_a_tabs_schedule_checks_its_cadence() -> None:
     tab = "{spreadsheet_id: s, tab_id: 7, schedule: {refresh: every_minute}}"
     with pytest.raises(ConfigError, match="refresh"):
         _ = parse(MINIMAL + sheets(t=tab))
+
+
+def test_tab_headers_and_rows() -> None:
+    tab = (
+        "{spreadsheet_id: s, tab_id: 0, column_range: 'B:E', header_row: 3, "
+        "data_start_row: 5, header_aliases: {'Fee %': rate}, exclude_columns: [Email]}"
+    )
+    config = parse(MINIMAL + sheets(t=tab))
+    found = config.sources.connections_of(google_sheets.SOURCE)["a"].tables["t"]
+    assert found.header_aliases == {"Fee %": "rate"}
+    assert found.exclude_columns == ("Email",)
+    assert (found.column_range, found.header_row, found.data_start_row) == ("B:E", 3, 5)
+    with pytest.raises(ConfigError, match="data_start_row"):
+        _ = parse(MINIMAL + sheets(t=tab.replace("row: 5", "row: 3")))
+
+
+@pytest.mark.parametrize("setting", ["column_range: AA:Z", "header_aliases: null"])
+def test_rejects_invalid_header_settings(setting: str) -> None:
+    with pytest.raises(ConfigError, match=setting.split(":")[0]):
+        _ = parse(MINIMAL + sheets(t=f"{{spreadsheet_id: s, tab_id: 0, {setting}}}"))

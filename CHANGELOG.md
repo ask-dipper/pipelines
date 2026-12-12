@@ -33,6 +33,7 @@ first whether an upgrade needs any step.
   `_snapshot_date`; delete them from `raw_veracore_<name>.inventory_balances`
   (`where _snapshot_date is null`) after `raw_upgrade` adds the column.
   Other clients: none.
+- Google Sheets tabs support header aliases, excluded columns, a column range and custom header and data rows. Header-only tabs create empty text tables. Upgrade step: none.
 
 ## 6.0.0
 

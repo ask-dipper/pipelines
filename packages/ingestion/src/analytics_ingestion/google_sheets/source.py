@@ -12,7 +12,7 @@ rename leaves as it was. ``read`` is one dlt resource per tab. When a load
 reads a tab, it asks the tab's spreadsheet for its tabs (``tabs_of``), once
 per spreadsheet a load reads, and then the Sheets ``values`` endpoint by the
 tab's title as it is now. A tab that is gone fails the loads that read it
-and no other tab. The tab's first row
+and no other tab. The tab's configured header row
 names its columns, in dlt's snake_case; every cell loads as the text the
 sheet displays, so a column's type never changes with what someone types in
 it. Columns without a header and rows without a value are left out.
@@ -37,6 +37,7 @@ from zoneinfo import ZoneInfo
 import dlt
 from analytics_client_config.sources.google_sheets import SheetTab
 from dlt.common.normalizers.naming.snake_case import NamingConvention
+from dlt.common.schema.typing import TColumnSchema
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.sources.helpers.rest_client.auth import BearerTokenAuth
@@ -170,6 +171,8 @@ def path(tab: SheetTab, title: str) -> str:
     quotes a title and doubles its quotes; the path is encoded whole, so no
     title can reach the URL."""
     quoted = "'" + title.replace("'", "''") + "'"
+    if tab.column_range:
+        quoted += f"!{tab.column_range}"
     return f"{quote(tab.spreadsheet_id, safe='')}/values/{quote(quoted, safe='')}"
 
 
@@ -180,9 +183,18 @@ def resource(
     cells, as a whole ``values`` answer, only when it is read."""
     stamp = day if tab.daily_snapshots else None
 
-    def rows() -> Iterator[dict[str, str | date]]:
-        for record in records(values(tab), reserved=stamp is not None):
+    def rows() -> Iterator[object]:
+        names, data = _table(values(tab), tab)
+        emitted = False
+        for record in records(names, data):
+            emitted = True
             yield record if stamp is None else {**record, SNAPSHOT_DATE: stamp}
+        if names and not emitted:
+            columns: list[TColumnSchema] = [
+                {"name": name, "data_type": "text"} for name in names.values()
+            ]
+            _ = dlt.current.resource().apply_hints(columns=columns)
+            yield dlt.mark.materialize_table_schema()
 
     if stamp is None:
         return dlt.resource(rows, name=tab.table, write_disposition="replace")
@@ -210,27 +222,36 @@ def google_sheets(resources: Sequence[DltResource]) -> Iterator[DltResource]:
     yield from resources
 
 
-def records(answer: object, reserved: bool = False) -> Iterator[dict[str, str | date]]:
-    """The rows of a ``values`` answer, keyed by its first row. With
-    ``reserved``, a column named like the snapshot's day is refused."""
+def _table(answer: object, tab: SheetTab) -> tuple[dict[int, str], list[list[str]]]:
+    """Apply exclusions and aliases to original headers before normalization."""
     found = json_object(answer)
     if found is None:
         raise ValueError("Google Sheets answered something other than an object")
-    header, *rows = cells(found.get("values", [])) or [[]]
+    rows = cells(found.get("values", []))
+    header = rows[tab.header_row - 1] if len(rows) >= tab.header_row else []
+    if set(tab.exclude_columns).difference(header):
+        raise ValueError("Google Sheets tab is missing an excluded header")
     names = {
-        index: NAMING.normalize_identifier(cell)
+        index: NAMING.normalize_identifier(tab.header_aliases.get(cell, cell))
         for index, cell in enumerate(header)
-        if cell.strip()
+        if cell.strip() and cell not in tab.exclude_columns
     }
     taken = list(names.values())
     repeated = sorted({name for name in taken if taken.count(name) > 1})
     if repeated:
         raise ValueError(f"Google Sheets tab repeats the column {', '.join(repeated)}")
-    if reserved and SNAPSHOT_DATE in taken:
+    if tab.daily_snapshots and SNAPSHOT_DATE in taken:
         raise ValueError(
             f"Google Sheets tab names a column {SNAPSHOT_DATE}, which a tab "
             "with daily snapshots keeps for the day of each copy"
         )
+    start = tab.data_start_row or tab.header_row + 1
+    return names, rows[start - 1 :]
+
+
+def records(
+    names: Mapping[int, str], rows: list[list[str]]
+) -> Iterator[dict[str, str | date]]:
     for row in rows:
         record: dict[str, str | date] = {
             name: row[index]
