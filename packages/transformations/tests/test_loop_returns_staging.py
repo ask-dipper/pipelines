@@ -91,9 +91,9 @@ def test_headers_stage_each_return(tmp_path: Path) -> None:
             "order by return_id"
         ).fetchall()
         assert db.execute(
-            "select return_id, sku, refund_amount "
+            "select return_id, sku, refund_amount, shopify_line_item_id "
             "from loop_staging.stg_loop_returns__return_lines"
-        ).fetchall() == [("2", "A", 13)]
+        ).fetchall() == [("2", "A", 13, "gid://shopify/LineItem/42")]
         assert db.execute(
             "select return_id, sku, total_amount "
             "from loop_staging.stg_loop_returns__exchange_lines"

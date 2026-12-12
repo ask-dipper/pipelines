@@ -12,7 +12,6 @@ select
     'gid://shopify/Order/' || headers.shopify_order_id as order_id,
     headers.currency as currency_code,
     lines.line_item_id,
-    lines.provider_line_item_id as shopify_line_item_id,
     lines.product_id,
     lines.variant_id,
     lines.sku,
@@ -21,6 +20,8 @@ select
     lines.discount as discount_amount,
     lines.tax as tax_amount,
     lines.refund as refund_amount,
+    'gid://shopify/LineItem/' || lines.provider_line_item_id
+        as shopify_line_item_id,
     {{ utc_timestamp('lines.returned_at') }} as returned_at,
     lines.exchange_variant,
     lines.return_reason,

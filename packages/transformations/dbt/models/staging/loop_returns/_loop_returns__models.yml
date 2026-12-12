@@ -163,7 +163,7 @@ models:
     - not_null
   - name: shopify_line_item_id
     data_type: varchar
-    description: "Shopify line item ID (from provider_line_item_id)."
+    description: "Shopify LineItem GID matching the original Shopify order line."
     config:
       meta: {pii: false}
   - name: product_id
