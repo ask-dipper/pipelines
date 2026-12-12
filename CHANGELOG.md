@@ -14,6 +14,10 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Fix: VeraCore no longer multiplies product quantities for repeated
+  shipments or shipping units on multi-box orders. Reload affected order
+  windows to correct earlier quantities. A canceled header alone does not
+  prove that every line was canceled.
 - Fix: VeraCore retries dated order requests in smaller ranges when the server
   reports an execution timeout. Persistent timeouts still fail the load.
   Upgrade step: none.
