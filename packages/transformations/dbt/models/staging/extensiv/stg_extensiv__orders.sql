@@ -8,6 +8,7 @@ select
     connection,
     read_only__order_id as order_id,
     reference_num as reference_number,
+    invoice_number,
     external_id,
     po_num as purchase_order,
     billing_code,

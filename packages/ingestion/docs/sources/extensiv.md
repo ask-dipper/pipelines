@@ -17,6 +17,7 @@ Three tables and their nested tables in the connection's dataset,
 
 | Table | Endpoint | Kind | Key |
 | --- | --- | --- | --- |
+| `order_billing`, `order_billing__charges` | `GET orders` with `BillingDetails` | Same last-modified window as orders | `read_only__order_id` |
 | `orders`, `orders__items`, `orders__packages` | `GET orders` | Windowed on `read_only__last_modified_date`, when the order last changed | `read_only__order_id` |
 | `receivers`, `receivers__items` | `GET inventory/receivers?receiverType=4`, receipts and returns | Windowed on `read_only__last_modified_date`, when the receipt last changed | `read_only__receiver_id` |
 | `stock` | `GET inventory/stocksummaries` | Snapshot: each item's quantities in the facility | `item_identifier__id`, `qualifier` |
@@ -34,10 +35,22 @@ list or object, a time that is not one, an ID outside the 64-bit range the
 raw `bigint` column holds, or an amount with more than 9 decimal places,
 which the raw `decimal(38, 9)` column would round.
 
+Orders include the invoice number. Allocated primary quantity is the sum of
+whole, nonnegative allocations only if the order uses primary units, the
+original and requested quantities agree and the sum does not exceed them.
+An empty list gives zero; uncertain quantities stay null.
+
+A second paged read with the same filters requests billing details. Each
+order replaces all its charges, even if none remain. Staging keys details by
+connection, order and zero-based charge and detail positions. Sum charge
+amounts, not repeated subtotals. A missing rate uses the subtotal only for
+a single line, including charges with no details. Missing units on a priced
+line mean one unit. Ship-to names and companies are not loaded.
+
 The raw `orders__packages` table keeps `tracking_number`, `carrier` and `ship_date` (UTC) separately for each parcel. Missing values stay null, even when the order has a tracking number.
 
 Order lines and packages come with the order (`detail=All`;
-`itemdetail=None` skips line saved elements, which no column reads), so there are no per-order requests. Extensiv leaves
+`itemdetail=Allocations` gives the units reserved per line), so there are no per-order requests. Extensiv leaves
 `packages` out of some shipped orders; such an order loads with none. A list
 that is present but not a list of objects fails the read, since merging the
 order would otherwise delete its packages or lines. So does a line or
@@ -120,7 +133,7 @@ deleted in Extensiv keeps its last row.
 
 In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
-- `raw/extensiv/<connection>/orders` and `receivers` are daily-partitioned
+- `raw/extensiv/<connection>/orders`, `order_billing` and `receivers` are daily-partitioned
   in the client's reporting time zone, from `history_start` through today.
   `raw/extensiv/<connection>/stock` is unpartitioned and read in full by
   every run that includes it.

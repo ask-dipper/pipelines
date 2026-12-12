@@ -44,6 +44,11 @@ models:
     description: 'Purchase order number.'
     config:
       meta: {pii: false}
+  - name: invoice_number
+    data_type: varchar
+    description: "Invoice number assigned to this order."
+    config:
+      meta: {pii: false}
   - name: billing_code
     data_type: varchar
     description: 'Billing code.'
@@ -247,6 +252,11 @@ models:
   - name: quantity
     data_type: decimal(38, 9)
     description: 'Quantity ordered.'
+    config:
+      meta: {pii: false}
+  - name: allocated_primary_quantity
+    data_type: bigint
+    description: "Whole primary units allocated, null when the quantity cannot be verified."
     config:
       meta: {pii: false}
   - name: original_quantity
@@ -648,3 +658,96 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
+- name: stg_extensiv__order_billing_charges
+  description: One row per billing charge detail per order and connection.
+  config:
+    meta:
+      grain: One row per billing charge detail per order and connection
+      key:
+      - connection
+      - order_id
+      - charge_index
+      - detail_index
+  data_tests:
+  - unique_combination:
+      name: extensiv__order_billing_charges_unique_key
+      arguments:
+        columns:
+        - connection
+        - order_id
+        - charge_index
+        - detail_index
+  columns:
+  - name: connection
+    data_type: varchar
+    description: "Connection that owns the order."
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_id
+    data_type: bigint
+    description: "Extensiv order identifier."
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: invoice_number
+    data_type: varchar
+    description: "Invoice number assigned to this order."
+    config:
+      meta: {pii: false}
+  - name: charge_index
+    data_type: bigint
+    description: "Position of this charge within the order, from zero."
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: detail_index
+    data_type: bigint
+    description: "Position within the charge, from zero."
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: charge_type
+    data_type: bigint
+    description: "Extensiv charge type code."
+    config:
+      meta: {pii: false}
+  - name: subtotal
+    data_type: decimal(38, 9)
+    description: "Charge subtotal in invoice currency, repeated across details."
+    config:
+      meta: {pii: false}
+  - name: charge_label
+    data_type: varchar
+    description: "Billing charge label."
+    config:
+      meta: {pii: false}
+  - name: sku
+    data_type: varchar
+    description: "SKU billed for this detail."
+    config:
+      meta: {pii: false}
+  - name: unit_description
+    data_type: varchar
+    description: "Unit used to calculate the charge."
+    config:
+      meta: {pii: false}
+  - name: charge_per_unit
+    data_type: decimal(38, 9)
+    description: "Rate per billing unit in invoice currency."
+    config:
+      meta: {pii: false}
+  - name: num_units
+    data_type: decimal(38, 9)
+    description: "Number of units billed."
+    config:
+      meta: {pii: false}
+  - name: charge_amount
+    data_type: decimal(38, 9)
+    description: "Invoice currency billed for this detail. Missing rates use the subtotal only on a single detail."
+    config:
+      meta: {pii: false}

@@ -11,7 +11,8 @@ the account's user; ``ExtensivAuth`` signs in again before the hour-long
 token expires) and is then a dlt ``rest_api`` config for Extensiv's lists:
 
 * Orders and receivers by last-modified time, with their lines (and an
-  order's packages) as nested tables, merged on their IDs. Extensiv filters
+  order's packages) as nested tables, merged on their IDs. Order billing
+  reads the same window separately with charge details. Extensiv filters
   by whole days of the facility's clock, so a window asks for every
   facility day it touches, ``[first day 00:00, last day + 1 00:00)``
   (``kit.windowed.read_days``). Reading a window twice is harmless.
@@ -55,13 +56,16 @@ from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 from requests import PreparedRequest, Request, Response
 
+from analytics_ingestion.extensiv.details import with_allocations, with_charges
 from analytics_ingestion.extensiv.source_declaration import SETTINGS
 from analytics_ingestion.extensiv.stock import StockReader, require_sole_customer
 from analytics_ingestion.extensiv.tables import (
     BASE_URL,
+    BILLING,
     CUSTOMER,
     FACILITY,
     HAL,
+    ORDERS,
     SPECS,
     STOCK,
 )
@@ -80,13 +84,11 @@ DEFAULT_TOKEN_SECONDS = 3600
 RENEW_EARLY_SECONDS = 300
 # The ID each list sorts by; each next page asks for IDs past the last one
 # read. Extensiv refuses to sort stock, which is read in item ranges.
-SORT = {"orders": "readOnly.orderId", "receivers": "readOnly.receiverId"}
-# What a windowed list also asks for: its lines and, for orders, packages.
-# Lines come with each record; no loaded column reads their saved
-# elements. Receiver type 4 lists receipts and returns; Extensiv's default,
-# 0, leaves returns out.
+SORT = {"orders": "readOnly.orderId", "inventory/receivers": "readOnly.receiverId"}
+# Receiver type 4 lists receipts and returns; the default leaves returns out.
 DETAIL = {
-    "orders": {"detail": "All", "itemdetail": "None"},
+    "orders": {"detail": "All", "itemdetail": "Allocations"},
+    "order_billing": {"detail": "BillingDetails", "itemdetail": "None"},
     "receivers": {"detail": "All", "itemDetail": "None", "receiverType": 4},
 }
 # The field orders and receivers are windowed on, as RQL names it.
@@ -188,11 +190,11 @@ def read(
             "pgsiz": PAGE_SIZE,
             "pgnum": 1,
             "rql": f"{scope};{MODIFIED}=ge={low};{MODIFIED}=lt={high}",
-            "sort": SORT[spec.name],
+            "sort": SORT[spec.path],
             **DETAIL[spec.name],
         }
         # A fresh paginator each read: it keeps the last ID read.
-        paginator = ExtensivPaginator(PAGE_SIZE, spec.path, SORT[spec.name])
+        paginator = ExtensivPaginator(PAGE_SIZE, spec.path, SORT[spec.path])
         paged = replace(spec, paginator=paginator)
         resources.append(resource(paged, params, shape))
     config: RESTAPIConfig = {
@@ -327,8 +329,13 @@ def _shape(
     def shape(item: object) -> Row:
         if spec is STOCK:
             item = _unqualified_as_empty(item)
+        elif spec is ORDERS:
+            item = with_allocations(item)
+        elif spec is BILLING:
+            item = with_charges(item)
         row = typed(spec.row(item), spec.fields, zone, spec.name)
         if spec is STOCK:
+            _once(seen, row, spec.key, spec.name)
             if row["facility_id"] != facility:
                 raise ValueError(f"Extensiv stock is outside facility {facility}")
         elif row[CUSTOMER] != customer or row[FACILITY] != facility:
@@ -336,8 +343,6 @@ def _shape(
                 f"Extensiv {spec.path} returned a record outside customer "
                 f"{customer} and facility {facility}"
             )
-        if spec is STOCK:
-            _once(seen, row, spec.key, spec.name)
         for child, fields in spec.nested.items():
             ids: set[tuple[object, ...]] = set()
             for line in cast(list[Row], row[child]):

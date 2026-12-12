@@ -10,6 +10,11 @@ sources:
   - name: orders
     description: 'Warehouse orders by last-modified time, merged on read_only__order_id. Each read keeps the order as it was then.'
     columns:
+    - name: invoice_number
+      data_type: text
+      description: "Invoice number assigned to this order."
+      config:
+        meta: {pii: false}
     - name: billing_code
       config:
         meta: {pii: false}
@@ -258,6 +263,11 @@ sources:
         meta: {pii: false}
       description: 'Position of the entry in Extensiv''s list.'
       data_type: bigint
+    - name: allocated_primary_qty
+      data_type: bigint
+      description: "Whole primary units allocated, null when the quantity cannot be verified."
+      config:
+        meta: {pii: false}
   - name: orders__packages
     description: 'The packages each order shipped in, replaced with its order. A shipped order Extensiv lists without packages has none.'
     columns:
@@ -550,3 +560,89 @@ sources:
         meta: {pii: false}
       description: 'Quantity ever received.'
       data_type: decimal(38, 9)
+  - name: order_billing
+    description: Billing response for each order, including orders without charges.
+    columns:
+    - name: read_only__order_id
+      data_type: bigint
+      description: "Extensiv order ID; merge key."
+      config:
+        meta: {pii: false}
+    - name: read_only__customer_identifier__id
+      data_type: bigint
+      description: "The Extensiv customer ID; always the connection's."
+      config:
+        meta: {pii: false}
+    - name: read_only__facility_identifier__id
+      data_type: bigint
+      description: "The Extensiv facility ID; always the connection's."
+      config:
+        meta: {pii: false}
+    - name: read_only__last_modified_date
+      data_type: timestamp with time zone
+      description: "When the order last changed; the window field. In UTC."
+      config:
+        meta: {pii: false}
+    - name: invoice_number
+      data_type: text
+      description: "Invoice number assigned to this order."
+      config:
+        meta: {pii: false}
+    - name: _dlt_id
+      data_type: text
+      description: "Identity used to join charge lines."
+      config:
+        meta: {pii: false}
+  - name: order_billing__charges
+    description: Charge detail lines or a single subtotal when no details exist.
+    columns:
+    - name: charge_index
+      data_type: bigint
+      description: "Position of this charge within the order, from zero."
+      config:
+        meta: {pii: false}
+    - name: detail_index
+      data_type: bigint
+      description: "Position within the charge, from zero."
+      config:
+        meta: {pii: false}
+    - name: charge_type
+      data_type: bigint
+      description: "Extensiv charge type code."
+      config:
+        meta: {pii: false}
+    - name: subtotal
+      data_type: decimal(38, 9)
+      description: "Charge subtotal in invoice currency, repeated across details."
+      config:
+        meta: {pii: false}
+    - name: charge_label
+      data_type: text
+      description: "Billing charge label."
+      config:
+        meta: {pii: false}
+    - name: sku
+      data_type: text
+      description: "SKU billed for this detail."
+      config:
+        meta: {pii: false}
+    - name: unit_description
+      data_type: text
+      description: "Unit used to calculate the charge."
+      config:
+        meta: {pii: false}
+    - name: charge_per_unit
+      data_type: decimal(38, 9)
+      description: "Rate per billing unit in invoice currency."
+      config:
+        meta: {pii: false}
+    - name: num_units
+      data_type: decimal(38, 9)
+      description: "Number of units billed."
+      config:
+        meta: {pii: false}
+    - name: _dlt_parent_id
+      data_type: text
+      description: "Identity of the parent billing record."
+      config:
+        meta: {pii: false}

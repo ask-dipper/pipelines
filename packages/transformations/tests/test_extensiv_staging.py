@@ -18,6 +18,7 @@ from tests.model_build import Staging, build_models, rows
 MODELS = (
     "orders",
     "order_items",
+    "order_billing_charges",
     "packages",
     "receivers",
     "receiver_items",
@@ -50,6 +51,15 @@ def test_raw_rows_become_keyed_and_named(
             _ = db.execute("set TimeZone = 'Pacific/Auckland'")
             return db.execute(sql).fetchall()
 
+    assert staged(
+        "select order_id, invoice_number, charge_amount "
+        "from extensiv_staging.stg_extensiv__order_billing_charges "
+        "order by charge_index, detail_index"
+    ) == [(101, "INV1", amount) for amount in (5, 3, 7, None, None)]
+    assert staged(
+        "select sum(allocated_primary_quantity) "
+        "from extensiv_staging.stg_extensiv__order_items"
+    ) == [(3,)]
     assert staged(
         "select connection, order_id, reference_number, order_status, is_closed, "
         "modified_at, processed_at, ship_to_postal_code, invoice_shipping_and_handling "
@@ -126,6 +136,7 @@ def test_each_connection_is_read_and_named(
     # The same dlt IDs in both connections join only within their own.
     for model, expected in (
         ("orders", [("a", 2), ("b", 2)]),
+        ("order_billing_charges", [("a", 5), ("b", 5)]),
         ("order_items", [("a", 3), ("b", 3)]),
         ("packages", [("a", 1), ("b", 1)]),
         ("receivers", [("a", 1), ("b", 1)]),

@@ -72,7 +72,7 @@ sources:
     - name: attribution_window
       config:
         meta: {pii: false}
-      description: 'Accrual window in days, or lifetime for cash.'
+      description: 'Accrual window in days, or lifetime for cash and unlimited accrual.'
       data_type: text
     - name: spend
       config:
@@ -129,3 +129,38 @@ sources:
         meta: {pii: false}
       description: 'Attribution model identity, such as last_touch.'
       data_type: text
+    - name: breakdown_category_northbeam
+      data_type: text
+      description: "Northbeam marketing category."
+      config:
+        meta: {pii: false}
+    - name: breakdown_platform_northbeam
+      data_type: text
+      description: "Northbeam platform grouping."
+      config:
+        meta: {pii: false}
+    - name: breakdown_revenue_source_northbeam
+      data_type: text
+      description: "Northbeam revenue source."
+      config:
+        meta: {pii: false}
+    - name: breakdown_targeting_northbeam
+      data_type: text
+      description: "Northbeam targeting group."
+      config:
+        meta: {pii: false}
+    - name: transactions_returning
+      data_type: text
+      description: "Orders from returning customers, including fractional credit."
+      config:
+        meta: {pii: false}
+    - name: revenue_returning
+      data_type: text
+      description: "Cash revenue of returning customers in account currency."
+      config:
+        meta: {pii: false}
+    - name: revenue_attributed_returning
+      data_type: text
+      description: "Accrual revenue of returning customers in account currency."
+      config:
+        meta: {pii: false}

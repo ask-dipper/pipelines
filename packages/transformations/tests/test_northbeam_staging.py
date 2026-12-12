@@ -30,6 +30,13 @@ SALE = {
     "ad_id": "'a1'",
     "kind": "''",
     "platform": "'fb'",
+    "breakdown_category_northbeam": "'Paid'",
+    "breakdown_platform_northbeam": "'Social'",
+    "breakdown_revenue_source_northbeam": "'Store'",
+    "breakdown_targeting_northbeam": "'Repeat'",
+    "transactions_returning": "'1'",
+    "revenue_returning": "''",
+    "revenue_attributed_returning": "'15.25'",
     "status": "'Active'",
     "accounting_mode": "'Accrual performance'",
     "attribution_model": "'Clicks + Modeled Views'",
@@ -81,11 +88,19 @@ def test_text_becomes_typed_and_keyed(
         "status": "''",
         # Cash rows carry revenue in rev, accrual rows in revAttributed.
         "revenue": "'60'",
+        "revenue_returning": "'19'",
+        "revenue_attributed_returning": "''",
         "revenue_first_time": "'41'",
         "revenue_attributed": "''",
         "revenue_attributed_first_time": "''",
     }
     _ = STAGING.build(monkeypatch, raw, sale(cash))
+    assert rows(
+        raw,
+        "select category, returning_attributed_orders, returning_revenue_amount "
+        "from northbeam_staging.stg_northbeam__ad_attribution_daily "
+        "order by accounting_mode",
+    ) == [("Paid", 1, Decimal("15.25")), ("Paid", 1, 19)]
 
     assert rows(
         raw,

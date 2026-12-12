@@ -18,6 +18,14 @@ first whether an upgrade needs any step.
   shipments or shipping units on multi-box orders. Reload affected order
   windows to correct earlier quantities. A canceled header alone does not
   prove that every line was canceled.
+- Loop Returns adds returned and exchanged items. Extensiv adds allocated
+  primary quantities, invoice numbers and billing charge details. Google Ads
+  adds a separate daily network report. Northbeam adds four breakdowns,
+  returning customer metrics and lifetime accrual. After raw upgrades, run
+  the affected sources before building staging to create new tables. Reload
+  earlier windows to populate history. Northbeam requires Category, Platform,
+  Revenue Source and Targeting breakdowns on the account.
+
 - Fix: VeraCore retries dated order requests in smaller ranges when the server
   reports an execution timeout. Persistent timeouts still fail the load.
   Upgrade step: none.

@@ -10,6 +10,7 @@ set TimeZone = 'UTC';
 create schema RAW_SCHEMA;
 create table RAW_SCHEMA.orders as
 select cast(key as bigint) as read_only__order_id, '#' || key as reference_num,
+    'INV1' as invoice_number,
     key as external_id, cast(null as varchar) as po_num,
     cast(null as varchar) as billing_code,
     cast(12 as bigint) as read_only__customer_identifier__id,
@@ -40,12 +41,24 @@ select cast(800 + idx as bigint) as read_only__order_item_id,
     cast(null as varchar) as external_id, cast(41 as bigint) as item_identifier__id,
     'BLANKET-1' as item_identifier__sku, cast(null as varchar) as qualifier,
     'Each' as read_only__unit_identifier__name, cast(2 as {DEC}) as qty,
+    cast(1 as bigint) as allocated_primary_qty,
     cast(2 as {DEC}) as read_only__original_primary_qty,
     cast(null as {DEC}) as secondary_qty, true as read_only__fully_allocated,
     false as is_insert, cast(null as {DEC}) as fulfill_inv_sale_price,
     cast(1.5 as {DEC}) as weight_imperial, cast(0.68 as {DEC}) as weight_metric,
     parent as _dlt_parent_id, cast(idx as bigint) as _dlt_list_idx
 from (values ('o101', 0), ('o101', 1), ('o102', 2)) as lines(parent, idx);
+
+create table RAW_SCHEMA.order_billing as select * from RAW_SCHEMA.orders;
+create table RAW_SCHEMA.order_billing__charges as
+select 'o101' as _dlt_parent_id, charge::bigint as charge_index,
+    detail::bigint as detail_index, 2::bigint as charge_type,
+    amount::{DEC} as subtotal, 'Pick' as charge_label, 'BLANKET-1' as sku,
+    'Each' as unit_description, rate::{DEC} as charge_per_unit,
+    units::{DEC} as num_units
+from (values (0, 0, 8, 2.5, 2), (0, 1, 8, 3, null), (1, 0, 7, null, null),
+    (2, 0, 4, null, null), (2, 1, 4, null, null))
+    as c(charge, detail, amount, rate, units);
 
 -- Order 102 was canceled and never shipped, so it has no package.
 create table RAW_SCHEMA.orders__packages as
