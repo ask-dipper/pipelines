@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Google Sheets tabs support header aliases, excluded columns, a column range and custom header and data rows. Header-only tabs create empty text tables. Upgrade step: none.
+
 - VeraCore's `inventory_balances` keeps one copy of the stock report per
   day instead of only the last read. Each row carries `_snapshot_date`, the
   day it was read in the reporting time zone, and a later read of the same

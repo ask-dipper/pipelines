@@ -482,3 +482,45 @@ def test_a_schedule_block_adds_a_stopped_refresh_for_each_tab(
         "sources.google_sheets.c.tables.prices.schedule.refresh"
     )
     assert by_job[JOB].cron_schedule != by_job[PRICES_JOB].cron_schedule
+
+
+def test_aliases_precede_normalization_and_exclusions(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tab = SheetTab(
+        "products",
+        "sheet-1",
+        0,
+        header_row=2,
+        data_start_row=4,
+        header_aliases={"Fee %": "fee_pct", "Fee $": "fee_amount"},
+        exclude_columns=("Email",),
+    )
+    values: Values = [
+        ["Banner"],
+        ["Fee %", "Email", "Fee $"],
+        ["Skip"],
+        ["2%", "hidden", "$4"],
+    ]
+    _ = FakeSheets({("sheet-1", 0): FakeTab("Products", values)}).install(
+        throttled_adapter, monkeypatch
+    )
+    _ = load(snapshot((tab,)), environment(tmp_path), WINDOW)
+    assert rows(
+        tmp_path, "select fee_pct, fee_amount from raw_google_sheets_catalog.products"
+    ) == [("2%", "$4")]
+    assert not rows(
+        tmp_path,
+        "select column_name from information_schema.columns "
+        "where table_name='products' and column_name='email'",
+    )
+
+
+def test_headers_alone_create_a_text_table(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = FakeSheets({("sheet-1", 0): FakeTab("Products", [["SKU"]])}).install(
+        throttled_adapter, monkeypatch
+    )
+    _ = load(snapshot((PRODUCTS,)), environment(tmp_path), WINDOW)
+    assert not rows(tmp_path, "select sku from raw_google_sheets_catalog.products")

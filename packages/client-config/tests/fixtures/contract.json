@@ -244,7 +244,12 @@
       "spreadsheet_id",
       "tab_id",
       "daily_snapshots",
-      "schedule"
+      "schedule",
+      "header_aliases",
+      "header_row",
+      "data_start_row",
+      "column_range",
+      "exclude_columns"
     ],
     "sources.gorgias": [
       "history_start",
@@ -1336,6 +1341,35 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "The tab's ID, the number after gid= in its URL. A rename leaves it as it was."
+              },
+              "header_aliases": {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "\\S"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "\\S"
+                }
+              },
+              "header_row": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "data_start_row": {
+                "type": "integer",
+                "minimum": 2
+              },
+              "column_range": {
+                "type": "string",
+                "pattern": "^[A-Z]{1,3}:[A-Z]{1,3}$"
+              },
+              "exclude_columns": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                }
               },
               "daily_snapshots": {
                 "type": "boolean",

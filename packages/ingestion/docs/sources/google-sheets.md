@@ -159,3 +159,24 @@ enter the key in Dipper's form
 `ANALYTICS_ENVIRONMENT` selects the target: local runs load
 `<state root>/google_sheets_<connection>/local/google_sheets_<connection>.duckdb`, and development and
 production load the warehouse `client.yaml` names.
+
+### Choose headers and rows
+
+These optional settings go beside `tab_id` on an individual tab.
+
+```yaml
+column_range: B:F
+header_row: 2
+data_start_row: 4
+header_aliases:
+  "Fee %": fee_pct
+  "Fee $": fee_amount
+exclude_columns: [Email]
+```
+
+Rows start at 1. By default the first row gives the headers and data starts
+on the next row. The column range uses uppercase A1 columns. Exclusions
+match original headers exactly within that range, before aliases and
+normalization. A missing excluded header stops the load. Aliases must still
+produce distinct normalized names. A header-only tab creates an empty table
+with text columns.
