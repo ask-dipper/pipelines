@@ -115,6 +115,14 @@ def _manifest_table(name: str, spec: SqlTable, relation: str) -> windowed.Table:
     return windowed.Table(name, spec.primary_key, spec.window_column, about)
 
 
+def _required_keys(table: sa.Table, keys: tuple[str, ...]) -> sa.Table:
+    """Match dlt's primary key hint before it compares the frozen schema."""
+    for key in keys:
+        if key in table.c:
+            table.c[key].nullable = False
+    return table
+
+
 def read_tables(
     database: Database,
     tables: Mapping[str, SqlTable],
@@ -149,6 +157,9 @@ def read_tables(
         # dlt's own default warns that this setting is deprecated.
         detect_precision_hints=None,
         defer_table_reflect=True,
+        table_adapter_callback=lambda table: _required_keys(
+            table, tables[table.name].primary_key
+        ),
         query_adapter_callback=adapt,
         type_adapter_callback=type_adapter,
     )
@@ -182,6 +193,9 @@ def _key_listing(database: Database, name: str, spec: SqlTable) -> DltResource:
             table=name,
             schema=database.schema,
             included_columns=list(spec.primary_key),
+            table_adapter_callback=lambda table: _required_keys(
+                table, spec.primary_key
+            ),
             query_adapter_callback=_distinct,
             chunk_size=CHUNK_SIZE,
             reflection_level="full_with_precision",

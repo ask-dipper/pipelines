@@ -51,6 +51,8 @@ from (values ('o101', 0), ('o101', 1), ('o102', 2)) as lines(parent, idx);
 create table RAW_SCHEMA.orders__packages as
 select cast(701 as bigint) as package_id, cast(1 as bigint) as package_type_id,
     'Box' as package_def_identifier__name,
+    'Parcel-701' as tracking_number, 'FedEx' as carrier,
+    cast('2026-01-02 17:00:00+00' as {TS}) as ship_date,
     'C101' as carton_id, cast(555 as bigint) as ucc128,
     cast(10 as {DEC}) as length, cast(8 as {DEC}) as width,
     cast(4 as {DEC}) as height, cast(1.5 as {DEC}) as weight, false as cod,
