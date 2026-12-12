@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Pipe checks and loads remove echoed credentials before shortening error
+  messages, including JSON escapes. Upgrade step: none.
 - Compose mounts the source settings private key only in ingestion and its
   runs. Upgrade step: for an [encrypted settings folder](docs/encrypted-source-settings.md)
   set `SOURCE_SETTINGS_KEY_HOST_PATH` to the separate private file and recreate

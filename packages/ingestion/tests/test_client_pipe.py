@@ -82,6 +82,13 @@ def test_redact_hides_a_secrets_url_encoded_spellings() -> None:
     assert redact("k=ab%2Bcd%2Fef%3D%3D", [secret]) == "k=***"
 
 
+def test_redaction_covers_json_strings_before_they_reach_code_or_errors() -> None:
+    secret = 'Café"\nmenu'
+    for quoted in (r"Caf\u00e9\"\nmenu", r"Café\"\nmenu"):
+        assert redact(quoted, [secret]) == "***"
+        assert redact_bytes(quoted.encode(), [secret]) == b"***"
+
+
 def test_redact_bytes_hides_every_spelling_of_a_secret() -> None:
     secret = "a b+c"
     assert redact_bytes(
