@@ -1,7 +1,7 @@
 """Conventions every kit source shares: settings file and destination.
 
 A source named ``<source>`` is enabled by listing it in client.yaml.
-Its credentials and plain settings live in one JSON object at
+Its credentials and settings live in one plain or encrypted JSON object at
 ``<secrets root>/<source>.json``. The local target loads
 ``<state root>/<source>/local/<source>.duckdb``, which local dbt attaches
 (ADR 0029); development and production load the client's serving warehouse,
@@ -12,13 +12,11 @@ CI uses fixtures only.
 """
 
 import hashlib
-import json
 import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import cast
 
 import dlt
 from analytics_client_config import (
@@ -39,6 +37,7 @@ from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.ducklake_storage import BucketDestination, dlt_storage
 from analytics_ingestion.kit.progress import ProgressLog
+from analytics_ingestion.kit.source_encryption import KEY_PATH, read_file
 
 STATE_ROOT = "/var/lib/analytics/ingestion"
 SECRETS_ROOT = "/run/secrets/sources"
@@ -116,16 +115,7 @@ def settings_path(env: Mapping[str, str], source: str) -> Path:
 
 def read_settings(env: Mapping[str, str], source: str) -> dict[str, object]:
     """Parse the source's settings file; errors name the file, never its content."""
-    path = settings_path(env, source)
-    try:
-        value = cast(object, json.loads(path.read_text()))
-    except OSError:
-        raise ValueError(f"{path} must be a readable settings file") from None
-    except ValueError:
-        raise ValueError(f"{path} must contain a JSON object") from None
-    if not isinstance(value, dict):
-        raise ValueError(f"{path} must contain a JSON object")
-    return cast(dict[str, object], value)
+    return read_file(settings_path(env, source), env.get(KEY_PATH, "").strip())
 
 
 @dataclass(frozen=True)

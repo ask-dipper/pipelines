@@ -278,7 +278,9 @@ schema or local file, neither moves it.
 `tests/fixtures/contract.json` is ingestion's part of the repository's
 `contract.json`: the coverage relation, the tagged jobs with their run
 settings, each source's settings file and, under `secrets_folder.forms`, the
-form for each file a person may fill in. `tests/test_contract.py` keeps it
+form for each file a person may fill in. `secrets_folder.encryption`
+describes the [encrypted representation](../../docs/encrypted-source-settings.md)
+of the same settings. `tests/test_contract.py` keeps it
 equal to the code. After a deliberate change, review the diff and regenerate:
 
 ```sh

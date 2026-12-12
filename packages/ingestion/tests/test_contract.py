@@ -54,6 +54,7 @@ from analytics_ingestion.kit.dagster import (
     TIME_SETTING,
 )
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
+from analytics_ingestion.kit.source_encryption import encryption_contract
 from analytics_ingestion.registry import default_registry
 from tests.source_environment import (
     EXTENSIV_CONNECTION,
@@ -423,6 +424,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
         "secrets_folder": {
             "variable": SECRETS_ROOT_VARIABLE,
             "default": SECRETS_ROOT,
+            "encryption": encryption_contract(),
             "files": files,
             "forms": {
                 f"{name}.json": form.record()
