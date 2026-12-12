@@ -19,6 +19,10 @@ first whether an upgrade needs any step.
   each pipe's approved hosts](docs/encrypted-source-settings.md#confirm-custom-pipe-hosts)
   and pin the matching writer and contract. Library keys keep their format.
 
+- Breaking: ingestion uses simplejson and stops an older incremental pipe
+  before an ambiguous append can repeat rows. Upgrade step: [check the
+  pipe's cursor and use a stable key with merge where needed](packages/ingestion/docs/pipes.md#upgrade-an-incremental-pipe).
+  New pipes and toolkit sources need no change.
 - Google Ads, Meta Ads, TikTok Ads, Klaviyo and VeraCore mask echoed
   credentials in their error messages. Upgrade step: none.
 - Pipe previews mask credentials echoed in sample values. Upgrade step: none.

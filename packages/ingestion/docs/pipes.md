@@ -100,6 +100,12 @@ resources:
   pipe's name may not be a toolkit source's or connector's, such as
   `shopify`, or start like a connection's, such as `bigquery_goodday`, and a
   check refuses such a name too. Pipes publish no coverage.
+- **First load after switching JSON readers.** A cursor can hold hashes of
+  the rows at its last value. The JSON spelling of a number can change
+  those hashes. The first load checks the saved cursor before appending.
+  New pipes and existing ones with the same text, integer or boolean primary
+  key can continue. For an older incremental append without a stable key,
+  follow [the cursor upgrade steps](#upgrade-an-incremental-pipe).
 - **Why a pipe's run failed.** A failed check or load says the step and
   resource, and for a refused request its method, address, HTTP status and
   the start of the response, in the failure's message and as its metadata
@@ -107,3 +113,25 @@ resources:
   secret replaced before shortening the text, including JSON strings and
   URL or form encodings
   ([ADR 0056](../../../docs/adrs/0056-say-why-a-pipes-run-failed.md)).
+
+## Upgrade an incremental pipe
+
+Before changing images, pause scheduled loads for the affected pipe. Keep
+a protected backup of the warehouse and the pipe's state together. Rehearse
+on an isolated copy, including a repeated page at the last cursor value.
+
+If the old cursor used entire rows or floating-point keys, choose a stable
+identifier that is unique for each record, including across pages. Set both
+`primary_key` and `write_disposition: merge` on the resource. For example,
+use `primary_key: id` when the API's ID uniquely identifies a ticket. Adding
+a key while still appending can repeat records already loaded.
+
+The first load refuses an ambiguous append before writing its rows. If
+there is no reliable key, keep that pipe paused and plan a verified rebuild
+from its history. Do not discard the cursor or switch to replace to clear
+the error. A draft check uses fresh state and cannot verify the old cursor.
+
+Verify row counts, uniqueness and the next cursor on the copy, including
+a late record at the boundary. After the upgrade repeat the checks before
+resuming the schedule. To roll back, restore the matching state and data
+together with the old image.

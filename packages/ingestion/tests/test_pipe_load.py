@@ -10,12 +10,15 @@ from analytics_client_config.pipe_repository import PipeFileError
 from dulwich import porcelain
 
 from analytics_ingestion.client_pipes.load import LoadFailed, load_pipe
+from analytics_ingestion.client_pipes.pipe import parse_pipe
+from analytics_ingestion.client_pipes.source import pipe_source
 from analytics_ingestion.defs.client_pipes import build_definitions
 from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
     TIME_SETTING,
 )
+from analytics_ingestion.kit.runtime import target
 from tests.client_files import client
 from tests.duckdb_reads import raw_count
 from tests.pipe_fakes import PIPE, TOKEN, FakeApi, client_repo, commit
@@ -70,6 +73,73 @@ def test_a_load_keeps_its_rows_and_state_from_run_to_run(
     assert raw_count(_database(tmp_path), "raw_helpdesk.tickets") == 300
     state = [p for p in (tmp_path / "state/helpdesk/local").iterdir() if p.is_dir()]
     assert len(state) == 1
+
+
+INCREMENTAL = PIPE.replace(
+    "data_selector: data",
+    "data_selector: data, incremental: {cursor_path: id, initial_value: 0}",
+)
+UNKEYED = INCREMENTAL.replace("resource_defaults: {primary_key: id}", "")
+
+
+def _before_json_change(env: dict[str, str], text: str) -> None:
+    pipe = parse_pipe("helpdesk", text)
+    where = target(env, pipe.name)
+    dataset = "raw_helpdesk"
+    pipeline = where.pipeline(where.pipeline_name(dataset, "api.example.com"), dataset)
+    _ = pipeline.run(pipe_source(pipe, {"api_token": TOKEN}))
+
+
+def test_an_old_row_hash_needs_a_safe_first_load_after_changing_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = FakeApi(rows=3).install(monkeypatch)
+    env, repo = _environment(tmp_path, UNKEYED)
+    # Seed a persisted cursor with row hashes, as a load before the new reader did.
+    _before_json_change(env, UNKEYED)
+
+    _ = FakeApi(rows=4).install(monkeypatch)
+    with pytest.raises(LoadFailed, match="primary key"):
+        _ = load_pipe(env, "helpdesk")
+    assert raw_count(_database(tmp_path), "raw_helpdesk.tickets") == 3
+
+    # Starting to hash just the key while still appending cannot match the old row hash.
+    _ = commit(repo, {"pipes/helpdesk.yaml": INCREMENTAL})
+    with pytest.raises(LoadFailed, match="primary key"):
+        _ = load_pipe(env, "helpdesk")
+    assert raw_count(_database(tmp_path), "raw_helpdesk.tickets") == 3
+
+    fixed = INCREMENTAL.replace(
+        "primary_key: id", "primary_key: id, write_disposition: merge"
+    )
+    _ = commit(repo, {"pipes/helpdesk.yaml": fixed})
+    _ = load_pipe(env, "helpdesk")
+    assert raw_count(_database(tmp_path), "raw_helpdesk.tickets") == 4
+
+
+def test_an_unchanged_integer_key_resumes_the_old_cursor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = FakeApi(rows=3).install(monkeypatch)
+    env, _repo = _environment(tmp_path, INCREMENTAL)
+    _before_json_change(env, INCREMENTAL)
+
+    _ = FakeApi(rows=4).install(monkeypatch)
+    _ = load_pipe(env, "helpdesk")
+    assert raw_count(_database(tmp_path), "raw_helpdesk.tickets") == 4
+
+
+def test_a_new_pipe_can_append_at_a_cursor_without_a_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = FakeApi(rows=3).install(monkeypatch)
+    env, _repo = _environment(tmp_path, UNKEYED)
+
+    _ = load_pipe(env, "helpdesk")
+    _ = FakeApi(rows=4).install(monkeypatch)
+    _ = load_pipe(env, "helpdesk")
+
+    assert raw_count(_database(tmp_path), "raw_helpdesk.tickets") == 4
 
 
 def test_each_run_reads_the_version_published_then(
