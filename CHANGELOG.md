@@ -14,7 +14,7 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
-- VeraCore retries dated order requests in smaller ranges when the server
+- Fix: VeraCore retries dated order requests in smaller ranges when the server
   reports an execution timeout. Persistent timeouts still fail the load.
   Upgrade step: none.
 

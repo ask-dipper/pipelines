@@ -151,11 +151,14 @@ def test_order_timeouts_fail_when_no_more_splits_are_allowed(
     tmp_path: Path, throttled_adapter: ThrottledAdapter, unprocessed: bool
 ) -> None:
     veracore = FakeVeraCore().install(throttled_adapter)
-    veracore.errors["api/Orders"] = [TIMEOUT] if unprocessed else [None] + [TIMEOUT] * 8
+    # A successful first half must not reset the budget for its sibling.
+    veracore.errors["api/Orders"] = (
+        [TIMEOUT] if unprocessed else [None, TIMEOUT, None] + [TIMEOUT] * 7
+    )
 
     with pytest.raises(PipelineStepFailed, match="Execution Timeout Expired"):
         _ = load(VERACORE, environment(tmp_path), (START, END), ["orders"])
-    assert len(veracore.asked("api/Orders")) == (1 if unprocessed else 9)
+    assert len(veracore.asked("api/Orders")) == (1 if unprocessed else 10)
 
 
 def test_a_window_of_orders_over_the_cap_is_halved(
