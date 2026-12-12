@@ -96,7 +96,7 @@ def test_multi_box_repeats_do_not_multiply_partial_cancellations() -> None:
     other = {**shipment, "ShipTo": {"City": "Denver"}}
     order: dict[str, object] = {
         "CurrentOrderStatus": "Canceled",
-        "Shipments": [shipment, shipment, other],
+        "Shipments": [shipment, {**shipment, "ShippingUnits": [unit]}, shipment, other],
     }
     assert [(p["ship_to_city"], p["quantity_ordered"]) for p in products(order)] == [
         ("Austin", 2),

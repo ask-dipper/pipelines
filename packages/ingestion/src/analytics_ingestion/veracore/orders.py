@@ -89,15 +89,17 @@ def products(order: Record) -> list[Record]:
     """One row per product of each offer of each shipping unit of ``order``.
     An offer VeraCore lists no product for is its own product."""
     rows: list[Record] = []
-    for shipment_number, shipment in enumerate(
-        _distinct(entries(order, ("Shipments",))), 1
-    ):
+    shipments = [
+        {**shipment, "ShippingUnits": _distinct(entries(shipment, ("ShippingUnits",)))}
+        for shipment in entries(order, ("Shipments",))
+    ]
+    for shipment_number, shipment in enumerate(_distinct(shipments), 1):
         ship_to = json_object(shipment.get("ShipTo")) or {}
         place: Record = {
             "shipment_number": shipment_number,
             **{f"ship_to_{name}": ship_to.get(_PASCAL[name]) for name in _SHIP_TO},
         }
-        units = _distinct(entries(shipment, ("ShippingUnits",)))
+        units = entries(shipment, ("ShippingUnits",))
         for unit_number, unit in enumerate(units, 1):
             asked: Record = {
                 **place,
