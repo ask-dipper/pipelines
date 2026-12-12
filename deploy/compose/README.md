@@ -300,7 +300,10 @@ nightly run on `main`. It also runs by itself:
 It starts a stack on the previous release's images, building them from that
 release's commit if they don't exist, and loads made-up Shopify orders from a
 fixture on the stack's network into a local DuckLake. Then it restarts the
-same volumes on images built from the checkout as it is. It passes when
+same volumes on images built from the checkout as it is. Both the upgrade
+and storage rehearsals build the client image from the pinned toolkit first.
+Compose reuses that image during the snapshot so build logs cannot enter
+the JSON used to compare the rows. The upgrade rehearsal passes when
 `raw_upgrade` finishes without help, every raw table loaded before the
 upgrade is under the source's current raw schema with the same columns and
 values, a load and a dbt build succeed, and no run failed. Each run uses its own Compose project, `<project>-upgrade-<pid>`, and removes
