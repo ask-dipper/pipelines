@@ -17,7 +17,12 @@ from analytics_ingestion.defs.lake_maintenance import (
     run_limits,
 )
 from analytics_ingestion.kit.dagster import BACKGROUND_PRIORITY, NIGHTLY_HOUR
-from analytics_ingestion.kit.lake_maintenance import MARGIN, Maintained, settle_period
+from analytics_ingestion.kit.lake_maintenance import (
+    MARGIN,
+    Maintained,
+    Vacuumed,
+    settle_period,
+)
 from analytics_ingestion.kit.partitioned_schedules import WEEKLY_MAX_RUNTIME
 from tests.test_kit import DUCKLAKE
 
@@ -137,8 +142,15 @@ def test_a_run_keeps_the_days_client_yaml_names_and_reports_what_it_deleted(
         limits = run_limits(loaded.get_repository_def(), context.instance)
         return settle_period(limits)
 
+    vacuumed_calls: list[bool] = []
+
+    def vacuum_ducklake(_: object, *, full: bool) -> Vacuumed:
+        vacuumed_calls.append(full)
+        return Vacuumed(full=3, analyzed=4)
+
     monkeypatch.setattr(lake_maintenance, "maintain", maintain)
     monkeypatch.setattr(lake_maintenance, "settle_for", settle_for)
+    monkeypatch.setattr(lake_maintenance, "vacuum_ducklake", vacuum_ducklake)
     job = loaded.resolve_job_def(JOB_NAME)
 
     with dg.instance_for_test(overrides=MONITORED) as instance:
@@ -146,6 +158,7 @@ def test_a_run_keeps_the_days_client_yaml_names_and_reports_what_it_deleted(
 
     # A weekly audit's day is the longest limit here, past the instance's.
     assert kept == [(30, WEEKLY_MAX_RUNTIME + MARGIN)]
+    assert vacuumed_calls == [True]
     [materialized] = [
         event
         for event in result.all_events
@@ -158,6 +171,8 @@ def test_a_run_keeps_the_days_client_yaml_names_and_reports_what_it_deleted(
         "snapshots_expired": 120,
         "files_deleted": 7,
         "orphaned_files_deleted": 1,
+        "catalog_tables_vacuumed_full": 3,
+        "catalog_tables_analyzed": 4,
     }
 
 
