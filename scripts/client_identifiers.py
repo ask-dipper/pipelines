@@ -8,7 +8,7 @@ guards. A short identifier's hash can be guessed; the list keeps names out of
 search results and casual reading, not out of reach of a determined reader.
 
 A file names a client when some run of letters and digits in it, lowercased,
-contains a listed identifier: `LOLAPA` contains `lola`. Only tracked text files
+contains a listed identifier: `ACMEPA` contains `acme`. Only tracked text files
 are read.
 
 Add an identifier with `python3 scripts/client_identifiers.py --add`, which
