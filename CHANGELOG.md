@@ -14,6 +14,10 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- VeraCore retries dated order requests in smaller ranges when the server
+  reports an execution timeout. Persistent timeouts still fail the load.
+  Upgrade step: none.
+
 - Repeated SQL loads now keep configured keys non-nullable even when the source reports them as nullable. Upgrade step: none.
 - The ingestion code location loads its definitions faster, so a reload
   after a `client.yaml` change answers sooner. Checking whether a pipe was
