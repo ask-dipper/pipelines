@@ -261,6 +261,11 @@ sources:
   - name: orders__packages
     description: 'The packages each order shipped in, replaced with its order. A shipped order Extensiv lists without packages has none.'
     columns:
+    - name: carrier
+      config:
+        meta: {pii: false}
+      description: 'Carrier for this package.'
+      data_type: text
     - name: carton_id
       config:
         meta: {pii: false}
@@ -301,6 +306,16 @@ sources:
         meta: {pii: false}
       description: 'Package type ID.'
       data_type: bigint
+    - name: ship_date
+      config:
+        meta: {pii: false}
+      description: 'When this package shipped. In UTC.'
+      data_type: timestamp with time zone
+    - name: tracking_number
+      config:
+        meta: {pii: false}
+      description: 'Tracking number for this package.'
+      data_type: text
     - name: ucc128
       config:
         meta: {pii: false}

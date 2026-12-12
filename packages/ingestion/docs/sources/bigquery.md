@@ -117,3 +117,5 @@ A table taken out of `tables` stops loading and keeps its table in
 `raw_bigquery_<connection>`. `source_table_drop` deletes it, with the listing of its
 keys, named `bigquery.<connection>.<table>`: see
 [client configuration](../client-configuration.md).
+
+Configured primary keys must contain values. Even if the source reports a key as nullable, the loader treats it as required on every read, including key snapshots.

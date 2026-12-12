@@ -55,6 +55,7 @@
   "source.analytics_toolkit.extensiv.orders__packages": [
     "_dlt_list_idx",
     "_dlt_parent_id",
+    "carrier",
     "carton_id",
     "cod",
     "create_date",
@@ -63,6 +64,8 @@
     "package_def_identifier__name",
     "package_id",
     "package_type_id",
+    "ship_date",
+    "tracking_number",
     "ucc128",
     "weight",
     "width"
