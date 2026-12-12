@@ -15,7 +15,12 @@ first whether an upgrade needs any step.
 ## Unreleased
 
 - Repeated SQL loads now keep configured keys non-nullable even when the source reports them as nullable. Upgrade step: none.
-
+- The ingestion code location loads its definitions faster, so a reload
+  after a `client.yaml` change answers sooner. Checking whether a pipe was
+  ever published walked the client repository's whole git history once
+  per source with a schema rename, about 1.4 seconds each on a client with
+  350 commits and growing with every commit. It now walks the history once
+  per HEAD and answers every pipe name from that walk. Upgrade step: none.
 - VeraCore's `inventory_balances` keeps one copy of the stock report per
   day instead of only the last read. Each row carries `_snapshot_date`, the
   day it was read in the reporting time zone, and a later read of the same
