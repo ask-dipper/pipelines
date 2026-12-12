@@ -36,7 +36,8 @@ from analytics_client_config import (
     raw_dataset_name,
     renames_for_source,
 )
-from dlt.common.schema.typing import TTableSchemaColumns
+from dlt.common.schema.typing import LOADS_TABLE_NAME, TTableSchemaColumns
+from dlt.common.schema.utils import loads_table
 
 import analytics_ingestion.shopify
 from analytics_ingestion.declared_columns import DECLARED as BY_SOURCE
@@ -77,6 +78,10 @@ def _grouped() -> dict[str, Schema]:
         group = groups.setdefault(SNAPSHOT_GROUP.get(source, source), {})
         assert not set(group) & set(tables), f"{source} repeats a table"
         group.update(tables)
+    # Inventory staging also reads the loader's completion time.
+    columns = loads_table().get("columns")
+    assert columns
+    groups["shopify_inventory"][LOADS_TABLE_NAME] = columns
     return {group: schema(tables) for group, tables in groups.items()}
 
 

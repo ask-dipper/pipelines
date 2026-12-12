@@ -308,6 +308,15 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
+  - name: snapshot_at
+    data_type: timestamp
+    description: 'UTC time the loader recorded completion of this stock batch, not the last change in Shopify. Null if the load record is missing.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
   - name: updated_at
     data_type: timestamp
     description: 'UTC instant Shopify last changed the inventory level.'

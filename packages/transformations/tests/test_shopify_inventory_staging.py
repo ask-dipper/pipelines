@@ -51,16 +51,30 @@ INVENTORY: Rows = {
     "inventory_items__country_harmonized_system_codes": [
         child("inventory_item_id", ITEM, position=1, country_code="US")
     ],
+    "_dlt_loads": [
+        {"load_id": "levels", "inserted_at": at(8), "status": 0},
+        {"load_id": "locations", "inserted_at": at(10), "status": 0},
+    ],
     "inventory_levels": [
         record(
             "inventory_level_id",
             LEVEL,
+            _dlt_load_id="levels",
             updated_at=at(6),
             inventory_item_id=ITEM,
             location_id=WAREHOUSE,
             available_quantity=-2,
             on_hand_quantity=-2,
-        )
+        ),
+        record(
+            "inventory_level_id",
+            "other-level",
+            _dlt_load_id="missing",
+            updated_at=at(7),
+            inventory_item_id=ITEM,
+            location_id=CLOSED,
+            available_quantity=0,
+        ),
     ],
     "inventory_transfers": [
         record(
@@ -160,9 +174,13 @@ def test_inventory_records_and_their_children_come_through_as_raw_holds_them(
     ) == [(WAREHOUSE, "Main warehouse", utc(5))]
     # Stock can be negative; staging keeps it as read.
     assert staged(
-        "select inventory_item_id, location_id, available_quantity, updated_at "
-        "from {schema}.stg_shopify_inventory__inventory_levels"
-    ) == [(ITEM, WAREHOUSE, -2, utc(6))]
+        "select inventory_item_id, location_id, available_quantity, updated_at, "
+        "snapshot_at from {schema}.stg_shopify_inventory__inventory_levels "
+        "order by location_id"
+    ) == [
+        (ITEM, WAREHOUSE, -2, utc(6), utc(8)),
+        (ITEM, CLOSED, 0, utc(7), None),
+    ]
     assert staged(
         "select country_code, code_position from "
         "{schema}.stg_shopify_inventory__inventory_item_country_codes"

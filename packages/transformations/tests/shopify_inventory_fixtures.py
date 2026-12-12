@@ -43,7 +43,13 @@ INVENTORY_TABLES: dict[str, dict[str, str]] = {
         "country_code": "varchar",
         "harmonized_system_code": "varchar",
     },
+    "_dlt_loads": {
+        "load_id": "varchar",
+        "inserted_at": "timestamptz",
+        "status": "integer",
+    },
     "inventory_levels": {
+        "_dlt_load_id": "varchar",
         "shop_id": "varchar",
         "inventory_level_id": "varchar",
         "updated_at": "timestamptz",

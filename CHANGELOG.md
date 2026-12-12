@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Shopify inventory levels now include `snapshot_at`, the UTC time the stock
+  batch finished loading. Upgrade step: rebuild staging; no reload is needed.
 - DuckLake maintenance now expires snapshots in bounded batches, raises Postgres
   `max_locks_per_transaction` to 512 in `deploy/compose/ducklake.yaml`, vacuums
   the Postgres catalog after expiry (using `VACUUM (FULL, ANALYZE)` with a

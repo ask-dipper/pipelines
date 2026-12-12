@@ -1,10 +1,21 @@
 with records as (
     select * from {{ source('shopify_inventory', 'inventory_levels') }}
+),
+
+-- A later load may have refreshed only other tables in this dataset.
+loads as (
+    select
+        load_id,
+        max(inserted_at) as inserted_at
+    from {{ source('shopify_inventory', '_dlt_loads') }}
+    where status = 0
+    group by load_id
 )
 
 select
     records.shop_id,
     records.inventory_level_id,
+    {{ utc_timestamp('loads.inserted_at') }} as snapshot_at,
     {{ utc_timestamp('records.updated_at') }} as updated_at,
     records.inventory_item_id,
     records.location_id,
@@ -31,3 +42,4 @@ select
     {{ utc_timestamp('records.safety_stock_updated_at') }}
         as safety_stock_updated_at
 from records
+left join loads on records._dlt_load_id = loads.load_id

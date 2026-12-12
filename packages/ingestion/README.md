@@ -299,7 +299,9 @@ are in `client.yaml`, not in the files.
 ## Raw schema snapshots
 
 `tests/fixtures/raw_schema/<source>.json` lists every raw table a source
-declares, with each column's dlt type and nullability. Every Shopify source
+declares, with each column's dlt type and nullability. Shopify inventory
+also includes dlt's own `_dlt_loads` schema because staging reads the time
+of each completed batch. Every Shopify source
 (from each model module's `TABLES`) and Loop Returns have one;
 `tests/test_raw_schema.py` builds each from
 `analytics_ingestion.declared_columns`, keeps it equal to the declarations and

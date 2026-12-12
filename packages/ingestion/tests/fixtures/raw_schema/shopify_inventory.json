@@ -1,4 +1,32 @@
 {
+  "_dlt_loads": {
+    "inserted_at": {
+      "data_type": "timestamp",
+      "description": "Timestamp when the load was completed",
+      "nullable": false
+    },
+    "load_id": {
+      "data_type": "text",
+      "description": "Unique identifier of the load operation",
+      "nullable": false,
+      "precision": 64
+    },
+    "schema_name": {
+      "data_type": "text",
+      "description": "Name of the schema associated with this load",
+      "nullable": true
+    },
+    "schema_version_hash": {
+      "data_type": "text",
+      "description": "Hash of the schema version used during this load",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "bigint",
+      "description": "Status of the load operation (0 = success)",
+      "nullable": false
+    }
+  },
   "inventory_items": {
     "country_code_of_origin": {
       "data_type": "text",

@@ -6195,6 +6195,10 @@
             "type": "varchar"
           },
           {
+            "name": "snapshot_at",
+            "type": "timestamp"
+          },
+          {
             "name": "updated_at",
             "type": "timestamp"
           },
