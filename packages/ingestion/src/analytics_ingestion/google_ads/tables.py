@@ -203,6 +203,10 @@ def _report(
 CAMPAIGN_KEY: Fields = {
     "campaign_id": ("campaign.id", "Campaign of the row; merge key."),
 }
+AD_KEY: Fields = {
+    "ad_group_id": ("ad_group.id", "Ad group of the ad; merge key."),
+    "ad_id": ("ad_group_ad.ad.id", "Ad of the row; merge key."),
+}
 REPORTS: dict[str, Query] = {
     "campaign_daily": _report(
         "campaign",
@@ -212,12 +216,20 @@ REPORTS: dict[str, Query] = {
     ),
     "ad_daily": _report(
         "ad_group_ad",
-        {
-            "ad_group_id": ("ad_group.id", "Ad group of the ad; merge key."),
-            "ad_id": ("ad_group_ad.ad.id", "Ad of the row; merge key."),
-        },
+        AD_KEY,
         "Daily performance by ad; Performance Max has no ad rows, so it does not "
         "add up to campaign_daily.",
+    ),
+    "ad_network_daily": _report(
+        "ad_group_ad",
+        {
+            **AD_KEY,
+            "ad_network_type": (
+                "segments.ad_network_type",
+                "Serving network, such as SEARCH or CONTENT; merge key.",
+            ),
+        },
+        "Daily performance by ad and serving network, excluding Performance Max.",
     ),
     "shopping_product_daily": replace(
         _report(

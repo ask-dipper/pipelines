@@ -100,7 +100,7 @@ models:
       meta: {pii: false}
   - name: attribution_window
     data_type: varchar
-    description: 'Accrual attribution window in days, such as 1 or 7; lifetime for cash rows.'
+    description: 'Accrual attribution window in days, such as 1 or 7; lifetime for cash and unlimited accrual.'
     config:
       meta: {pii: false}
     data_tests:
@@ -157,3 +157,33 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
+  - name: category
+    data_type: varchar
+    description: "Northbeam marketing category."
+    config:
+      meta: {pii: false}
+  - name: platform_group
+    data_type: varchar
+    description: "Northbeam platform grouping."
+    config:
+      meta: {pii: false}
+  - name: revenue_source
+    data_type: varchar
+    description: "Northbeam revenue source."
+    config:
+      meta: {pii: false}
+  - name: targeting
+    data_type: varchar
+    description: "Northbeam targeting group."
+    config:
+      meta: {pii: false}
+  - name: returning_attributed_orders
+    data_type: decimal(38, 9)
+    description: "Orders from returning customers, including fractional credit."
+    config:
+      meta: {pii: false}
+  - name: returning_revenue_amount
+    data_type: decimal(38, 9)
+    description: "Revenue from returning customers in account currency for this accounting mode."
+    config:
+      meta: {pii: false}

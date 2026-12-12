@@ -1,20 +1,27 @@
-# Loop Returns headers
+# Loop Returns headers and lines
 `analytics_ingestion.loop_returns` is the reference windowed source
 ([ADR 0058](../../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md)).
 The code location registers it when `client.yaml` lists `loop_returns`.
 
 ## What it loads
 
-One table, `returns`, in the dataset `raw_loop_returns`. It holds the
+The `returns` table in `raw_loop_returns` holds the
 shop, return and Shopify order IDs, state, created and updated times,
 currency and six exact-decimal amounts. Each row keeps only those header
 fields, the columns `source.RETURNS` declares (a `kit.rest.TableSpec`):
-customer, address, tracking and return-line fields are never loaded. A
+customer, address, tracking and free-text comments are never loaded. A
 record without its IDs, state, times or currency fails the read before
 anything loads. Loop writes a value it does not have, such as an amount, as
 `""` or `N/A`; both load as null. A value of another type, such as an
 amount that is not a number, fails the load. Keep the dataset separate from
 any wider returns table.
+
+The same response supplies `returns__return_lines` and `returns__exchange_lines`.
+Staging joins each to its parent for shop, return, order and currency. The
+line key within a return is `line_item_id` or `exchange_id`; a missing or
+duplicate identifier fails the read. Each merge replaces both lists, so a
+removed line disappears without another API request. A line refund and its
+header total are different views of the same money; never sum both.
 
 ## How it reads
 

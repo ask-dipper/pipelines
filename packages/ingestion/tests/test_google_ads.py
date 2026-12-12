@@ -1,8 +1,8 @@
-"""Google Ads reads one window of report days and every snapshot table,
-against an offline fake of REST v26 behind dlt's own HTTP session."""
+"""Google Ads window and snapshot tests against an offline fake of REST v26."""
 
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -271,8 +271,8 @@ def test_a_window_reads_every_snapshot_table_and_each_reports_days(
     assert report["ads_rows"] == 1
     # 1 to 4 November, end excluded, is three days.
     assert report["campaign_daily_rows"] == 3
-    for query in REPORTS.values():
-        assert google.windows(query.resource) == [("2026-11-01", "2026-11-03")]
+    for key, n in Counter(q.resource for q in REPORTS.values()).items():
+        assert google.windows(key) == [("2026-11-01", "2026-11-03")] * n
     first = google.requests[0]
     assert first.method == "POST"
     assert urlsplit(first.url or "").hostname == HOST
@@ -398,7 +398,7 @@ def test_every_report_selects_its_key_and_metrics(
     tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
     def report(resource: str, start: date, _end: date) -> list[Row]:
-        day = {"date": start.isoformat()}
+        day = {"date": start.isoformat(), "adNetworkType": "SEARCH"}
         common: Row = {"segments": day, "metrics": metrics("10")}
         answers: dict[str, list[Row]] = {
             "ad_group_ad": [
@@ -521,8 +521,8 @@ def test_rate_limits_are_retried_with_a_timeout(
     report = read(env)
 
     assert report["campaigns_rows"] == 0
-    # One retry, then four snapshot tables and five reports.
-    assert len(google.timeouts) == 10
+    # One retry in addition to one request per table.
+    assert len(google.timeouts) == len(TABLES) + 1
     assert all(timeout is not None for timeout in google.timeouts)
 
 

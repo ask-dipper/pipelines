@@ -13,6 +13,7 @@ from tests.model_build import Staging, rows
 REPORTS = (
     "campaign_daily",
     "ad_daily",
+    "ad_network_daily",
     "shopping_product_daily",
     "keyword_daily",
     "geo_daily",
@@ -65,6 +66,8 @@ create table raw_google_ads.campaign_daily as
 select {ACCOUNT}, '1' as campaign_id, {METRICS};
 create table raw_google_ads.ad_daily as
 select {ACCOUNT}, '11' as ad_group_id, '111' as ad_id, {METRICS};
+create table raw_google_ads.ad_network_daily as
+select *, 'SEARCH' as ad_network_type from raw_google_ads.ad_daily;
 create table raw_google_ads.shopping_product_daily as
 select * exclude (view_through_conversions) from (
     select {ACCOUNT}, '1' as campaign_id, 'sku-1' as product_item_id, {METRICS}
@@ -115,6 +118,10 @@ def test_text_becomes_typed_and_micros_become_amounts(
     # Conversions can be fractional; a count Google left out is unknown.
     metrics = (date(2026, 11, 18), 100, 3, Decimal("1.5"), Decimal("1.5"))
     metrics += (Decimal("42.25"), Decimal(2), Decimal(50))
+    assert rows(
+        raw,
+        "select ad_network_type from google_staging.stg_google_ads__ad_network_daily",
+    ) == [("SEARCH",)]
     for report in REPORTS:
         assert rows(
             raw,

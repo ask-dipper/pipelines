@@ -7,6 +7,7 @@ import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.veracore.orders import products
 from analytics_ingestion.veracore.source import source
 from tests.conftest import ThrottledAdapter
 from tests.source_environment import VERACORE_CONNECTION
@@ -85,6 +86,24 @@ def test_a_kit_lists_its_products_and_a_plain_offer_is_its_own(
     # Names, emails and comments never load.
     assert not {name for name in loaded if "name" in name or "email" in name}
     assert "comments" not in loaded
+
+
+def test_multi_box_repeats_do_not_multiply_partial_cancellations() -> None:
+    unit = {
+        "Items": [{"ID": "A", "QuantityOrdered": 2}, {"ID": "B", "QuantityOrdered": 0}]
+    }
+    shipment = {"ShippingUnits": [unit, unit], "ShipTo": {"City": "Austin"}}
+    other = {**shipment, "ShipTo": {"City": "Denver"}}
+    order: dict[str, object] = {
+        "CurrentOrderStatus": "Canceled",
+        "Shipments": [shipment, {**shipment, "ShippingUnits": [unit]}, shipment, other],
+    }
+    assert [(p["ship_to_city"], p["quantity_ordered"]) for p in products(order)] == [
+        ("Austin", 2),
+        ("Austin", 0),
+        ("Denver", 2),
+        ("Denver", 0),
+    ]
 
 
 def test_an_order_processed_later_replaces_its_unprocessed_row(

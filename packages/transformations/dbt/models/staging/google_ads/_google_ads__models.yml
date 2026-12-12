@@ -392,6 +392,102 @@ models:
     description: 'Conversions after an ad was shown but not clicked.'
     config:
       meta: {pii: false}
+- name: stg_google_ads__ad_network_daily
+  description: 'Daily performance by ad and serving network. Performance Max has no ad rows, so this does not add up to stg_google_ads__campaign_daily. Recent days change as Google revises them.'
+  config:
+    meta:
+      grain: One row per Google Ads ad group, ad, network and account day
+      key:
+      - ad_group_id
+      - ad_id
+      - ad_network_type
+      - report_date
+  data_tests:
+  - unique_combination:
+      name: google_ads_ad_network_daily_unique_key
+      arguments:
+        columns:
+        - ad_group_id
+        - ad_id
+        - ad_network_type
+        - report_date
+  columns:
+  - name: customer_id
+    data_type: varchar
+    description: 'Google Ads account the row belongs to; matches customer_id in stg_google_ads__customers.'
+    config:
+      meta: {pii: false}
+  - name: ad_group_id
+    data_type: varchar
+    description: 'Ad group of the ad.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad of the row; with ad_group_id matches stg_google_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: impressions
+    data_type: bigint
+    description: 'Times an ad was shown.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Clicks on an ad.'
+    config:
+      meta: {pii: false}
+  - name: cost_amount
+    data_type: decimal(38, 9)
+    description: 'Cost in the account currency (currency_code in stg_google_ads__customers). Google''s micros divided by 1,000,000.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: decimal(38, 9)
+    description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+    config:
+      meta: {pii: false}
+  - name: conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: all_conversions
+    data_type: decimal(38, 9)
+    description: 'All conversions, including those not counted for bidding.'
+    config:
+      meta: {pii: false}
+  - name: all_conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of all conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: view_through_conversions
+    data_type: bigint
+    description: 'Conversions after an ad was shown but not clicked.'
+    config:
+      meta: {pii: false}
+  - name: ad_network_type
+    data_type: varchar
+    description: "Serving network, such as SEARCH or CONTENT."
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
 - name: stg_google_ads__shopping_product_daily
   description: 'Daily Shopping and Performance Max performance by campaign and product. Recent days change as Google revises them.'
   config:

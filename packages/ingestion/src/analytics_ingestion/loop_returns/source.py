@@ -1,4 +1,4 @@
-"""Loop Returns headers for one window of update times (ADR 0058).
+"""Loop Returns headers and lines for one window of update times (ADR 0058).
 
 ``windowed(shop_id)`` is the source's public interface: its manifest,
 ``TABLES``, and ``kit.windowed.load``. It imports no orchestrator.
@@ -11,8 +11,8 @@ in-review returns out unless asked for them by state, one state a request;
 asking for each keeps a cancelled return from staying open in raw. dlt
 follows ``nextPageUrl``, retries, and merges rows on ``(shop_id,
 return_id)``, so a return changed again later lands once, at its latest
-state. A row keeps only the header columns declared below: customer,
-address, tracking and line data are dropped. Amounts load as exact
+state. The merge replaces both line lists. Customer,
+address, tracking and comment fields are dropped. Amounts load as exact
 decimals and times as UTC timestamps; a value of another type fails the
 load.
 
@@ -22,6 +22,7 @@ exclusive; merge makes the overlap harmless.
 
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
+from typing import cast
 
 import dlt
 from dlt.extract.source import DltSource
@@ -64,6 +65,48 @@ RETURNS = TableSpec(
         "currency",
     ),
     description="Loop return headers, each at its latest state, by update time.",
+    lists={"return_lines": ("line_items",), "exchange_lines": ("exchanges",)},
+    nested_required={
+        "return_lines": ("line_item_id",),
+        "exchange_lines": ("exchange_id",),
+    },
+    nested={
+        "return_lines": {
+            "line_item_id": ("text", "Loop line item identifier."),
+            "provider_line_item_id": (
+                "text",
+                "Shopify line item ID (from provider_line_item_id).",
+            ),
+            "product_id": ("text", "Store product ID."),
+            "variant_id": ("text", "Store variant ID."),
+            "sku": ("text", "Returned SKU."),
+            "title": ("text", "Product title."),
+            "price": ("decimal", "Unit price of the returned item."),
+            "discount": ("decimal", "Discount applied to the returned line."),
+            "tax": ("decimal", "Tax on the returned line."),
+            "refund": ("decimal", "Refund amount for the returned line."),
+            "returned_at": (
+                "timestamp",
+                "Timestamp when the line item was marked returned, UTC.",
+            ),
+            "exchange_variant": ("text", "Exchange variant identifier if exchanged."),
+            "return_reason": ("text", "Customer-selected return reason."),
+            "parent_return_reason": ("text", "Top-level return reason category."),
+            "barcode": ("text", "Item barcode."),
+        },
+        "exchange_lines": {
+            "exchange_id": ("text", "Loop exchange identifier."),
+            "product_id": ("text", "Replacement product ID."),
+            "variant_id": ("text", "Replacement variant ID."),
+            "sku": ("text", "Replacement SKU."),
+            "type": ("text", "Exchange item type (exchange, upsell, etc.)."),
+            "title": ("text", "Replacement product title."),
+            "price": ("decimal", "Price of the exchange item."),
+            "discount": ("decimal", "Discount on the exchange item."),
+            "tax": ("decimal", "Tax on the exchange item."),
+            "total": ("decimal", "Total for the exchange item."),
+        },
+    },
     fields={
         "shop_id": ("text", "Shopify store identifier the return belongs to."),
         "return_id": ("text", "Loop return identifier."),
@@ -136,15 +179,15 @@ def read(
                     "paginate": "true",
                     "pageSize": PAGE_SIZE,
                 },
-                _header(shop_id),
+                _return_row(shop_id),
             ),
         ],
     }
-    return rest_api_source(config, name=SOURCE, max_table_nesting=0)
+    return rest_api_source(config, name=SOURCE)
 
 
-def _header(shop_id: str) -> Callable[[object], Row]:
-    """A dlt map step: one return's header in ``shop_id``. Three fields take
+def _return_row(shop_id: str) -> Callable[[object], Row]:
+    """A dlt map step: a return and its lines in ``shop_id``. Three fields take
     their raw names, and a value Loop does not have loads as null."""
 
     def row(item: object) -> Row:
@@ -152,7 +195,7 @@ def _header(shop_id: str) -> Callable[[object], Row]:
             name: None if value in ABSENT else value
             for name, value in (json_object(item) or {}).items()
         }
-        return RETURNS.row(
+        result = RETURNS.row(
             record
             | {
                 "shop_id": shop_id,
@@ -161,5 +204,15 @@ def _header(shop_id: str) -> Callable[[object], Row]:
                 "return_state": record.get("state"),
             }
         )
+        for child, (key,) in RETURNS.nested_required.items():
+            seen: set[str] = set()
+            for line in cast(list[Row], result[child]):
+                for name, value in line.items():
+                    if value in ABSENT:
+                        line[name] = None
+                if line[key] is None or str(line[key]) in seen:
+                    raise ValueError(f"Loop returned missing or duplicate {key}")
+                seen.add(str(line[key]))
+        return result
 
     return row

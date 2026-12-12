@@ -31,6 +31,18 @@ def loaded(
     )
 
 
+@pytest.mark.parametrize(
+    ("field", "key"), [("line_items", "line_item_id"), ("exchanges", "exchange_id")]
+)
+def test_ambiguous_line_ids_fail_before_merge(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, field: str, key: str
+) -> None:
+    record = api_return("42", "2026-07-22T17:34:36+00:00")
+    record[field] = [{key: "1"}, {key: 1}]
+    with pytest.raises(PipelineStepFailed, match=key):
+        _ = loaded(tmp_path, throttled_adapter, record, "return_id")
+
+
 def test_header_keeps_natural_key_provider_order_and_exact_money(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:

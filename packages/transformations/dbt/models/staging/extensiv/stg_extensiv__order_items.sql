@@ -17,6 +17,7 @@ select
     items.item_identifier__sku as sku,
     items.read_only__unit_identifier__name as unit,
     items.qty as quantity,
+    items.allocated_primary_qty as allocated_primary_quantity,
     items.read_only__original_primary_qty as original_quantity,
     items.secondary_qty as secondary_quantity,
     items.read_only__fully_allocated as is_fully_allocated,
