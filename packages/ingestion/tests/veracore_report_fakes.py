@@ -14,7 +14,7 @@ Record = dict[str, object]
 STOCK: Record = {
     "Product ID": "BLANKET-1",
     "Product Description": "Blanket",
-    "Product Owner ID": "LOLA",
+    "Product Owner ID": "OWNER1",
     "Product Warehouse ID": "WHEAST",
     "Warehouse Description": "Pennsylvania",
     "Product Version ID": "LOT-7",

@@ -1,10 +1,13 @@
 """The repository and folder shared by pipe reads and ownership checks."""
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import PurePosixPath
 
+from dulwich.diff_tree import TreeChange
 from dulwich.errors import NotGitRepository
+from dulwich.objects import ObjectID
 from dulwich.objectspec import parse_commit
 from dulwich.repo import Repo
 
@@ -52,10 +55,39 @@ class PipeRepository:
         if not self.repository:
             return False
         path = self.path(name)
+        folder = str(path.parent)
         with self.open() as repo:
             try:
-                head = parse_commit(repo, "HEAD")
+                head = parse_commit(repo, "HEAD").id
             except KeyError:
                 return False
-            walker = repo.get_walker(include=[head.id], paths=[str(path).encode()])
-            return next(iter(walker), None) is not None
+        return str(path).encode() in _touched_paths(self.repository, folder, head)
+
+
+@lru_cache(maxsize=8)
+def _touched_paths(repository: str, folder: str, head: ObjectID) -> frozenset[bytes]:
+    """Every path under ``folder`` that ``head`` or one of its ancestors touched.
+
+    Walking the history is the slow part of loading the definitions, and it grows with
+    every commit, so it runs once per HEAD and answers every pipe name from that walk.
+    """
+    with Repo(repository) as repo:
+        walker = repo.get_walker(include=[head], paths=[folder.encode()])
+        return frozenset(
+            side.path
+            for entry in walker
+            for change in _flat(entry.changes())
+            for side in (change.old, change.new)
+            if side is not None
+        )
+
+
+def _flat(
+    changes: list[TreeChange] | list[list[TreeChange | None]],
+) -> Iterator[TreeChange]:
+    """A merge commit lists its changes per parent; any other commit lists them once."""
+    for change in changes:
+        if isinstance(change, TreeChange):
+            yield change
+        else:
+            yield from (item for item in change if item is not None)

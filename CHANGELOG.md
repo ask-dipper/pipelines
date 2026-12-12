@@ -14,8 +14,12 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
-- Google Sheets tabs support header aliases, excluded columns, a column range and custom header and data rows. Header-only tabs create empty text tables. Upgrade step: none.
-
+- The ingestion code location loads its definitions faster, so a reload
+  after a `client.yaml` change answers sooner. Checking whether a pipe was
+  ever published walked the client repository's whole git history once
+  per source with a schema rename, about 1.4 seconds each on a client with
+  350 commits and growing with every commit. It now walks the history once
+  per HEAD and answers every pipe name from that walk. Upgrade step: none.
 - VeraCore's `inventory_balances` keeps one copy of the stock report per
   day instead of only the last read. Each row carries `_snapshot_date`, the
   day it was read in the reporting time zone, and a later read of the same
@@ -27,6 +31,7 @@ first whether an upgrade needs any step.
   `_snapshot_date`; delete them from `raw_veracore_<name>.inventory_balances`
   (`where _snapshot_date is null`) after `raw_upgrade` adds the column.
   Other clients: none.
+- Google Sheets tabs support header aliases, excluded columns, a column range and custom header and data rows. Header-only tabs create empty text tables. Upgrade step: none.
 
 ## 6.0.0
 
