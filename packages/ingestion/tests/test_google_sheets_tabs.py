@@ -11,7 +11,7 @@ from analytics_ingestion.definitions import defs
 from analytics_ingestion.defs.google_sheets_tabs import JOB_NAME, job
 from tests.client_files import write_client
 from tests.conftest import ThrottledAdapter
-from tests.test_google_sheets import FakeSheets, FakeTab, environment, token_of
+from tests.google_sheets_fakes import FakeSheets, FakeTab, environment, token_of
 
 
 def run(spreadsheet_id: str, connection: str = "c") -> dg.ExecuteInProcessResult:

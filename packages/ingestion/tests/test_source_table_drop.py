@@ -23,7 +23,7 @@ from tests.client_files import write_client
 from tests.conftest import ThrottledAdapter
 from tests.dagster_runs import report
 from tests.duckdb_reads import raw_file, raw_rows
-from tests.test_google_sheets import (
+from tests.google_sheets_fakes import (
     WINDOW,
     ZONE,
     FakeSheets,
