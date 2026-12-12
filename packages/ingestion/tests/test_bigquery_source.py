@@ -396,3 +396,20 @@ def test_settings_are_checked_before_any_query(tmp_path: Path) -> None:
     key.unlink()
     with pytest.raises(ValueError, match="bigquery_goodday.json"):
         _ = connect(env, "goodday", CONNECTION)
+
+
+def test_nullable_reflected_keys_survive_repeated_loads(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    fake.run(
+        "drop table orders",
+        "create table orders (order_id integer, status text, updated_at timestamp)",
+        "insert into orders values (1, 'open', '2026-01-05 01:00:00.000000')",
+    )
+    env = environment(tmp_path)
+    for _attempt in range(2):
+        for table in ("orders", "orders_keys"):
+            report = load(goodday(), env, (START, END), [table])
+            assert report[f"{table}_rows"] == 1
+    assert rows(tmp_path, "select order_id from raw_bigquery_goodday.orders") == [(1,)]

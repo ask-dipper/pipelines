@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Repeated SQL loads now keep configured keys non-nullable even when the source reports them as nullable. Upgrade step: none.
+
 - VeraCore's `inventory_balances` keeps one copy of the stock report per
   day instead of only the last read. Each row carries `_snapshot_date`, the
   day it was read in the reporting time zone, and a later read of the same
