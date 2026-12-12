@@ -28,7 +28,13 @@ SETTINGS = SettingsFile(
 def _declared() -> Declared:
     from analytics_ingestion.loop_returns.source import RETURNS
 
-    return {RETURNS.name: RETURNS.columns()}
+    return {
+        RETURNS.name: RETURNS.columns(),
+        **{
+            f"returns__{child}": RETURNS.nested_columns(child)
+            for child in RETURNS.nested
+        },
+    }
 
 
 def _loader(

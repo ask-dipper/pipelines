@@ -75,11 +75,25 @@ PRODUCTS: Fields = {
 }
 
 
+def _distinct(records: list[Record]) -> list[Record]:
+    # Multi-box orders repeat whole shipments or units. Compare before
+    # projection so recipients with different addresses remain distinct.
+    unique: list[Record] = []
+    for record in records:
+        if record not in unique:
+            unique.append(record)
+    return unique
+
+
 def products(order: Record) -> list[Record]:
     """One row per product of each offer of each shipping unit of ``order``.
     An offer VeraCore lists no product for is its own product."""
     rows: list[Record] = []
-    for shipment_number, shipment in enumerate(entries(order, ("Shipments",)), 1):
+    shipments = [
+        {**shipment, "ShippingUnits": _distinct(entries(shipment, ("ShippingUnits",)))}
+        for shipment in entries(order, ("Shipments",))
+    ]
+    for shipment_number, shipment in enumerate(_distinct(shipments), 1):
         ship_to = json_object(shipment.get("ShipTo")) or {}
         place: Record = {
             "shipment_number": shipment_number,

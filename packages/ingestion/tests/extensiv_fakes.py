@@ -118,6 +118,17 @@ def order(
     return {
         "readOnly": read_only,
         "referenceNum": f"#{1000 + key}",
+        "invoiceNumber": "INV-1",
+        "billing": {
+            "billingCharges": [
+                {
+                    "chargeType": 2,
+                    "subtotal": 5,
+                    "details": [{"chargePerUnit": 2.5, "numUnits": 2}],
+                },
+                {"subtotal": 3},
+            ]
+        },
         "externalId": str(key),
         "notes": "Leave at the back door",
         "totalWeight": 1.5,
@@ -144,6 +155,8 @@ def order(
                         "orderItemId": 800 + key,
                         "unitIdentifier": {"name": "Each", "id": 1},
                         "fullyAllocated": True,
+                        "isOrderQtySecondary": key == 2,
+                        "originalPrimaryQty": 2,
                         "allocations": [{"receiveItemId": 9, "qty": 2.0}],
                     },
                     "itemIdentifier": {"sku": "BLANKET-1", "id": 41},
@@ -400,6 +413,8 @@ TABLES = (
     "orders",
     "orders__items",
     "orders__packages",
+    "order_billing",
+    "order_billing__charges",
     "receivers",
     "receivers__items",
     "stock",

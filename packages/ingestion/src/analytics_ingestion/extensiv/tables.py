@@ -92,6 +92,7 @@ ORDERS = TableSpec(
         "read_only__process_date": _time("When the order was processed (shipped)."),
         "read_only__pick_done_date": _time("When picking finished."),
         "read_only__pack_done_date": _time("When packing finished."),
+        "invoice_number": _text("Invoice number assigned to this order."),
         "reference_num": _text("Reference number, usually the store's order name."),
         "external_id": _text("The order's ID in the system that sent it."),
         "po_num": _text("Purchase order number."),
@@ -123,6 +124,9 @@ ORDERS = TableSpec(
             **_SKU,
             "external_id": _text("The line's ID in the system that sent it."),
             "qty": _number("Quantity ordered."),
+            "allocated_primary_qty": _id(
+                "Whole primary units allocated, null when the unit or sum is uncertain."
+            ),
             "secondary_qty": _number("Quantity in the secondary unit."),
             "read_only__original_primary_qty": _number(
                 "Quantity first ordered, in the primary unit."
@@ -230,4 +234,34 @@ STOCK = TableSpec(
     },
 )
 
-SPECS = (ORDERS, RECEIVERS, STOCK)
+# Keep the order even when all charges disappear: the merge replaces its children.
+BILLING = TableSpec(
+    name="order_billing",
+    path="orders",
+    selector=_selector(ORDER_REL),
+    key=ORDERS.key,
+    window=ORDERS.window,
+    required=ORDERS.required,
+    description="Orders read with billing detail, including orders without charges.",
+    fields={
+        name: ORDERS.fields[name]
+        for name in (*ORDERS.key, *ORDERS.required, "invoice_number")
+    },
+    lists={"charges": ("charges",)},
+    nested_required={"charges": ("charge_index", "detail_index")},
+    nested={
+        "charges": {
+            "charge_index": _id("Position of this charge within the order, from zero."),
+            "detail_index": _id("Position within the charge, from zero."),
+            "charge_type": _id("Extensiv charge type code."),
+            "subtotal": _number(
+                "Charge subtotal in invoice currency, repeated across details."
+            ),
+            "sku": _text("SKU billed for this detail."),
+            "charge_per_unit": _number("Rate per billing unit in invoice currency."),
+            "num_units": _number("Number of units billed."),
+        }
+    },
+)
+
+SPECS = (ORDERS, RECEIVERS, STOCK, BILLING)

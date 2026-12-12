@@ -56,7 +56,19 @@ def test_a_window_signs_in_once_and_asks_only_for_its_scope_and_days(
     ]
     assert set(extensiv.headers) == {f"Bearer {TOKEN}"}
     # Whole facility days: 05:00 UTC is midnight in New York in January.
-    [asked] = extensiv.asked("orders")
+    asked, billing = sorted(extensiv.asked("orders"), key=lambda ask: ask["detail"])
+    assert billing["detail"] == "BillingDetails"
+    schema = f"raw_extensiv_{EXTENSIV_CONNECTION}"
+    assert rows(
+        tmp_path,
+        f"select allocated_primary_qty from {schema}.orders__items "
+        "order by read_only__order_item_id limit 2",
+    ) == [(2,), (None,)]
+    assert rows(
+        tmp_path,
+        "select charge_index, charge_per_unit, num_units, subtotal "
+        f"from {schema}.order_billing__charges order by 1 limit 1",
+    ) == [(0, Decimal("2.5"), 2, 5)]
     assert asked["rql"] == (
         f"readOnly.customerIdentifier.id=={CUSTOMER};"
         f"readOnly.facilityIdentifier.id=={FACILITY};"
@@ -66,7 +78,7 @@ def test_a_window_signs_in_once_and_asks_only_for_its_scope_and_days(
     assert (asked["sort"], asked["detail"], asked["itemdetail"]) == (
         "readOnly.orderId",
         "All",
-        "None",
+        "Allocations",
     )
     [receipts] = extensiv.asked("inventory/receivers")
     assert (receipts["receiverType"], receipts["itemDetail"]) == ("4", "None")
@@ -111,8 +123,7 @@ def test_a_window_asks_for_each_facility_day_it_touches_across_dst(
 
     _ = load(EXTENSIV, environment(tmp_path), window)
 
-    for path in ("orders", "inventory/receivers"):
-        [asked] = extensiv.asked(path)
+    for asked in extensiv.asked("orders") + extensiv.asked("inventory/receivers"):
         assert asked["rql"].endswith(
             f"readOnly.lastModifiedDate=ge={low};readOnly.lastModifiedDate=lt={high}"
         )
@@ -143,7 +154,7 @@ def test_lists_page_past_the_last_id_read_and_never_past_the_end(
     report = load(EXTENSIV, environment(tmp_path), (START, END))
 
     assert report["orders_rows"] == 5
-    asked = extensiv.asked("orders")
+    asked = [ask for ask in extensiv.asked("orders") if ask["detail"] == "All"]
     assert [ask["rql"].rsplit(";", 1)[1] for ask in asked[1:]] == [
         "readOnly.orderId=gt=2",
         "readOnly.orderId=gt=4",
@@ -179,6 +190,8 @@ def test_lines_and_packages_load_as_nested_tables_and_times_are_utc(
         "orders": 5,
         "orders__items": 5,
         "orders__packages": 4,
+        "order_billing": 5,
+        "order_billing__charges": 10,
         "receivers": 2,
         "receivers__items": 2,
         "stock": 3,
@@ -220,6 +233,7 @@ def test_names_streets_contacts_and_notes_never_load(
     _ = load(EXTENSIV, environment(tmp_path), (START, END))
 
     found = {table: columns(tmp_path, table) for table in TABLES}
+    assert "charge_label" not in found["order_billing__charges"]
     personal = {
         name
         for names in found.values()
@@ -365,7 +379,12 @@ def test_an_empty_window_still_creates_the_line_and_package_tables(
 
     _ = load(EXTENSIV, environment(tmp_path), (START, END))
 
-    nested = ("orders__items", "orders__packages", "receivers__items")
+    nested = (
+        "orders__items",
+        "orders__packages",
+        "receivers__items",
+        "order_billing__charges",
+    )
     assert {
         table: rows(
             tmp_path, f"select count(*) from raw_extensiv_{EXTENSIV_CONNECTION}.{table}"
@@ -396,11 +415,13 @@ def test_a_reread_order_replaces_its_row_and_packages_and_keeps_the_rest(
     env = environment(tmp_path)
     _ = load(EXTENSIV, env, (START, END))
     read_only = cast(Record, extensiv.orders[0]["readOnly"])
+    extensiv.orders[0]["billing"] = {"billingCharges": []}
     read_only.update(status=2, lastModifiedDate=local(9), packages=[])
 
     _ = load(EXTENSIV, env, (END - timedelta(days=2), END))
 
     schema = f"raw_extensiv_{EXTENSIV_CONNECTION}"
+    assert counts(tmp_path)["order_billing__charges"] == 8
     assert rows(
         tmp_path,
         f"select o.read_only__order_id, o.read_only__status, count(p._dlt_id) "

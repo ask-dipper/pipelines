@@ -10,7 +10,7 @@ Dataset `raw_northbeam`:
 
 | Table | Content | Kind |
 | --- | --- | --- |
-| `sales` | Spend, impressions, visits, attributed orders and revenue per ad and day, for every attribution model: cash, and accrual over 1, 7 and 30 days | Windowed on `date`; a day read again replaces all of its rows |
+| `sales` | Spend, impressions, visits, attributed orders and revenue per ad and day, for every attribution model: cash, and accrual over 1, 7, 30 days and lifetime | Windowed on `date`; a day read again replaces all of its rows |
 
 One row is a day, campaign, ad set, ad, traffic kind, platform, accounting
 mode, attribution model and attribution window. Northbeam reports traffic
@@ -32,14 +32,16 @@ of `https://api.northbeam.io/v1/exports/data-export`, at ad level, daily,
 with `export_aggregation: DATE`:
 
 1. `GET /attribution-models` lists the account's enabled models.
-2. `POST /data-export` asks for those models, `cash` and `accrual`, the
-   accrual windows in `ATTRIBUTION_WINDOWS` (1, 7 and 30 days) and the
+2. `GET /breakdowns` supplies the current values for Category, Platform,
+   Revenue Source and Targeting (Northbeam). Missing groups fail the load.
+3. `POST /data-export` asks for those models, `cash` and `accrual`, the
+   accrual windows in `ATTRIBUTION_WINDOWS` (1, 7, 30 and `infinity`, stored as `lifetime`) and the
    metrics in `METRICS`, each labelled with its column name. `period_ending_at` is the
    last second of the last day, because Northbeam includes the day it falls
    on.
-3. `GET /data-export/result/<id>` is polled every 5 seconds, for up to 30
+4. `GET /data-export/result/<id>` is polled every 5 seconds, for up to 30
    minutes, until `SUCCESS`.
-4. Each CSV file it links to, on Google Cloud Storage, is streamed without
+5. Each CSV file it links to, on Google Cloud Storage, is streamed without
    the API key. Its header must equal the declared columns, and every row's
    day must be in the window, or the load fails. The source adds each row's
    `attribution_model_id` from the model list, since the export names models.
@@ -48,7 +50,8 @@ Northbeam fills revenue in a different metric per mode: cash rows carry it
 in `rev` and `revFt` (`revenue`, `revenue_first_time`), accrual rows in
 `revAttributed` and `revAttributedFt` (`revenue_attributed`,
 `revenue_attributed_first_time`); the other pair is empty. Both are read,
-and staging takes whichever the row has. Orders (`txns`, `txnsFt`) are
+and staging takes whichever the row has. Returning customers follow the same
+rule with `revRtn` and `revAttributedRtn`; `txnsRtn` counts repeat orders. Orders (`txns`, `txnsFt`) are
 filled in both modes. A refused export fails with Northbeam's own reason,
 such as a 422 listing the windows it accepts.
 
@@ -68,8 +71,8 @@ credits an order to the day of its touchpoint, so a day's accrual revenue
 grows for as long as its window. A row Northbeam stops reporting, such as
 a deleted ad's, has no delete feed. Both are handled by rereading days:
 the whole day is replaced, so restated numbers take the new value and a
-row Northbeam dropped leaves raw with the reread. `LATE_DAYS` (30, the
-longest window) is how far back a caller rereads. A day that Northbeam returns empty
+row Northbeam dropped leaves raw with the reread. Lifetime accrual can still change after the weekly audit window. Reread
+older days explicitly to pick up those changes. A day that Northbeam returns empty
 keeps its older rows; a live day always has rows.
 
 ## How it runs
@@ -85,7 +88,7 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   stopped at first, reads today and the 7 days before it, while
   the 1 and 7 day windows still change. `northbeam_weekly_audit_schedule`, on while
   the refresh schedule is, early each Sunday reads today and the 36 days before it: 30 for the longest
-  window and 6 more, so every day is read once after its 30-day window has
+  finite window and 6 more, so every day is read once after its 30-day window has
   closed, whichever weekday it falls on. That run is about 1.7 million rows
   on one client's account, about ten minutes; rereading 30 days on every
   refresh would cost that every day.
@@ -113,8 +116,6 @@ In `client.yaml`, under `sources.northbeam`:
   reach, and touchpoint exports exist only as scheduled exports in its UI.
 - The metrics are a fixed list of additive measures. Ratios such as ROAS
   and CAC are left to models, which divide the sums.
-- Breakdowns (Northbeam's category, targeting and similar groupings) are
-  not read.
 - Between Sundays, 30-day numbers of days more than a week old lag by up
   to a week. Rerun those days by hand for a fresher figure.
 - Northbeam's other windows (3, 14, 60 and 90 days) and hourly granularity

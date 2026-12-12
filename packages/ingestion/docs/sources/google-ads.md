@@ -18,6 +18,7 @@ The code location registers it when `client.yaml` lists `google_ads`.
 | `ad_groups` | snapshot | `ad_group` | `ad_group_id` |
 | `ads` | snapshot | `ad_group_ad` | `ad_group_id`, `ad_id` |
 | `campaign_daily` | windowed on `date` | `campaign` metrics by day | `campaign_id`, `date` |
+| `ad_network_daily` | windowed on `date` | `ad_group_ad` metrics split by serving network | `ad_group_id`, `ad_id`, `ad_network_type`, `date` |
 | `ad_daily` | windowed on `date` | `ad_group_ad` metrics by day | `ad_group_id`, `ad_id`, `date` |
 | `shopping_product_daily` | windowed on `date` | `shopping_performance_view` by campaign, product and day | `campaign_id`, `product_item_id`, `date` |
 | `keyword_daily` | windowed on `date` | `keyword_view` by keyword and day | `ad_group_id`, `criterion_id`, `date` |
@@ -47,7 +48,8 @@ the reads behind it. Any caller loads it with `kit.windowed.load(source, env,
   the conversion window, 30 days by default, so a caller rereads the
   `LATE_DAYS` (30) days before today to see them.
 - **Totals.** `campaign_daily` is the only report with all Performance Max
-  spend. Performance Max has no ad or keyword rows, so `ad_daily` and
+  spend. Use `ad_network_daily` instead of `ad_daily` for a network split;
+  adding both reports counts the same performance twice. Performance Max has no ad or keyword rows, so `ad_daily` and
   `keyword_daily` do not add up to it. `geo_daily` stays at campaign level,
   because Google splits it by ad group when an ad group field is selected, and
   Performance Max has no ad groups.

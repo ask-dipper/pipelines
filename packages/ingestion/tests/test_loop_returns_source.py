@@ -69,8 +69,12 @@ def test_a_window_reads_every_page_of_its_updates_without_personal_data(
     assert rows(
         tmp_path,
         "select table_name from information_schema.tables where table_schema = "
-        "'raw_loop_returns' and table_name not like '_dlt%'",
-    ) == [("returns",)]
+        "'raw_loop_returns' and table_name not like '_dlt%' order by 1",
+    ) == [("returns",), ("returns__exchange_lines",), ("returns__return_lines",)]
+    assert rows(
+        tmp_path,
+        "select sku, count(*) from raw_loop_returns.returns__return_lines group by sku",
+    ) == [("SKU-1", 5)]
 
 
 def test_a_return_read_again_keeps_one_row_at_its_latest_state(
@@ -78,8 +82,13 @@ def test_a_return_read_again_keeps_one_row_at_its_latest_state(
 ) -> None:
     api = FakeLoop([api_return(1, "2026-07-22T01:00:00+00:00", state="open")])
     _ = api.install(throttled_adapter)
+    api.records[0]["exchanges"] = [{"exchange_id": 3, "total": "5.25", "tax": "N/A"}]
     env = write_settings(tmp_path)
     _ = load(windowed(SHOP_ID), env, (START, END))
+    assert rows(
+        tmp_path,
+        "select exchange_id, total, tax from raw_loop_returns.returns__exchange_lines",
+    ) == [("3", Decimal("5.25"), None)]
 
     api.records = [
         api_return(
@@ -94,6 +103,9 @@ def test_a_return_read_again_keeps_one_row_at_its_latest_state(
     assert rows(
         tmp_path, "select return_id, return_state from raw_loop_returns.returns"
     ) == [("1", "closed")]
+    assert (
+        rows(tmp_path, "select * from raw_loop_returns.returns__exchange_lines") == []
+    )
 
 
 def test_a_cancelled_return_leaves_its_open_state(
