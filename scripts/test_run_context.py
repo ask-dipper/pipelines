@@ -82,6 +82,45 @@ def render_command(config: dict[str, object]) -> tuple[int, dict[str, object]]:
 
 
 class RunContextTests(unittest.TestCase):
+    def test_only_ingestion_receives_the_read_only_private_key(self) -> None:
+        target = "/run/secrets/source-settings-key"
+        key = {
+            "type": "bind",
+            "source": "/host/private/key",
+            "target": target,
+            "read_only": True,
+        }
+        config: dict[str, object] = {
+            "name": "analytics-test",
+            "services": {
+                "ingestion": {
+                    "environment": {
+                        "DAGSTER_CURRENT_IMAGE": "test",
+                        "ANALYTICS_SOURCE_KEY_PATH": target,
+                    },
+                    "volumes": [key],
+                },
+            },
+        }
+        code, rendered = render_command(config)
+        self.assertEqual(code, 0)
+        services = mapping(rendered["services"])
+        self.assertIn(
+            f"/host/private/key:{target}:ro",
+            str(mapping(services["ingestion"])["environment"]),
+        )
+        key["read_only"] = False
+        with self.assertRaisesRegex(ValueError, "read-only"):
+            add_run_contexts(config)
+        key["read_only"] = True
+        for folder in ("/host/private", "/host/private/key", "/host"):
+            mapping(config["services"])["other"] = {
+                "volumes": [{"source": folder, "type": "bind", "target": "/repo"}],
+            }
+            with self.assertRaisesRegex(ValueError, "separate") as error:
+                add_run_contexts(config)
+            self.assertNotIn("/host/private/key", str(error.exception))
+
     def test_resolved_settings_and_mounts_reach_runs(self) -> None:
         config = fixture()
         add_run_contexts(config)

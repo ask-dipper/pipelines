@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import cast
 
 # These are supplied by the launcher, not persisted in location metadata.
@@ -85,7 +85,40 @@ def _forwarded(
     return forwarded
 
 
+def _binds(service: dict[str, object]) -> list[dict[str, object]]:
+    mounts = service.get("volumes", [])
+    if not isinstance(mounts, list):
+        raise ValueError("expected a volume list")
+    return [
+        mapping(item)
+        for item in cast(list[object], mounts)
+        if mapping(item).get("type") == "bind"
+    ]
+
+
+def _source_key_mount(services: dict[str, object]) -> None:
+    """Keep the host key outside the settings, client and other shared mounts."""
+    ingestion = mapping(services.get("ingestion", {}))
+    target = mapping(ingestion.get("environment", {})).get("ANALYTICS_SOURCE_KEY_PATH")
+    if not target:
+        return
+    keys = [mount for mount in _binds(ingestion) if mount.get("target") == target]
+    if len(keys) != 1 or keys[0].get("read_only") is not True:
+        raise ValueError("ingestion needs a dedicated read-only source key mount")
+    key = Path(string(keys[0].get("source"))).resolve()
+    for service in services.values():
+        for mount in _binds(mapping(service)):
+            if mount is keys[0]:
+                continue
+            folder = Path(string(mount.get("source"))).resolve()
+            if key.is_relative_to(folder):
+                raise ValueError(
+                    "keep SOURCE_SETTINGS_KEY_HOST_PATH separate from every other mount"
+                )
+
+
 def add_run_contexts(config: dict[str, object]) -> None:
+    _source_key_mount(mapping(config.get("services", {})))
     volumes = mapping(config.get("volumes", {}))
     for name, value in mapping(config.get("services", {})).items():
         service = mapping(value)

@@ -419,6 +419,7 @@ dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
 | `DOCS_SITE_ADDRESS` | With `docs` | `docs` | Address Caddy serves, such as `http://:8080` |
 | `DOCS_PASSWORD_HASH` | With `docs` | `docs` | Base64 bcrypt hash of the docs password; see [below](#dbt-documentation-site) |
 | `SOURCE_SETTINGS_HOST_DIR` | To load sources; always on `development` | `ingestion` (local, development) | Host folder of source and named-connection settings files; see [live local loads](#live-local-loads-adr-0029) |
+| `SOURCE_SETTINGS_KEY_HOST_PATH` | With encrypted source settings | `ingestion` and its runs (local, development) | Absolute path to a separate workspace private key, mounted read-only. See [prepare or rotate an encrypted directory](../../docs/encrypted-source-settings.md) |
 | `SLACK_WEBHOOK_HOST_PATH` | With `alerts.slack` | `ingestion` (local, development) | Host file holding one Slack incoming-webhook URL |
 | `CLIENT_REPO_HOST_DIR` | Always on `development`; optional on `local` | `transformations`, `ingestion` (local, development) | Absolute host path of the client's git repository; see [the client repository](#the-client-repository-for-dbt-runs) |
 | `CLIENT_REPO_DBT_FOLDER`, `CLIENT_REPO_PIPES_FOLDER` | No | `transformations`, `ingestion` (local, development) | The dbt project's folder (default `transform`) and the pipes' folder (default `pipes`) inside the client's git repository; see [the client repository](#the-client-repository-for-dbt-runs) |
@@ -437,7 +438,7 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | --- | --- | --- |
 | `permissions` | None | Every named volume, to give UID 10001 ownership once |
 | `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume. DuckLake adds the catalog and reader password files and `ducklake-catalog.sql` |
-| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `ANALYTICS_MIGRATION_STATUS_FILE`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_PIPES_FOLDER` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local also mounts `working` so `source_drop` can remove staging. Local and development add the settings folder at `/run/secrets/sources`, the webhook file at `/run/secrets/slack_webhook` and the client repository at `/opt/client/repo`, read-only. DuckLake adds `LOAD__WORKERS=1`, the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
+| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `ANALYTICS_MIGRATION_STATUS_FILE`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_PIPES_FOLDER` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local also mounts `working` so `source_drop` can remove staging. Local and development add the optional source decryption key at `/run/secrets/source-settings-key`, the settings folder at `/run/secrets/sources`, the webhook file at `/run/secrets/slack_webhook` and the client repository at `/opt/client/repo`, read-only. DuckLake adds `LOAD__WORKERS=1`, the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
 | `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT`; local and development add `ANALYTICS_CLIENT_REPO`, `ANALYTICS_CLIENT_DBT_FOLDER` and `ANALYTICS_CLIENT_PIPES_FOLDER` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only. Local and development add the client repository at `/opt/client/repo`, read-only. DuckLake adds the same lake settings and mounts as `ingestion` |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
 | `docs` | `DOCS_SITE_ADDRESS`, `DOCS_PASSWORD_HASH` | `Caddyfile`; `docs` volume, read-only; `docs-state` volume |
@@ -452,6 +453,7 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 | `ANALYTICS_CLIENT_CONFIG` | `ingestion`, `transformations` | `/etc/analytics/client.yaml` | Path of `client.yaml` |
 | `ANALYTICS_DAGSTER_URL` | `ingestion` | `http://webserver:3000` | Internal Dagster address for a source drop's read-only dbt ownership check |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | `ingestion` | `/run/secrets/sources` | Folder of source settings files |
+| `ANALYTICS_SOURCE_KEY_PATH` | `ingestion` | Empty, or `/run/secrets/source-settings-key` for encrypted settings | Private key file for the source directory |
 | `ANALYTICS_INGESTION_STATE_ROOT` | `ingestion` | `/var/lib/analytics/ingestion` | Durable state of every source |
 | `ANALYTICS_MIGRATION_STATUS_FILE` | `ingestion`, `transformations` | `/var/lib/analytics/artifacts/raw-migrations-pending.json` | Payload-free list of enabled sources blocked by pending legacy load packages |
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | Set by `snowflake.yaml` | Snowflake identity; the key is a mounted file |
@@ -512,6 +514,10 @@ SOURCE_SETTINGS_HOST_DIR=/Users/<you>/.config/analytics-platform/local/sources
 ```sh
 ./scripts/platform local up
 ```
+
+For settings managed by a form, first [prepare the encrypted folder](../../docs/encrypted-source-settings.md).
+Set `SOURCE_SETTINGS_KEY_HOST_PATH` to the separate private key path. The
+example above also supports JSON supplied directly by an operator.
 
 The ingestion service and its run containers mount the settings folder at
 `/run/secrets/sources`, read-only. An unset `SOURCE_SETTINGS_HOST_DIR` mounts
