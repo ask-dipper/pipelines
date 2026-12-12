@@ -6,7 +6,7 @@ no cursor.
 
 Contract: Northbeam's Data Export API (``api.northbeam.io/v1/exports``),
 read with an API key and the account's client id. Only the exports, their
-results and the attribution models are read.
+results, breakdowns and attribution models are read.
 
 * ``sales`` is Northbeam's sales attribution export at ad level, one row per
   day, campaign, ad set, ad, traffic kind, platform, accounting mode,
@@ -22,8 +22,8 @@ results and the attribution models are read.
   Northbeam restates, or a row it no longer reports, such as a deleted
   ad's, is replaced too; a day Northbeam now returns empty keeps its older
   rows. Accrual revenue keeps arriving for as long as the window, so a
-  caller rereads recent days often and the longest window's days weekly
-  (the declaration's ``rerun_days`` and ``reads``). The export names each
+  caller rereads recent days often and the finite windows weekly. Lifetime
+  rows can still change beyond that horizon. The export names each
   model; the source adds the model's id, ``attribution_model_id``, from
   Northbeam's list of the models it asked for. Cash rows carry revenue in
   ``rev`` and accrual rows in ``revAttributed``, so both are read. An
@@ -71,8 +71,15 @@ SOURCE = "northbeam"
 BASE_URL = "https://api.northbeam.io/v1/exports/"
 SALES = "sales"
 ACCOUNTING_MODES = ("cash", "accrual")
-# Accrual windows, in days; cash rows have one window, ``lifetime``.
-ATTRIBUTION_WINDOWS = ("1", "7", "30")
+# Cash and unlimited accrual both use lifetime in the warehouse.
+ATTRIBUTION_WINDOWS = ("1", "7", "30", "infinity")
+CONTRACT_BREAKDOWNS = (
+    "Category (Northbeam)",
+    "Platform (Northbeam)",
+    "Revenue Source (Northbeam)",
+    "Targeting (Northbeam)",
+)
+
 POLL_SECONDS = 5.0
 EXPORT_TIMEOUT_SECONDS = 1800.0
 
@@ -91,10 +98,20 @@ DIMENSION_FIELDS: Fields = {
         _TEXT,
         "Ad platform code, such as fb, or UTM medium and source as JSON text.",
     ),
+    "breakdown_category_northbeam": (_TEXT, "Northbeam Category breakdown."),
+    "breakdown_platform_northbeam": (_TEXT, "Northbeam Platform breakdown."),
+    "breakdown_revenue_source_northbeam": (
+        _TEXT,
+        "Northbeam Revenue Source breakdown.",
+    ),
+    "breakdown_targeting_northbeam": (_TEXT, "Northbeam Targeting breakdown."),
     "status": (_TEXT, "The ad's status on its platform, such as Active."),
     "accounting_mode": (_TEXT, "Cash snapshot or Accrual performance."),
     "attribution_model": (_TEXT, "Attribution model name, such as Last touch."),
-    "attribution_window": (_TEXT, "Accrual window in days, or lifetime for cash."),
+    "attribution_window": (
+        _TEXT,
+        "Accrual days, or lifetime for cash and unlimited accrual.",
+    ),
 }
 # The CSV column each metric is labelled with, its Northbeam metric id and
 # its meaning. Spend, impressions and visits repeat on every model, mode
@@ -106,6 +123,18 @@ METRICS: Mapping[str, tuple[str, str]] = {
     "new_visits": ("newVisits", "Visits by first-time visitors."),
     "transactions": ("txns", "Attributed orders; fractional under shared credit."),
     "transactions_first_time": ("txnsFt", "Attributed first orders of customers."),
+    "transactions_returning": (
+        "txnsRtn",
+        "Attributed repeat orders, including fractional credit.",
+    ),
+    "revenue_returning": (
+        "revRtn",
+        "Repeat order revenue on cash rows, in account currency.",
+    ),
+    "revenue_attributed_returning": (
+        "revAttributedRtn",
+        "Repeat order revenue on accrual rows, in account currency.",
+    ),
     "revenue": ("rev", "Revenue of cash rows; empty on accrual rows."),
     "revenue_first_time": ("revFt", "Revenue of first orders, on cash rows."),
     "revenue_attributed": (
@@ -117,7 +146,7 @@ METRICS: Mapping[str, tuple[str, str]] = {
         "Revenue of first orders, on accrual rows.",
     ),
 }
-# The export's columns, in order.
+# Column order varies between exports.
 CSV_FIELDS: Fields = {
     **DIMENSION_FIELDS,
     **{name: (_TEXT, about) for name, (_, about) in METRICS.items()},
@@ -187,7 +216,9 @@ def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:
     def sales() -> Iterator[object]:
         yield dlt.mark.materialize_table_schema()
         models = _models(api)
-        for link in _export(api, export_body(between, list(models.values()))):
+        body = export_body(between, list(models.values()))
+        body["breakdowns"] = _breakdowns(api)
+        for link in _export(api, body):
             yield from _rows(link, between, models)
 
     return northbeam(
@@ -301,6 +332,30 @@ def _models(api: RESTClient) -> dict[str, str]:
     return models
 
 
+def _breakdowns(api: RESTClient) -> list[dict[str, object]]:
+    """Live breakdown specs with values for every required contract breakdown."""
+    response = api.get("breakdowns")
+    if not response.ok:
+        raise RuntimeError(
+            f"Northbeam refused the breakdown list with HTTP {response.status_code}"
+        )
+    raw = cast(object, response.json())
+    listed = (json_object(raw) or {}).get("breakdowns", raw)
+    if not isinstance(listed, list):
+        raise ValueError("Northbeam breakdown list response was not a list")
+    by_key: dict[str, list[object]] = {}
+    for item in cast(list[object], listed):
+        entry = json_object(item) or {}
+        key = entry.get("key")
+        values = entry.get("values")
+        if isinstance(key, str) and isinstance(values, list):
+            by_key[key] = cast(list[object], values)
+    missing = [key for key in CONTRACT_BREAKDOWNS if key not in by_key]
+    if missing:
+        raise ValueError(f"Northbeam account missing contract breakdowns: {missing}")
+    return [{"key": key, "values": by_key[key]} for key in CONTRACT_BREAKDOWNS]
+
+
 def _rows(
     link: str, between: tuple[date, date], models: Mapping[str, str]
 ) -> Iterator[Row]:
@@ -315,7 +370,7 @@ def _rows(
             lines = response.iter_lines(decode_unicode=True)
             reader = csv.reader(cast(Iterator[str], lines))
             header = next(reader, list[str]())
-            if header != list(CSV_FIELDS):
+            if len(header) != len(CSV_FIELDS) or set(header) != set(CSV_FIELDS):
                 raise ValueError(
                     f"Northbeam export {where} has columns {header}, "
                     f"expected {list(CSV_FIELDS)}"
@@ -335,6 +390,8 @@ def _rows(
                     )
                 row["date"] = day
                 row["attribution_model_id"] = model
+                if row["attribution_window"] == "infinity":
+                    row["attribution_window"] = "lifetime"
                 yield row
     except requests.HTTPError as error:
         status = None if error.response is None else error.response.status_code

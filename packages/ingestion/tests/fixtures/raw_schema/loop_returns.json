@@ -77,5 +77,150 @@
       "precision": 38,
       "scale": 9
     }
+  },
+  "returns__exchange_lines": {
+    "discount": {
+      "data_type": "decimal",
+      "description": "Discount on the exchange item.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "exchange_id": {
+      "data_type": "text",
+      "description": "Loop exchange identifier.",
+      "nullable": false
+    },
+    "price": {
+      "data_type": "decimal",
+      "description": "Price of the exchange item.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "product_id": {
+      "data_type": "text",
+      "description": "Replacement product ID.",
+      "nullable": true
+    },
+    "sku": {
+      "data_type": "text",
+      "description": "Replacement SKU.",
+      "nullable": true
+    },
+    "tax": {
+      "data_type": "decimal",
+      "description": "Tax on the exchange item.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "title": {
+      "data_type": "text",
+      "description": "Replacement product title.",
+      "nullable": true
+    },
+    "total": {
+      "data_type": "decimal",
+      "description": "Total for the exchange item.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "type": {
+      "data_type": "text",
+      "description": "Exchange item type (exchange, upsell, etc.).",
+      "nullable": true
+    },
+    "variant_id": {
+      "data_type": "text",
+      "description": "Replacement variant ID.",
+      "nullable": true
+    }
+  },
+  "returns__return_lines": {
+    "barcode": {
+      "data_type": "text",
+      "description": "Item barcode.",
+      "nullable": true
+    },
+    "discount": {
+      "data_type": "decimal",
+      "description": "Discount applied to the returned line.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "exchange_variant": {
+      "data_type": "text",
+      "description": "Exchange variant identifier if exchanged.",
+      "nullable": true
+    },
+    "line_item_id": {
+      "data_type": "text",
+      "description": "Loop line item identifier.",
+      "nullable": false
+    },
+    "parent_return_reason": {
+      "data_type": "text",
+      "description": "Top-level return reason category.",
+      "nullable": true
+    },
+    "price": {
+      "data_type": "decimal",
+      "description": "Unit price of the returned item.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "product_id": {
+      "data_type": "text",
+      "description": "Store product ID.",
+      "nullable": true
+    },
+    "provider_line_item_id": {
+      "data_type": "text",
+      "description": "Shopify line item ID (from provider_line_item_id).",
+      "nullable": true
+    },
+    "refund": {
+      "data_type": "decimal",
+      "description": "Refund amount for the returned line.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "return_reason": {
+      "data_type": "text",
+      "description": "Customer-selected return reason.",
+      "nullable": true
+    },
+    "returned_at": {
+      "data_type": "timestamp",
+      "description": "Timestamp when the line item was marked returned, UTC.",
+      "nullable": true
+    },
+    "sku": {
+      "data_type": "text",
+      "description": "Returned SKU.",
+      "nullable": true
+    },
+    "tax": {
+      "data_type": "decimal",
+      "description": "Tax on the returned line.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "title": {
+      "data_type": "text",
+      "description": "Product title.",
+      "nullable": true
+    },
+    "variant_id": {
+      "data_type": "text",
+      "description": "Store variant ID.",
+      "nullable": true
+    }
   }
 }

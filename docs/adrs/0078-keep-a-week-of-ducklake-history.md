@@ -10,7 +10,10 @@ whose DuckLake clients now expire old snapshots, and relies on
 [0064](0064-retry-ducklake-commits-and-build-once-per-history-load.md)'s
 retries for commits that race it. Amended on 2026-12-06, when the owner chose
 to make its settle period outlast every run limit, not a 4-hour one that
-three kinds of run exceeded.
+three kinds of run exceeded. Amended by
+[0090](0090-batch-ducklake-expiry-vacuum-catalog-and-compact-sources.md), which
+batches expiry, vacuums the Postgres catalog after expiry, and adds per-source
+nightly compaction.
 
 ## Context
 

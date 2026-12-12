@@ -37,8 +37,28 @@
     },
     "attribution_window": {
       "data_type": "text",
-      "description": "Accrual window in days, or lifetime for cash.",
+      "description": "Accrual days, or lifetime for cash and unlimited accrual.",
       "nullable": false
+    },
+    "breakdown_category_northbeam": {
+      "data_type": "text",
+      "description": "Northbeam Category breakdown.",
+      "nullable": true
+    },
+    "breakdown_platform_northbeam": {
+      "data_type": "text",
+      "description": "Northbeam Platform breakdown.",
+      "nullable": true
+    },
+    "breakdown_revenue_source_northbeam": {
+      "data_type": "text",
+      "description": "Northbeam Revenue Source breakdown.",
+      "nullable": true
+    },
+    "breakdown_targeting_northbeam": {
+      "data_type": "text",
+      "description": "Northbeam Targeting breakdown.",
+      "nullable": true
     },
     "campaign_id": {
       "data_type": "text",
@@ -90,9 +110,19 @@
       "description": "Revenue of first orders, on accrual rows.",
       "nullable": true
     },
+    "revenue_attributed_returning": {
+      "data_type": "text",
+      "description": "Repeat order revenue on accrual rows, in account currency.",
+      "nullable": true
+    },
     "revenue_first_time": {
       "data_type": "text",
       "description": "Revenue of first orders, on cash rows.",
+      "nullable": true
+    },
+    "revenue_returning": {
+      "data_type": "text",
+      "description": "Repeat order revenue on cash rows, in account currency.",
       "nullable": true
     },
     "spend": {
@@ -113,6 +143,11 @@
     "transactions_first_time": {
       "data_type": "text",
       "description": "Attributed first orders of customers.",
+      "nullable": true
+    },
+    "transactions_returning": {
+      "data_type": "text",
+      "description": "Attributed repeat orders, including fractional credit.",
       "nullable": true
     },
     "visits": {

@@ -1,4 +1,74 @@
 {
+  "order_billing": {
+    "invoice_number": {
+      "data_type": "text",
+      "description": "Invoice number assigned to this order.",
+      "nullable": true
+    },
+    "read_only__customer_identifier__id": {
+      "data_type": "bigint",
+      "description": "The Extensiv customer ID; always the connection's.",
+      "nullable": false
+    },
+    "read_only__facility_identifier__id": {
+      "data_type": "bigint",
+      "description": "The Extensiv facility ID; always the connection's.",
+      "nullable": false
+    },
+    "read_only__last_modified_date": {
+      "data_type": "timestamp",
+      "description": "When the order last changed; the window field. In UTC.",
+      "nullable": false
+    },
+    "read_only__order_id": {
+      "data_type": "bigint",
+      "description": "Extensiv order ID; merge key.",
+      "nullable": false
+    }
+  },
+  "order_billing__charges": {
+    "charge_index": {
+      "data_type": "bigint",
+      "description": "Position of this charge within the order, from zero.",
+      "nullable": false
+    },
+    "charge_per_unit": {
+      "data_type": "decimal",
+      "description": "Rate per billing unit in invoice currency.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "charge_type": {
+      "data_type": "bigint",
+      "description": "Extensiv charge type code.",
+      "nullable": true
+    },
+    "detail_index": {
+      "data_type": "bigint",
+      "description": "Position within the charge, from zero.",
+      "nullable": false
+    },
+    "num_units": {
+      "data_type": "decimal",
+      "description": "Number of units billed.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "sku": {
+      "data_type": "text",
+      "description": "SKU billed for this detail.",
+      "nullable": true
+    },
+    "subtotal": {
+      "data_type": "decimal",
+      "description": "Charge subtotal in invoice currency, repeated across details.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
   "orders": {
     "billing_code": {
       "data_type": "text",
@@ -35,6 +105,11 @@
       "nullable": true,
       "precision": 38,
       "scale": 9
+    },
+    "invoice_number": {
+      "data_type": "text",
+      "description": "Invoice number assigned to this order.",
+      "nullable": true
     },
     "num_units1": {
       "data_type": "decimal",
@@ -174,6 +249,11 @@
     }
   },
   "orders__items": {
+    "allocated_primary_qty": {
+      "data_type": "bigint",
+      "description": "Whole primary units allocated, null when the unit or sum is uncertain.",
+      "nullable": true
+    },
     "external_id": {
       "data_type": "text",
       "description": "The line's ID in the system that sent it.",

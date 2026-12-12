@@ -1,4 +1,22 @@
 {
+  "source.analytics_toolkit.extensiv.order_billing": [
+    "_dlt_id",
+    "invoice_number",
+    "read_only__customer_identifier__id",
+    "read_only__facility_identifier__id",
+    "read_only__last_modified_date",
+    "read_only__order_id"
+  ],
+  "source.analytics_toolkit.extensiv.order_billing__charges": [
+    "_dlt_parent_id",
+    "charge_index",
+    "charge_per_unit",
+    "charge_type",
+    "detail_index",
+    "num_units",
+    "sku",
+    "subtotal"
+  ],
   "source.analytics_toolkit.extensiv.orders": [
     "_dlt_id",
     "billing_code",
@@ -7,6 +25,7 @@
     "fulfill_inv_info__fulfill_inv_discount_amount",
     "fulfill_inv_info__fulfill_inv_shipping_and_handling",
     "fulfill_inv_info__fulfill_inv_tax",
+    "invoice_number",
     "num_units1",
     "po_num",
     "read_only__creation_date",
@@ -37,6 +56,7 @@
   "source.analytics_toolkit.extensiv.orders__items": [
     "_dlt_list_idx",
     "_dlt_parent_id",
+    "allocated_primary_qty",
     "external_id",
     "fulfill_inv_sale_price",
     "is_insert",
@@ -284,6 +304,21 @@
     "customer_id",
     "status",
     "type"
+  ],
+  "source.analytics_toolkit.google_ads.ad_network_daily": [
+    "ad_group_id",
+    "ad_id",
+    "ad_network_type",
+    "all_conversions",
+    "all_conversions_value",
+    "clicks",
+    "conversions",
+    "conversions_value",
+    "cost_micros",
+    "customer_id",
+    "date",
+    "impressions",
+    "view_through_conversions"
   ],
   "source.analytics_toolkit.google_ads.ads": [
     "ad_group_id",
@@ -720,6 +755,7 @@
     "updated"
   ],
   "source.analytics_toolkit.loop_returns.returns": [
+    "_dlt_id",
     "created_at",
     "currency",
     "exchange_total",
@@ -733,6 +769,37 @@
     "shopify_order_id",
     "updated_at",
     "upsell"
+  ],
+  "source.analytics_toolkit.loop_returns.returns__exchange_lines": [
+    "_dlt_parent_id",
+    "discount",
+    "exchange_id",
+    "price",
+    "product_id",
+    "sku",
+    "tax",
+    "title",
+    "total",
+    "type",
+    "variant_id"
+  ],
+  "source.analytics_toolkit.loop_returns.returns__return_lines": [
+    "_dlt_parent_id",
+    "barcode",
+    "discount",
+    "exchange_variant",
+    "line_item_id",
+    "parent_return_reason",
+    "price",
+    "product_id",
+    "provider_line_item_id",
+    "refund",
+    "return_reason",
+    "returned_at",
+    "sku",
+    "tax",
+    "title",
+    "variant_id"
   ],
   "source.analytics_toolkit.meta_ads_breakdowns.ad_insights_age_gender": [
     "_dlt_id",
@@ -1101,7 +1168,14 @@
     "revenue_first_time",
     "revenue_attributed",
     "revenue_attributed_first_time",
-    "attribution_model_id"
+    "attribution_model_id",
+    "breakdown_category_northbeam",
+    "breakdown_platform_northbeam",
+    "breakdown_revenue_source_northbeam",
+    "breakdown_targeting_northbeam",
+    "transactions_returning",
+    "revenue_returning",
+    "revenue_attributed_returning"
   ],
   "source.analytics_toolkit.okendo.reviews": [
     "attributes_with_rating",

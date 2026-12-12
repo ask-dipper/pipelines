@@ -33,6 +33,52 @@
     "schema": "<DBT_NAMESPACE>_staging",
     "by_source": {
       "extensiv": {
+        "stg_extensiv__order_billing_charges": [
+          {
+            "name": "connection",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "bigint"
+          },
+          {
+            "name": "invoice_number",
+            "type": "varchar"
+          },
+          {
+            "name": "charge_index",
+            "type": "bigint"
+          },
+          {
+            "name": "detail_index",
+            "type": "bigint"
+          },
+          {
+            "name": "charge_type",
+            "type": "bigint"
+          },
+          {
+            "name": "subtotal",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "sku",
+            "type": "varchar"
+          },
+          {
+            "name": "charge_per_unit",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "num_units",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "charge_amount",
+            "type": "decimal(38, 9)"
+          }
+        ],
         "stg_extensiv__order_items": [
           {
             "name": "connection",
@@ -69,6 +115,10 @@
           {
             "name": "quantity",
             "type": "decimal(38, 9)"
+          },
+          {
+            "name": "allocated_primary_quantity",
+            "type": "bigint"
           },
           {
             "name": "original_quantity",
@@ -122,6 +172,10 @@
           },
           {
             "name": "purchase_order",
+            "type": "varchar"
+          },
+          {
+            "name": "invoice_number",
             "type": "varchar"
           },
           {
@@ -1009,6 +1063,60 @@
           {
             "name": "cpc_bid_amount",
             "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_google_ads__ad_network_daily": [
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_group_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_id",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "cost_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "view_through_conversions",
+            "type": "bigint"
+          },
+          {
+            "name": "ad_network_type",
+            "type": "varchar"
           }
         ],
         "stg_google_ads__ads": [
@@ -2545,6 +2653,64 @@
         ]
       },
       "loop_returns": {
+        "stg_loop_returns__exchange_lines": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "return_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "currency_code",
+            "type": "varchar"
+          },
+          {
+            "name": "exchange_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_id",
+            "type": "varchar"
+          },
+          {
+            "name": "variant_id",
+            "type": "varchar"
+          },
+          {
+            "name": "sku",
+            "type": "varchar"
+          },
+          {
+            "name": "exchange_type",
+            "type": "varchar"
+          },
+          {
+            "name": "title",
+            "type": "varchar"
+          },
+          {
+            "name": "price_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "discount_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "tax_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "total_amount",
+            "type": "decimal(38, 9)"
+          }
+        ],
         "stg_loop_returns__headers": [
           {
             "name": "shop_id",
@@ -2597,6 +2763,84 @@
           {
             "name": "upsell_amount",
             "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_loop_returns__return_lines": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "return_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "currency_code",
+            "type": "varchar"
+          },
+          {
+            "name": "line_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "shopify_line_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_id",
+            "type": "varchar"
+          },
+          {
+            "name": "variant_id",
+            "type": "varchar"
+          },
+          {
+            "name": "sku",
+            "type": "varchar"
+          },
+          {
+            "name": "title",
+            "type": "varchar"
+          },
+          {
+            "name": "price_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "discount_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "tax_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "refund_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "returned_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "exchange_variant",
+            "type": "varchar"
+          },
+          {
+            "name": "return_reason",
+            "type": "varchar"
+          },
+          {
+            "name": "parent_return_reason",
+            "type": "varchar"
+          },
+          {
+            "name": "barcode",
+            "type": "varchar"
           }
         ]
       },
@@ -3677,6 +3921,30 @@
           {
             "name": "accounting_mode",
             "type": "varchar"
+          },
+          {
+            "name": "category",
+            "type": "varchar"
+          },
+          {
+            "name": "platform_group",
+            "type": "varchar"
+          },
+          {
+            "name": "revenue_source",
+            "type": "varchar"
+          },
+          {
+            "name": "targeting",
+            "type": "varchar"
+          },
+          {
+            "name": "returning_attributed_orders",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "returning_revenue_amount",
+            "type": "decimal(38, 9)"
           }
         ]
       },

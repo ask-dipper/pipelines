@@ -98,6 +98,13 @@ class FakeNorthbeam:
             return self.csv(int(url.path.rsplit("-", 1)[1].removesuffix(".csv")))
         assert url.hostname == API
         path = url.path.removeprefix("/v1/exports/")
+        if path == "breakdowns":
+            return json.dumps(
+                [
+                    {"key": f"{name} (Northbeam)", "values": ["Paid"]}
+                    for name in ("Category", "Platform", "Revenue Source", "Targeting")
+                ]
+            )
         if path == "attribution-models":
             return json.dumps({"attribution_models": MODELS})
         if path == "data-export" and self.refused:
@@ -199,10 +206,14 @@ def test_a_window_exports_its_local_days_and_loads_every_file(
     assert body["attribution_options"] == {
         "attribution_models": ["last_touch", "northbeam_custom__va"],
         "accounting_modes": ["cash", "accrual"],
-        "attribution_windows": ["1", "7", "30"],
+        "attribution_windows": ["1", "7", "30", "infinity"],
     }
+    assert {"key": "Category (Northbeam)", "values": ["Paid"]} in cast(
+        list[object], body["breakdowns"]
+    )
     metrics = body["metrics"]
     assert isinstance(metrics, list)
+    assert {"id": "txnsRtn", "label": "transactions_returning"} in metrics
     assert {"id": "txns", "label": "transactions"} in metrics
     # Accrual rows carry their revenue in revAttributed, cash rows in rev.
     assert {"id": "revAttributed", "label": "revenue_attributed"} in metrics
@@ -258,6 +269,7 @@ def test_each_model_mode_and_window_is_its_own_row(tmp_path: Path, fake: Fake) -
             [
                 sale("2026-11-01"),
                 sale("2026-11-01", attribution_window="7"),
+                sale("2026-11-01", attribution_window="infinity"),
                 sale("2026-11-01", attribution_model="Clicks + Modeled Views"),
                 sale("2026-11-01", **cash),
             ]
@@ -266,7 +278,7 @@ def test_each_model_mode_and_window_is_its_own_row(tmp_path: Path, fake: Fake) -
 
     report = load(SOURCE, write_settings(tmp_path), (START, END), ["sales"])
 
-    assert report["sales_rows"] == 4
+    assert report["sales_rows"] == 5
     assert rows(
         tmp_path,
         "select attribution_model_id, accounting_mode, attribution_window "
@@ -274,9 +286,30 @@ def test_each_model_mode_and_window_is_its_own_row(tmp_path: Path, fake: Fake) -
     ) == [
         ("last_touch", "Accrual performance", "1"),
         ("last_touch", "Accrual performance", "7"),
+        ("last_touch", "Accrual performance", "lifetime"),
         ("last_touch", "Cash snapshot", "lifetime"),
         ("northbeam_custom__va", "Accrual performance", "1"),
     ]
+
+
+def test_reordered_breakdowns_and_returning_metrics(tmp_path: Path, fake: Fake) -> None:
+    row = sale(
+        "2026-11-01",
+        breakdown_category_northbeam="Paid",
+        breakdown_platform_northbeam="Social",
+        breakdown_revenue_source_northbeam="Shop",
+        breakdown_targeting_northbeam="Repeat",
+        transactions_returning="1.5",
+        revenue_attributed_returning="75.01",
+    )
+    _ = fake([[row]], header=list(CSV_FIELDS)[::-1])
+    _ = load(SOURCE, write_settings(tmp_path), (START, END), ["sales"])
+    assert rows(
+        tmp_path,
+        "select breakdown_category_northbeam, breakdown_platform_northbeam, "
+        "breakdown_revenue_source_northbeam, breakdown_targeting_northbeam, "
+        "transactions_returning, revenue_attributed_returning from raw_northbeam.sales",
+    ) == [("Paid", "Social", "Shop", "Repeat", "1.5", "75.01")]
 
 
 def test_a_changed_header_fails_the_load_without_the_signed_query(

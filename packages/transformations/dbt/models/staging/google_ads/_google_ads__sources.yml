@@ -314,6 +314,74 @@ sources:
         meta: {pii: false}
       description: 'Conversions after an ad was shown but not clicked.'
       data_type: text
+  - name: ad_network_daily
+    description: 'Daily performance by ad and serving network; Performance Max has no ad rows, so it does not add up to campaign_daily. Recent days are re-read each run.'
+    columns:
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads account the row belongs to.'
+      data_type: text
+    - name: ad_group_id
+      config:
+        meta: {pii: false}
+      description: 'Ad group of the ad; merge key.'
+      data_type: text
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad of the row; merge key.'
+      data_type: text
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the account time zone; merge key.'
+      data_type: text
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times an ad was shown.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks on an ad.'
+      data_type: text
+    - name: cost_micros
+      config:
+        meta: {pii: false}
+      description: 'Cost in millionths of the account currency, as source text.'
+      data_type: text
+    - name: conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+      data_type: text
+    - name: conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of the conversions column, in the account currency.'
+      data_type: text
+    - name: all_conversions
+      config:
+        meta: {pii: false}
+      description: 'All conversions, including those not counted for bidding.'
+      data_type: text
+    - name: all_conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of all conversions, in the account currency.'
+      data_type: text
+    - name: view_through_conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions after an ad was shown but not clicked.'
+      data_type: text
+    - name: ad_network_type
+      data_type: text
+      description: "Serving network, such as SEARCH or CONTENT."
+      config:
+        meta: {pii: false}
   - name: shopping_product_daily
     description: 'Daily Shopping and Performance Max performance by campaign and product; recent days are re-read each run.'
     columns:

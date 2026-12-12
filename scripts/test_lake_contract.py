@@ -70,6 +70,9 @@ class LakeContract(unittest.TestCase):
         )
         self.assertIn("development", targets.split())
 
+    def test_postgres_raises_max_locks_per_transaction(self) -> None:
+        self.assertIn("max_locks_per_transaction=", COMPOSE)
+
 
 if __name__ == "__main__":
     unittest.main()

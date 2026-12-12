@@ -75,6 +75,13 @@ unprocessed order is therefore read by every run, and its row is replaced
 once the window that holds its stream assignment is read. An order assigned
 between the two requests is read twice and loads once.
 
+Multi-box orders can repeat identical shipments and shipping units. Each
+identical shipment counts once per order and each identical unit once per
+shipment, before removing addresses. Items and products are not deduplicated.
+An order marked Canceled can have only some lines canceled. Preserve zero
+and nonzero quantities; do not use the header alone to classify lines. Check
+canceled items, packages and open backorders for fulfillment evidence.
+
 An order nests its shipments, their shipping units, their items (offers) and
 each item's products. `orders__products` flattens them: one row per product
 of an offer of a shipping unit, with the shipment's ship-to city, state,

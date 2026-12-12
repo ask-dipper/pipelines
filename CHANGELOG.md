@@ -16,7 +16,26 @@ first whether an upgrade needs any step.
 
 - Shopify inventory levels now include `snapshot_at`, the UTC time the stock
   batch finished loading. Upgrade step: rebuild staging; no reload is needed.
-
+- DuckLake maintenance now expires snapshots in bounded batches, raises Postgres
+  `max_locks_per_transaction` to 512 in `deploy/compose/ducklake.yaml`, vacuums
+  the Postgres catalog after expiry (using `VACUUM (FULL, ANALYZE)` with a
+  15-second lock timeout on core catalog tables after large expirations), and
+  adds a nightly `lake_compaction` job and `lake_compaction_schedule` that
+  compacts each idle source's raw schemas under that source's exclusive-resource
+  tag ([ADR 0090](docs/adrs/0090-batch-ducklake-expiry-vacuum-catalog-and-compact-sources.md)).
+  Upgrade step: restart the DuckLake stack so Postgres picks up the new
+  `max_locks_per_transaction` setting.
+- Fix: VeraCore no longer multiplies product quantities for repeated
+  shipments or shipping units on multi-box orders. Reload affected order
+  windows to correct earlier quantities. A canceled header alone does not
+  prove that every line was canceled.
+- Loop Returns adds returned and exchanged items. Extensiv adds allocated
+  primary quantities, invoice numbers and billing charge details. Google Ads
+  adds a separate daily network report. Northbeam adds four breakdowns,
+  returning customer metrics and lifetime accrual. After raw upgrades, run
+  the affected sources before building staging to create new tables. Reload
+  earlier windows to populate history. Northbeam requires Category, Platform,
+  Revenue Source and Targeting breakdowns on the account.
 - Fix: VeraCore retries dated order requests in smaller ranges when the server
   reports an execution timeout. Persistent timeouts still fail the load.
   Upgrade step: none.

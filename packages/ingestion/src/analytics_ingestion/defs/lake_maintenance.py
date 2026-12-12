@@ -28,9 +28,15 @@ from analytics_ingestion.kit.dagster import (
     cron,
     tick,
 )
-from analytics_ingestion.kit.lake_maintenance import maintain, settle_period
+from analytics_ingestion.kit.lake_maintenance import (
+    VACUUM_FULL_MIN_SNAPSHOTS,
+    Vacuumed,
+    maintain,
+    settle_period,
+    vacuum_ducklake,
+)
 from analytics_ingestion.kit.partitioned_schedules import WEEKLY_MAX_RUNTIME
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import DuckLake, target
 
 JOB_NAME = "lake_maintenance"
 SCHEDULE_NAME = f"{JOB_NAME}_schedule"
@@ -84,14 +90,23 @@ def maintain_lake(context: dg.OpExecutionContext) -> dg.Output[None]:
     settle = settle_for(context)
     lake = target(os.environ, JOB_NAME)
     done = maintain(lake.destination(), days, datetime.now(UTC), settle)
+    vacuumed = (
+        vacuum_ducklake(
+            lake.warehouse, full=done.snapshots >= VACUUM_FULL_MIN_SNAPSHOTS
+        )
+        if done.snapshots > 0 and isinstance(lake.warehouse, DuckLake)
+        else Vacuumed(0, 0)
+    )
     context.log.info(
         "Kept %d days of snapshots: expired %d, deleted %d old and %d orphaned "
-        "files older than %s",
+        "files older than %s; vacuumed %d catalog tables full and %d analyzed",
         days,
         done.snapshots,
         done.files,
         done.orphans,
         settle,
+        vacuumed.full,
+        vacuumed.analyzed,
     )
     return dg.Output(
         None,
@@ -101,6 +116,8 @@ def maintain_lake(context: dg.OpExecutionContext) -> dg.Output[None]:
             "snapshots_expired": dg.MetadataValue.int(done.snapshots),
             "files_deleted": dg.MetadataValue.int(done.files),
             "orphaned_files_deleted": dg.MetadataValue.int(done.orphans),
+            "catalog_tables_vacuumed_full": dg.MetadataValue.int(vacuumed.full),
+            "catalog_tables_analyzed": dg.MetadataValue.int(vacuumed.analyzed),
         },
     )
 
