@@ -23,7 +23,9 @@ without a Docker socket.
 | [Adding a source](docs/adding-a-source.md) | Everything a new source needs, in order |
 
 [Getting source credentials](docs/credentials/README.md) says where each
-settings file goes and how to get what goes in it.
+settings file goes and how to get what goes in it. To provision or rotate
+a folder for a writer with only a public key, see [encrypted source
+settings](../../docs/encrypted-source-settings.md).
 
 ## Source guides
 

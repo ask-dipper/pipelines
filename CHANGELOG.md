@@ -14,6 +14,9 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Operators can [prepare and rotate source settings offline](docs/encrypted-source-settings.md).
+  Upgrade step: prepare a separate directory and verify it before switching.
+  Existing direct JSON mounts need no change.
 - Ingestion can read [encrypted source settings](docs/encrypted-source-settings.md)
   for connectors, named connections and client pipes. Upgrade step: none
   for existing direct JSON mounts. Install this reader before switching writers.
