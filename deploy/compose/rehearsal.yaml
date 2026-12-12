@@ -2,6 +2,10 @@
 # Shopify shop on the stack's network, under a certificate generated for the
 # run. No other target sees the fixture's host or trusts its certificate.
 services:
+  transformations:
+    # Both drills build the pinned client image separately. An implicit build
+    # during compose run would put build progress in the snapshot's JSON.
+    build: !reset null
   ingestion:
     environment:
       REQUESTS_CA_BUNDLE: /run/e2e/server.crt
