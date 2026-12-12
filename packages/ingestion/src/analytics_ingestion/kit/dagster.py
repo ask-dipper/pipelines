@@ -46,10 +46,12 @@ from dagster._core.scheduler.instigation import InstigatorStatus
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import (
     SECRETS_ROOT_VARIABLE,
+    read_settings,
     readable,
     settings_path,
     target,
 )
+from analytics_ingestion.kit.source_encryption import KEY_PATH, PUBLIC_KEY
 
 # Run monitoring stops a run that outlives its bounded reads and load.
 DEFAULT_MAX_RUNTIME = timedelta(hours=1)
@@ -245,13 +247,16 @@ def require_files(
     there definitions load without them and every load refuses its target."""
     if env.get("ANALYTICS_ENVIRONMENT") == "ci":
         return
+    source_path = settings_path(env, settings or source)
     files = [
-        (SECRETS_ROOT_VARIABLE, settings_path(env, settings or source)),
+        (SECRETS_ROOT_VARIABLE, source_path),
         *target(env, source).credential_files(),
     ]
     for name, path in files:
         if not readable(path):
             raise ValueError(f"{name}: {path} must be readable before activation")
+    if env.get(KEY_PATH) or (source_path.parent / PUBLIC_KEY).exists():
+        _ = read_settings(env, settings or source)
 
 
 ACTIVE = [

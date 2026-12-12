@@ -21,6 +21,8 @@ dependencies = [
     "snowflake-sqlalchemy==1.9.0",
     # Reads the Snowflake source's private key.
     "cryptography==50.0.2",
+    # Authenticated encryption for source settings (RFC 7516).
+    "joserfc==1.8.0",
     "google-auth==2.49.1",
     "requests==2.34.2",
     "urllib3==2.8.0",

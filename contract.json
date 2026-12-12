@@ -15249,6 +15249,20 @@
   "secrets_folder": {
     "variable": "ANALYTICS_SOURCE_SECRETS_ROOT",
     "default": "/run/secrets/sources",
+    "encryption": {
+      "format": "compact-jwe-v1",
+      "public_key": "source-settings.pub",
+      "rsa_bits": [
+        3072,
+        4096
+      ],
+      "protected": {
+        "typ": "source-settings-v1+jwe",
+        "alg": "RSA-OAEP-256",
+        "enc": "A256GCM"
+      },
+      "max_payload_bytes": 49152
+    },
     "files": {
       "bigquery": "bigquery_<connection>.json",
       "extensiv": "extensiv_<connection>.json",

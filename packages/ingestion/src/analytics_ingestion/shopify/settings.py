@@ -10,19 +10,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from analytics_ingestion.kit.runtime import (
-    settings_path,
     target,
 )
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.shopify.errors import ConfigurationError
-from analytics_ingestion.shopify.jsonvalue import load_object
 from analytics_ingestion.shopify.source_declaration import SETTINGS as SHOPIFY
-
-# The settings file's name; the file serves every Shopify source.
-SETTINGS_NAME = "shopify"
 
 
 @dataclass(frozen=True)
@@ -31,31 +25,15 @@ class ShopifyCredentials:
     access_token: str = field(repr=False)
 
 
-def read_credentials(path: Path) -> ShopifyCredentials:
-    """Errors name the file, never its content."""
-    try:
-        raw = path.read_bytes()
-    except OSError:
-        raise ConfigurationError(f"{path} is unreadable") from None
-    if not raw.strip():
-        raise ConfigurationError(f"{path} is empty")
-    data = load_object(raw, str(path))
-    try:
-        values = SHOPIFY.parse(data)
-    except ValueError as error:
-        raise ConfigurationError(str(error)) from None
-    return ShopifyCredentials(
-        text_value(values, "shop_domain"), text_value(values, "access_token")
-    )
-
-
 def credentials_from_env(env: Mapping[str, str], source: str) -> ShopifyCredentials:
     """The store's credential, once the environment and destination of
     ``source``, the kit target such as ``shopify_orders``, are checked. Fail
     on missing or inconsistent configuration; never fall back to production."""
     try:
         _ = target(env, source)
-        path = settings_path(env, SETTINGS_NAME)
+        values = SHOPIFY.read(env)
     except ValueError as error:
         raise ConfigurationError(str(error)) from None
-    return read_credentials(path)
+    return ShopifyCredentials(
+        text_value(values, "shop_domain"), text_value(values, "access_token")
+    )

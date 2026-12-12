@@ -101,6 +101,7 @@ rules for implementing those choices.
 | 0088 | [Turn audit schedules on with their refresh](0088-turn-audit-schedules-on-with-their-refresh.md) | Accepted |
 | 0089 | [Let a table say which scheduled run reads it](0089-let-a-table-say-which-scheduled-run-reads-it.md) | Accepted |
 | 0090 | [Batch DuckLake expiry, vacuum the catalog, and compact sources](0090-batch-ducklake-expiry-vacuum-catalog-and-compact-sources.md) | Accepted |
+| 0091 | [Encrypt source settings for ingestion](0091-encrypt-source-settings-for-ingestion.md) | Accepted |
 
 ## Convention
 
