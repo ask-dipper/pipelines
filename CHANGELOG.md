@@ -14,6 +14,7 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Repeated SQL loads now keep configured keys non-nullable even when the source reports them as nullable. Upgrade step: none.
 - The ingestion code location loads its definitions faster, so a reload
   after a `client.yaml` change answers sooner. Checking whether a pipe was
   ever published walked the client repository's whole git history once
