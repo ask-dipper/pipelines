@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Google Ads, Meta Ads, TikTok Ads, Klaviyo and VeraCore mask echoed
+  credentials in their error messages. Upgrade step: none.
 - Pipe previews mask credentials echoed in sample values. Upgrade step: none.
 - Pipe checks and loads remove echoed credentials before shortening error
   messages, including JSON escapes. Upgrade step: none.

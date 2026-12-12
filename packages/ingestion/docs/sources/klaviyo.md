@@ -133,6 +133,9 @@ tables, such as segment membership once a week and events every hour.
 
 ## Settings
 
+A Klaviyo error can include details about the request. Ingestion masks the
+private API key in those details and omits it when displaying settings.
+
 In `client.yaml`, under `sources.klaviyo`:
 
 - `history_start`: the first day of events and flow figures, `YYYY-MM-DD`,

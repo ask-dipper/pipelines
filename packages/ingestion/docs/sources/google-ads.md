@@ -97,6 +97,9 @@ with the client's `reporting_time_zone`:
 
 ## Settings
 
+Google Ads errors keep the status, request ID and field details. If Google
+echoes the bearer token, ingestion masks it before reporting the failure.
+
 In `client.yaml`, under `sources.google_ads`:
 
 - `history_start`: the first day of reports, `YYYY-MM-DD`, in the reporting

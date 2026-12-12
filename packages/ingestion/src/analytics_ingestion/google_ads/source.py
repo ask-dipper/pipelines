@@ -59,6 +59,7 @@ from analytics_ingestion.google_ads.tables import (
     query,
 )
 from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
+from analytics_ingestion.kit.redaction import redact_request
 from analytics_ingestion.kit.schema import with_table
 from analytics_ingestion.kit.settings_file import json_value, text_value
 from analytics_ingestion.kit.windowed import (
@@ -125,19 +126,17 @@ def check(response: requests.Response, *_: object, **__: object) -> None:
     )
     details = cast(dict[str, object], error) if isinstance(error, dict) else {}
     path = urlsplit(response.url).path
-    raise GoogleAdsError(
-        "; ".join(
-            [
-                (
-                    f"Google Ads {path} returned HTTP {response.status_code} "
-                    f"{details.get('status', '')}: "
-                    f"{details.get('message', response.reason)}"
-                ),
-                *_failures(details),
-            ]
-        ),
-        response=response,
+    message = "; ".join(
+        [
+            (
+                f"Google Ads {path} returned HTTP {response.status_code} "
+                f"{details.get('status', '')}: "
+                f"{details.get('message', response.reason)}"
+            ),
+            *_failures(details),
+        ]
     )
+    raise GoogleAdsError(redact_request(message, response.request), response=response)
 
 
 def _camel(part: str) -> str:

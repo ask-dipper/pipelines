@@ -27,10 +27,11 @@ from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.client_pipes.code_run import Limits
 from analytics_ingestion.client_pipes.failure import RunFailed, explain
-from analytics_ingestion.client_pipes.pipe import parse_pipe, redact, redact_bytes
+from analytics_ingestion.client_pipes.pipe import parse_pipe
 from analytics_ingestion.client_pipes.repository import read_pipe_file
 from analytics_ingestion.client_pipes.source import pipe_source, read_secrets
 from analytics_ingestion.kit.drop import drop_dataset
+from analytics_ingestion.kit.redaction import redact, redact_bytes
 from analytics_ingestion.kit.runtime import target
 
 MAX_ROWS = 1000

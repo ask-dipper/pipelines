@@ -18,7 +18,7 @@ row an ID, so the tables have no key.
 
 import time
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import cast
 
@@ -29,6 +29,7 @@ from requests import Response
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object, json_text
+from analytics_ingestion.kit.redaction import redact
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import Value
 from analytics_ingestion.veracore.api import error, refuse_errors, session
@@ -131,7 +132,7 @@ class Api:
     """One signed-in VeraCore system."""
 
     base_url: str
-    token: str
+    token: str = field(repr=False)
 
     def ask(self, path: str, body: Body | None = None) -> object:
         """A GET of ``path``, or a POST of ``body`` to it."""
@@ -142,10 +143,11 @@ class Api:
         else:
             response = http.post(self.base_url + path, json=body, headers=headers)
         if not response.ok:
-            raise ValueError(
+            detail = (
                 f"VeraCore {response.request.path_url} failed: "
                 f"{_reason(response) or f'HTTP {response.status_code}'}"
             )
+            raise ValueError(redact(detail, [self.token]))
         return cast(object, refuse_errors(response).json())
 
 
@@ -154,7 +156,7 @@ class Asked:
     """One read: the connection's settings, its window and the day the
     window ends in the reporting time zone."""
 
-    settings: Mapping[str, Value]
+    settings: Mapping[str, Value] = field(repr=False)
     window: tuple[datetime, datetime]
     day: date
 
@@ -207,7 +209,10 @@ def run(api: Api, body: Body) -> list[object]:
                 f"VeraCore report {name!r} is over VeraCore's 100 MB limit"
             )
         if status.lower() not in WAITING:
-            raise ValueError(f"VeraCore report {name!r} answered status {status!r}")
+            safe_status = redact(status, [api.token])
+            raise ValueError(
+                f"VeraCore report {name!r} answered status {safe_status!r}"
+            )
         time.sleep(POLL_SECONDS)
     raise ValueError(
         f"VeraCore report {name!r} was not done after {WAIT_SECONDS} seconds"

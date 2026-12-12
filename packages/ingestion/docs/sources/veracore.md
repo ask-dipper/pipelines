@@ -200,6 +200,10 @@ Another orchestrator can call the same `load` with its own windows.
 
 ## Settings
 
+Ingestion masks the password in failed sign-in messages and the issued
+bearer token in API and report errors. Neither is shown when displaying
+the connection or report request.
+
 In `client.yaml`, under `sources.veracore.<connection>`, one block per
 VeraCore system:
 
