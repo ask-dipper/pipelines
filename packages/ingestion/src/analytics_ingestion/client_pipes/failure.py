@@ -67,8 +67,9 @@ def _chain(error: BaseException) -> Iterator[BaseException]:
         found = found.__cause__ or found.__context__
 
 
-def _one_line(text: str, most: int) -> str:
-    line = " ".join(text.split())
+def _excerpt(text: str, secrets: Sequence[str], most: int) -> str:
+    """Replace secrets before shortening them or changing whitespace inside them."""
+    line = " ".join(redact(text, secrets).split())
     return line if len(line) <= most else f"{line[:most]}…"
 
 
@@ -82,23 +83,18 @@ def _address(error: RequestException) -> str | None:
     return url or None
 
 
-def _asked(error: RequestException) -> str:
-    url = _address(error)
-    if url is None:
-        return "A request"
-    method = error.request.method if error.request is not None else None
-    return f"{method or 'GET'} {_one_line(url, MAX_URL)}"
-
-
-def _refused(error: RequestException) -> Reason:
+def _refused(error: RequestException, secrets: Sequence[str]) -> Reason:
     """A request that failed: with an answer, or before any came."""
     response = error.response
-    url = _address(error)
+    address = _address(error)
+    url = None if address is None else _excerpt(address, secrets, MAX_URL)
+    method = error.request.method if error.request is not None else None
+    asked = f"{method or 'GET'} {url}" if url else "A request"
     if not isinstance(error, HTTPError) or response is None:
-        return Reason(f"{_asked(error)} failed: {error}", str(error), url=url)
-    said = _one_line(response.text, MAX_RESPONSE)
+        return Reason(f"{asked} failed: {error}", str(error), url=url)
+    said = _excerpt(response.text, secrets, MAX_RESPONSE)
     answered = f"HTTP {response.status_code} {response.reason or ''}".strip()
-    message = f"{_asked(error)} answered {answered}."
+    message = f"{asked} answered {answered}."
     if said:
         message = f"{message} The response said: {said}"
     return Reason(
@@ -110,10 +106,10 @@ def _refused(error: RequestException) -> Reason:
     )
 
 
-def _cause(chain: Sequence[BaseException]) -> Reason:
+def _cause(chain: Sequence[BaseException], secrets: Sequence[str]) -> Reason:
     for error in chain:
         if isinstance(error, RequestException):
-            return _refused(error)
+            return _refused(error, secrets)
     last = chain[-1]
     return Reason(f"{type(last).__name__}: {last}", str(last))
 
@@ -121,7 +117,7 @@ def _cause(chain: Sequence[BaseException]) -> Reason:
 def explain(error: PipelineStepFailed, secrets: Sequence[str]) -> Reason:
     """Why the run failed, from dlt's exception, with ``secrets`` replaced."""
     chain = list(_chain(error))
-    cause = _cause(chain)
+    cause = _cause(chain, secrets)
     resource = next(
         (
             found.pipe_name
@@ -134,15 +130,13 @@ def explain(error: PipelineStepFailed, secrets: Sequence[str]) -> Reason:
     if resource:
         where = f"{where} on resource {resource}"
 
-    def clean(text: str | None, most: int) -> str | None:
-        return None if text is None else _one_line(redact(text, secrets), most)
-
+    message = _excerpt(cause.message, secrets, MAX_ERROR)
     return Reason(
-        message=redact(f"{where}. {_one_line(cause.message, MAX_ERROR)}", secrets),
+        message=f"{redact(where, secrets)}. {message}",
         error=redact(str(error), secrets)[:MAX_ERROR],
         step=str(error.step),
-        resource=resource,
+        resource=redact(resource, secrets) if resource is not None else None,
         status=cause.status,
-        url=clean(cause.url, MAX_URL),
-        response=clean(cause.response, MAX_RESPONSE),
+        url=cause.url,
+        response=cause.response,
     )

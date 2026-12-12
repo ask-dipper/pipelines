@@ -27,6 +27,7 @@ A resource may name a function in ``pipes/<pipe>.py`` instead of an endpoint
 lists, and never holds their values.
 """
 
+import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -287,13 +288,14 @@ def secret_values(pipe: Pipe, values: Mapping[str, object]) -> dict[str, str]:
 
 
 def _spellings(secrets: Sequence[str]) -> list[str]:
-    """Each secret as written and as a URL or form encodes it, longest first,
-    so a spelling is replaced before one it contains."""
+    """Raw, JSON, URL and form spellings, replacing the longest match first."""
     found = {
         spelling
         for secret in secrets
         for spelling in (
             secret,
+            json.dumps(secret)[1:-1],
+            json.dumps(secret, ensure_ascii=False)[1:-1],
             quote(secret),
             quote(secret, safe=""),
             quote_plus(secret),

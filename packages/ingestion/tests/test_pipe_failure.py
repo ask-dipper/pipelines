@@ -75,6 +75,25 @@ def test_a_failed_check_never_quotes_the_key_an_api_echoes(
     assert TOKEN not in str(reason.metadata())
 
 
+def test_secrets_are_removed_before_cutting_the_address_and_response(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = BrokenApi(403, "x" * 489 + TOKEN).install(monkeypatch)
+    prefix = "https://api.example.com/v1/"
+    path = "a" * (289 - len(prefix + "?key="))
+    pipe = KEY_IN_QUERY.replace("path: tickets", f"path: {path}")
+    env, ref = _environment(tmp_path, pipe)
+
+    with pytest.raises(CheckFailed) as failed:
+        _ = check_pipe(env, ref, "helpdesk")
+
+    reason = failed.value.reason
+    assert reason.url == f"{prefix}{path}?key=***"
+    assert reason.response == "x" * 489 + "***"
+    assert TOKEN[:8] not in reason.message
+    assert TOKEN[:8] not in str(reason.metadata())
+
+
 def test_a_request_that_never_left_says_why(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

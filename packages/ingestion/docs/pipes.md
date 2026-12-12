@@ -98,5 +98,6 @@ resources:
   resource, and for a refused request its method, address, HTTP status and
   the start of the response, in the failure's message and as its metadata
   (`step`, `resource`, `status`, `url`, `response`, `error`), with every
-  secret replaced, also where a URL or form encodes it
+  secret replaced before shortening the text, including JSON strings and
+  URL or form encodings
   ([ADR 0056](../../../docs/adrs/0056-say-why-a-pipes-run-failed.md)).
