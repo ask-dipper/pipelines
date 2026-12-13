@@ -4,6 +4,8 @@ import json
 import os
 import re
 import sys
+import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 from stat import S_ISREG
 from tempfile import NamedTemporaryFile
@@ -12,11 +14,13 @@ from joserfc import jwe
 from joserfc.errors import JoseError
 from joserfc.jwk import RSAKey
 
+from analytics_ingestion.client_pipes.pipe import pipe_hosts
 from analytics_ingestion.kit.source_encryption import (
     ALGORITHMS,
     HEADER,
     MAX_PAYLOAD,
     PUBLIC_KEY,
+    Payload,
     check_marker,
     private_key,
     read_file,
@@ -80,24 +84,53 @@ def _files(source: Path, output: Path) -> list[Path]:
     return files
 
 
-def _payload(file: str, settings: dict[str, object]) -> bytes:
+def _approvals(path: Path | None, files: list[Path]) -> dict[str, list[str]]:
+    """Take explicit operator approvals, never infer consent from a running pipe."""
+    if path is None:
+        return {}
+    _regular(path)
+    try:
+        with path.open("rb") as stream:
+            supplied: dict[str, object] = tomllib.load(stream)
+        entries = {
+            f"{name}.json": sorted(pipe_hosts(hosts))
+            for name, hosts in supplied.items()
+        }
+    except ValueError:
+        raise ValueError("invalid pipe host approval file") from None
+    if not entries or entries.keys() - {file.name for file in files}:
+        raise ValueError("pipe host approvals must name existing settings files")
+    return entries
+
+
+def _approved(payload: Payload, hosts: list[str] | None) -> Payload:
+    if hosts is None:
+        return payload
+    if payload.pipe_hosts is None:
+        return payload.model_copy(update={"pipe_hosts": hosts})
+    if set(payload.pipe_hosts) != set(hosts):
+        raise ValueError(f"{payload.file}: rotation cannot change approved hosts")
+    return payload
+
+
+def _payload(value: Payload) -> bytes:
     try:
         data = json.dumps(
-            {"file": file, "settings": settings},
+            value.model_dump(exclude_none=True),
             ensure_ascii=False,
             allow_nan=False,
             sort_keys=True,
             separators=(",", ":"),
         ).encode()
     except (ValueError, TypeError):
-        raise ValueError(f"{file}: invalid JSON settings") from None
+        raise ValueError(f"{value.file}: invalid JSON settings") from None
     if len(data) > MAX_PAYLOAD:
-        raise ValueError(f"{file}: payload exceeds 48 KiB")
+        raise ValueError(f"{value.file}: payload exceeds 48 KiB")
     return data
 
 
-def _copy(path: Path, settings: dict[str, object], key: RSAKey) -> None:
-    payload = _payload(path.name, settings)
+def _copy(path: Path, value: Payload, key: RSAKey) -> None:
+    payload = _payload(value)
     if not path.exists():
         public = RSAKey.import_key(key.as_pem())
         compact = jwe.encrypt_compact(HEADER, payload, public, algorithms=ALGORITHMS)
@@ -105,12 +138,21 @@ def _copy(path: Path, settings: dict[str, object], key: RSAKey) -> None:
     _regular(path)
     if path.stat().st_mode & 0o077:
         raise ValueError(f"{path.name}: expected a private output file")
-    if _payload(path.name, read_staged(path, key)) != payload:
+    if _payload(read_staged(path, key)) != payload:
         raise ValueError(f"{path.name} differs, use a fresh directory")
 
 
-def _prepare(source: Path, output: Path, recipient: Path, previous: str) -> None:
+@dataclass(frozen=True)
+class Existing:
+    folder: Path
+    previous_key: str
+    approvals: Path | None
+
+
+def _prepare(existing: Existing, output: Path, recipient: Path) -> None:
+    source, previous = existing.folder, existing.previous_key
     files = _files(source, output)
+    hosts = _approvals(existing.approvals, files)
     key = private_key(recipient, output)
     if recipient.resolve().is_relative_to(source.resolve()):
         raise ValueError("keep the private key separate from source settings")
@@ -122,7 +164,8 @@ def _prepare(source: Path, output: Path, recipient: Path, previous: str) -> None
     if marker.exists():
         check_marker(marker, key)
     for path in files:
-        _copy(output / path.name, read_file(path, previous), key)
+        value = _approved(read_file(path, previous), hosts.get(path.name))
+        _copy(output / path.name, value, key)
     if not marker.exists():
         _publish(marker, key.as_pem())
     check_marker(marker, key)
@@ -131,14 +174,24 @@ def _prepare(source: Path, output: Path, recipient: Path, previous: str) -> None
 def main(argv: list[str]) -> None:
     """Accept paths only. Neither secret values nor key material go through argv."""
     try:
+        approvals = None
+        if argv[:1] == ["prepare"] and argv[-2:-1] == ["--pipe-hosts"]:
+            approvals = Path(argv[-1])
+            argv = argv[:-2]
         match argv:
             case ["create-key", path]:
                 _create_key(Path(path))
-            case ["prepare", source, output, key, *old] if len(old) <= 1:
+            case ["prepare", source, output, key, *old] if (
+                len(old) <= 1 and "--pipe-hosts" not in old
+            ):
                 previous = old[0] if old else ""
-                _prepare(Path(source), Path(output), Path(key), previous)
+                existing = Existing(Path(source), previous, approvals)
+                _prepare(existing, Path(output), Path(key))
             case _:
-                raise SystemExit("use create-key FILE or prepare OLD NEW KEY [OLD_KEY]")
+                raise SystemExit(
+                    "use create-key FILE or prepare OLD NEW KEY [OLD_KEY] "
+                    "[--pipe-hosts FILE]"
+                )
     except ValueError as error:
         raise SystemExit(str(error)) from None
     except (OSError, JoseError):

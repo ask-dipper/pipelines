@@ -8,10 +8,11 @@ allowing the writer to save encrypted files.
 
 ## Prepare offline
 
-1. Pin an ingestion image that publishes `compact-jwe-v1` under
-   `secrets_folder.encryption` in its release's `contract.json`. Pin the
-   writer to that same contract. Disable changes to source keys, pause
-   schedules and drain runs. Stop the services before switching any mounts.
+1. Pin an ingestion image that publishes `compact-jwe-v1` and
+   `pipe_hosts: required-for-client-pipes` under `secrets_folder.encryption`
+   in its release's `contract.json`. Pin a compatible writer to that same
+   contract. Disable changes to source keys, pause schedules and drain
+   runs. Stop the services before switching any mounts.
 2. Use a trusted host and encrypted storage. Keep keys, sources and backups
    outside checkouts and build contexts. Keep private keys out of shared
    directories, including the sources mount. The writer must run as a
@@ -24,8 +25,10 @@ allowing the writer to save encrypted files.
    Linux with standard Docker the ingestion user and group are 10001.
    Use a fresh, operator-only parent folder. Never reuse a workspace's key
    for another environment.
-4. Run the following from that parent directory, with the variables above
-   set. The image must already be available on the host. Adjust ownership
+4. For existing custom pipes with secrets, [confirm their hosts](#confirm-custom-pipe-hosts)
+   before running the second container. Standard library sources need no
+   host file. Run the following from the private parent directory with the
+   variables above set. Make the image available on the host. Adjust ownership
    for any container user mapping on this machine.
 
 ```sh
@@ -62,6 +65,38 @@ changing ownership. It verifies any completed files. If a file differs, use
 a fresh output directory and investigate. Do the same if a hard stop left
 an unexpected temporary file behind. No credential belongs in command
 arguments, shell output or logs.
+
+## Confirm custom pipe hosts
+
+A draft, a queued check and a published load can all use the same filename.
+Ingestion opens encrypted credentials only for the exact hosts approved for
+that pipe. For the first migration from plain JSON or an earlier encrypted
+format without host approvals, have the credential owner verify each pipe's
+destinations. Compare them with the running version. Resolve disagreements
+before switching. Leave the pipe paused if its owner cannot confirm the list.
+
+Create an operator-only `pipe-hosts.toml` outside both settings directories,
+with one entry for **each custom pipe with credentials**. Use the pipe name
+without `.json` and all its approved lowercase DNS names. Here is an example.
+
+```toml
+helpdesk = ["api.example.com", "files.example.com"]
+```
+
+Mount this file in the **prepare** container with
+`--mount "type=bind,src=$PWD/pipe-hosts.toml,dst=/hosts.toml,readonly"`.
+Make it readable by the ingestion user. Append `--pipe-hosts /hosts.toml`
+after the key arguments. For an already encrypted directory use the
+rotation procedure with the previous key. A later rotation preserves
+existing approvals without this file and refuses to change them.
+Do not use this file to grant new destinations to an existing key.
+Changing hosts requires saving a fresh key for the new list.
+
+The tool cannot infer which filenames belong to custom pipes. A missing
+approval stops that pipe at check or load time, even if the code location
+starts. Before resuming schedules verify a check of each approved pipe's
+published version. To correct an omission before switching, prepare a fresh
+directory using the same original files and the complete approved list.
 
 ## Switch and verify
 
@@ -103,7 +138,10 @@ Use a 3072- or 4096-bit RSA key with a public SPKI PEM. Use the protected
 header published in the contract and the UTF-8 JSON payload
 `{"file":"klaviyo.json","settings":{...}}` (48 KiB maximum). The
 authenticated name prevents a token for one connection from being accepted
-under another name. Encryption cannot prevent an authorized writer from
+under another name. For a custom pipe include `"pipe_hosts":["api.example.com"]`
+beside `file` and `settings` inside the encrypted payload. The order does
+not matter. A library source refuses a pipe's key and a pipe refuses a
+library key. Encryption cannot prevent an authorized writer from
 overwriting a file or replaying an earlier value for the same name.
 
 If the public key or private key is configured, ingestion rejects ordinary

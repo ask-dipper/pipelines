@@ -130,7 +130,8 @@ def _setting(value: object, where: str) -> str:
     return name
 
 
-def _hosts(value: object) -> frozenset[str]:
+def pipe_hosts(value: object) -> frozenset[str]:
+    """The exact DNS names permitted in a pipe or an offline approval."""
     hosts = cast(list[object], value) if isinstance(value, list) else []
     if not 1 <= len(hosts) <= MAX_HOSTS:
         raise PipeError(f"hosts must list 1 to {MAX_HOSTS} hosts")
@@ -255,7 +256,7 @@ def parse_pipe(name: str, text: str, python: str | None = None) -> Pipe:
     unknown = set(settings) - TOP_KEYS
     if unknown:
         raise PipeError(f"{name}.yaml may not set {', '.join(sorted(unknown))}")
-    hosts = _hosts(settings.get("hosts"))
+    hosts = pipe_hosts(settings.get("hosts"))
     client = mapping(settings.get("client"), "client")
     if set(client) - CLIENT_KEYS:
         raise PipeError(f"client may set only {', '.join(sorted(CLIENT_KEYS))}")

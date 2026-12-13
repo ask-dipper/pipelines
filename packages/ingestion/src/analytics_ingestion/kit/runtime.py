@@ -113,9 +113,21 @@ def settings_path(env: Mapping[str, str], source: str) -> Path:
     return _absolute(env, SECRETS_ROOT_VARIABLE, SECRETS_ROOT) / (f"{source}.json")
 
 
-def read_settings(env: Mapping[str, str], source: str) -> dict[str, object]:
-    """Parse the source's settings file; errors name the file, never its content."""
-    return read_file(settings_path(env, source), env.get(KEY_PATH, "").strip())
+def read_settings(
+    env: Mapping[str, str],
+    source: str,
+    *,
+    pipe_hosts: frozenset[str] | None = None,
+) -> dict[str, object]:
+    """A queued draft and the published pipe may have different destinations."""
+    key = env.get(KEY_PATH, "").strip()
+    payload = read_file(settings_path(env, source), key)
+    approved = frozenset(payload.pipe_hosts) if payload.pipe_hosts else None
+    if key and approved != pipe_hosts:
+        raise ValueError(
+            f"{payload.file}: encrypted settings do not match the confirmed pipe hosts"
+        )
+    return payload.settings
 
 
 @dataclass(frozen=True)
