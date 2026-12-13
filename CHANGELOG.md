@@ -28,6 +28,9 @@ first whether an upgrade needs any step.
 - Pipe previews mask credentials echoed in sample values. Upgrade step: none.
 - Pipe checks and loads remove echoed credentials before shortening error
   messages, including JSON escapes. Upgrade step: none.
+- Breaking: Python pipe checks and loads require Linux syscall filtering.
+  Upgrade step: [check Python pipes on the target host](packages/ingestion/docs/pipes.md#check-python-pipe-isolation)
+  with the pinned ingestion image before restarting schedules.
 - Breaking: the platform requires a private environment file. Upgrade step:
   [check its owner, mode and links](deploy/compose/README.md#keep-the-environment-file-private)
   before running any command. Use the checked-in local fixture for CI.

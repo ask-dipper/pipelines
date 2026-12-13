@@ -61,7 +61,7 @@ rules for implementing those choices.
 | 0048 | [Publish the shape of each source's block in client.yaml](0048-publish-the-shape-of-each-source-block.md) | Accepted; extended by 0067 |
 | 0049 | [Run a client's own pipes from its repository](0049-run-a-clients-own-pipes-from-its-repository.md) | Accepted; extended by 0050 and 0051; amended by 0061 |
 | 0050 | [Load a client's published pipes on a schedule](0050-load-a-clients-published-pipes-on-a-schedule.md) | Accepted |
-| 0051 | [Run a pipe's Python in a process of its own](0051-run-a-pipes-python-in-a-process-of-its-own.md) | Accepted |
+| 0051 | [Run a pipe's Python in a process of its own](0051-run-a-pipes-python-in-a-process-of-its-own.md) | Accepted; extended by 0092 |
 | 0052 | [Keep a client's dbt project in `transform/`](0052-keep-a-clients-dbt-project-in-transform.md) | Accepted |
 | 0053 | [Name each load's dataset on its job](0053-name-each-loads-dataset-on-its-job.md) | Accepted |
 | 0054 | [Run a check beside a load where the warehouse allows](0054-run-a-check-beside-a-load-where-the-warehouse-allows.md) | Superseded by 0057 |
@@ -102,6 +102,7 @@ rules for implementing those choices.
 | 0089 | [Let a table say which scheduled run reads it](0089-let-a-table-say-which-scheduled-run-reads-it.md) | Accepted |
 | 0090 | [Batch DuckLake expiry, vacuum the catalog, and compact sources](0090-batch-ducklake-expiry-vacuum-catalog-and-compact-sources.md) | Accepted |
 | 0091 | [Encrypt source settings for ingestion](0091-encrypt-source-settings-for-ingestion.md) | Accepted |
+| 0092 | [Restrict system calls in Python pipe processes](0092-restrict-system-calls-in-python-pipe-processes.md) | Accepted |
 
 ## Convention
 

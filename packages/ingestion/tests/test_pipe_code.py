@@ -403,3 +403,32 @@ def test_code_that_asks_too_often_is_stopped(monkeypatch: pytest.MonkeyPatch) ->
 
     with pytest.raises(CodeFailed, match="more than 3 requests"):
         _ = _run(code, Limits(requests=3))
+
+
+def test_a_pipe_can_parse_compressed_text_and_dates_after_isolation() -> None:
+    code = """
+import base64, csv, datetime, gzip, hashlib, io, uuid
+def tickets(http, since=None):
+    data = gzip.decompress(gzip.compress(b"date\\n2026-10-25"))
+    row = next(csv.DictReader(io.StringIO(data.decode("utf-8-sig"))))
+    day = datetime.date.fromisoformat(row["date"])
+    yield {"id": len(str(uuid.uuid4())), "day": day.day,
+           "size": len(base64.b64encode(hashlib.sha256(data).digest()))}
+"""
+    assert _run(code) == [{"id": 36, "day": 25, "size": 44}]
+
+
+def test_a_worker_requires_positive_confirmation_of_child_isolation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    child = tmp_path / "unavailable.py"
+    _ = child.write_text(
+        """import sys
+print('{"ready": false}', flush=True)
+if sys.stdin.readline():
+    print('{"done": {"rows": 0}}', flush=True)
+"""
+    )
+    monkeypatch.setattr("analytics_ingestion.client_pipes.code_run.CHILD", child)
+    with pytest.raises(CodeFailed, match="isolation"):
+        _ = _run("def tickets(http, since=None):\n    yield {}\n")

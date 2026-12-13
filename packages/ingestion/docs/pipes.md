@@ -143,3 +143,19 @@ Verify row counts, uniqueness and the next cursor on the copy, including
 a late record at the boundary. After the upgrade repeat the checks before
 resuming the schedule. To roll back, restore the matching state and data
 together with the old image.
+
+## Check Python pipe isolation
+
+Use the pinned Linux ingestion image for both checks and loads. Before
+upgrading, run a representative Python pipe check in an isolated copy on
+the target host. The child preloads the allowed modules and installs a
+[system call filter](../../../docs/adrs/0092-restrict-system-calls-in-python-pipe-processes.md)
+before it accepts code. Direct file reads, new processes and direct
+network connections are unavailable. Use the pipe's `http` argument for
+requests. Test custom file formats and encodings with the release image.
+
+If a worker reports that Python pipe isolation is unavailable, keep the
+pipe paused. Check that the image includes `libseccomp.so.2` and that the
+Linux host and container policy permit loading a more restrictive filter.
+Keep the container's existing security policy enabled. A declarative
+resource without Python needs no child process.
