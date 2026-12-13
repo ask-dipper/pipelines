@@ -69,7 +69,6 @@ from analytics_client_config.tables import (
     SqlSnapshot,
     SqlTable,
     SqlWindowedTable,
-    captures_table,
 )
 
 CONFIG_VARIABLE = "ANALYTICS_CLIENT_CONFIG"
@@ -325,7 +324,6 @@ __all__ = [
     "Windowed",
     "accepted_settings",
     "allowed_audit_slots",
-    "captures_table",
     "config_path",
     "load",
     "migration_fingerprint",
