@@ -26,106 +26,27 @@ Commercial children are declared in ``NESTED_TABLES`` beside these.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Sequence
 from decimal import Decimal
 
+from analytics_ingestion.shopify import columns, retail_location
 from analytics_ingestion.shopify import order_extras_fields as extras
-from analytics_ingestion.shopify import retail_location
-from analytics_ingestion.shopify.columns import Tables, nested, text
+from analytics_ingestion.shopify import order_field as field
+from analytics_ingestion.shopify.columns import Tables, nested
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
     gid,
-    optional_instant,
-    optional_ref,
+    optional_object,
     optional_str,
     parse_decimal,
-    required_bool,
-    required_instant,
     required_int,
     required_str,
     selected_value,
 )
-from analytics_ingestion.shopify.pipeline import Column, ColumnType, Row
-
-
-@dataclass(frozen=True)
-class Field:
-    """Destination columns and how one source object fills them.
-
-    A table's fields declare its columns and parse its rows, so each column is
-    written once. Fields filled by the caller (ancestor IDs, positions, load
-    metadata) read nothing.
-    """
-
-    columns: tuple[Column, ...]
-    read: Callable[[JsonObject], Row]
-
-
-@dataclass(frozen=True)
-class MoneyBag:
-    shop_amount: Decimal
-    shop_currency: str
-    presentment_amount: Decimal
-    presentment_currency: str
-
-
-def money_bag(data: JsonObject, field: str) -> MoneyBag:
-    bag = as_object(data.get(field), field)
-    shop = as_object(bag.get("shopMoney"), f"{field}.shopMoney")
-    presentment = as_object(bag.get("presentmentMoney"), f"{field}.presentmentMoney")
-    return MoneyBag(
-        parse_decimal(shop.get("amount"), f"{field}.shopMoney.amount"),
-        required_str(shop, "currencyCode"),
-        parse_decimal(presentment.get("amount"), f"{field}.presentmentMoney.amount"),
-        required_str(presentment, "currencyCode"),
-    )
-
-
-def optional_money_bag(data: JsonObject, field: str) -> MoneyBag | None:
-    return None if selected_value(data, field) is None else money_bag(data, field)
-
-
-def _money_values(prefix: str, bag: MoneyBag | None) -> Row:
-    return {
-        f"{prefix}_shop_amount": None if bag is None else bag.shop_amount,
-        f"{prefix}_shop_currency": None if bag is None else bag.shop_currency,
-        f"{prefix}_presentment_amount": None if bag is None else bag.presentment_amount,
-        f"{prefix}_presentment_currency": (
-            None if bag is None else bag.presentment_currency
-        ),
-    }
-
-
-def _money_columns(prefix: str, nullable: bool, description: str) -> list[Column]:
-    """A Shopify MoneyBag: ``description`` says what the amount measures."""
-    return [
-        Column(
-            f"{prefix}_shop_amount",
-            "decimal",
-            nullable,
-            description=f"{description} Amount in the shop currency.",
-        ),
-        text(
-            f"{prefix}_shop_currency",
-            f"Shop currency code of {prefix}_shop_amount.",
-            nullable,
-        ),
-        Column(
-            f"{prefix}_presentment_amount",
-            "decimal",
-            nullable,
-            description=f"{description} Amount in the currency the customer saw.",
-        ),
-        text(
-            f"{prefix}_presentment_currency",
-            f"Presentment currency code of {prefix}_presentment_amount.",
-            nullable,
-        ),
-    ]
-
+from analytics_ingestion.shopify.order_field import Field
+from analytics_ingestion.shopify.pipeline import Column, Row
 
 ANCESTOR_DESCRIPTIONS = {
     "shop_id": "Shopify global ID of the shop the row was read from.",
@@ -141,132 +62,13 @@ ANCESTOR_DESCRIPTIONS = {
 
 def _ancestors(*names: str) -> list[Column]:
     return [
-        text(name, ANCESTOR_DESCRIPTIONS[name], False)
+        columns.text(name, ANCESTOR_DESCRIPTIONS[name], False)
         for name in ("shop_id", "order_id", *names)
     ]
 
 
 def _columns(fields: Sequence[Field]) -> list[Column]:
-    return [column for field in fields for column in field.columns]
-
-
-def _number(data: JsonObject, key: str) -> Decimal | None:
-    value = selected_value(data, key)
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ContractError(f"Expected numeric value: {key}")
-    return parse_decimal(format(Decimal(str(value)), "f"), key)
-
-
-def _nullable_bool(data: JsonObject, key: str) -> bool | None:
-    return None if selected_value(data, key) is None else required_bool(data, key)
-
-
-def _nullable_object(data: JsonObject, key: str) -> JsonObject | None:
-    value = selected_value(data, key)
-    return None if value is None else as_object(value, key)
-
-
-def _value(
-    name: str,
-    data_type: ColumnType,
-    nullable: bool,
-    description: str,
-    read: Callable[[JsonObject], object],
-) -> Field:
-    column = Column(name, data_type, nullable, description=description)
-    return Field((column,), lambda data: {name: read(data)})
-
-
-def _given(*columns: Column) -> Field:
-    return Field(columns, lambda _: {})
-
-
-def _string(name: str, key: str, description: str, *, required: bool = False) -> Field:
-    if required:
-        return _value(
-            name, "text", False, description, lambda data: required_str(data, key)
-        )
-    return _value(name, "text", True, description, lambda data: optional_str(data, key))
-
-
-def _instant(name: str, key: str, description: str, *, required: bool = False) -> Field:
-    if required:
-        return _value(
-            name,
-            "timestamp",
-            False,
-            description,
-            lambda data: required_instant(data, key),
-        )
-    return _value(
-        name,
-        "timestamp",
-        True,
-        description,
-        lambda data: optional_instant(data, key),
-    )
-
-
-def _boolean(name: str, key: str, description: str, *, required: bool = True) -> Field:
-    if required:
-        return _value(
-            name, "bool", False, description, lambda data: required_bool(data, key)
-        )
-    return _value(
-        name, "bool", True, description, lambda data: _nullable_bool(data, key)
-    )
-
-
-def _integer(name: str, key: str, description: str) -> Field:
-    return _value(
-        name, "bigint", False, description, lambda data: required_int(data, key)
-    )
-
-
-def _gid(name: str, kind: str, label: str, description: str) -> Field:
-    return _value(
-        name, "text", False, description, lambda data: gid(data.get("id"), kind, label)
-    )
-
-
-def _reference(name: str, key: str, kind: str, description: str) -> Field:
-    return _value(
-        name, "text", True, description, lambda data: optional_ref(data, key, kind)
-    )
-
-
-def _money(prefix: str, key: str, description: str, *, required: bool = True) -> Field:
-    bag = money_bag if required else optional_money_bag
-    return Field(
-        tuple(_money_columns(prefix, not required, description)),
-        lambda data: _money_values(prefix, bag(data, key)),
-    )
-
-
-def _stored_nullable(field: Field) -> Field:
-    return Field(tuple(replace(c, nullable=True) for c in field.columns), field.read)
-
-
-def _additive(*fields: Field) -> list[Field]:
-    """Revision 2 is additive: existing rows have no evidence for these columns.
-
-    Source parsing still requires selected fields; nullable storage is not
-    license to turn a missing response field into a legitimate Shopify null.
-    """
-    return [_stored_nullable(field) for field in fields]
-
-
-def _when(kinds: set[str], field: Field) -> Field:
-    """A field only some ``__typename`` values carry; null for the others."""
-
-    def read(data: JsonObject) -> Row:
-        if required_str(data, "__typename") in kinds:
-            return field.read(data)
-        return {column.name: None for column in field.columns}
-
-    return Field(_stored_nullable(field).columns, read)
+    return [column for spec in fields for column in spec.columns]
 
 
 ADDRESS_NAMES = {
@@ -287,7 +89,7 @@ ADDRESS_NAMES = {
 
 def _address(kind: str, key: str) -> Field:
     def read(data: JsonObject) -> Row:
-        address = _nullable_object(data, key)
+        address = optional_object(data, key)
         return {
             f"{kind}_address_{name}": (
                 None if address is None else optional_str(address, source)
@@ -297,7 +99,7 @@ def _address(kind: str, key: str) -> Field:
 
     return Field(
         tuple(
-            text(
+            columns.text(
                 f"{kind}_address_{name}",
                 f"{label} of the order's {kind} address; null without an address.",
             )
@@ -308,142 +110,142 @@ def _address(kind: str, key: str) -> Field:
 
 
 ORDER_FIELDS = [
-    _string(
+    field.string(
         "name", "name", "Order name shown in Shopify, such as #1001.", required=True
     ),
-    _instant(
+    field.instant(
         "created_at",
         "createdAt",
         "UTC instant Shopify created the order.",
         required=True,
     ),
-    _instant(
+    field.instant(
         "updated_at",
         "updatedAt",
         "UTC instant Shopify last changed the order; the merge keeps the newest.",
         required=True,
     ),
-    _instant(
+    field.instant(
         "processed_at",
         "processedAt",
         "UTC instant the order was processed; imports can predate creation.",
         required=True,
     ),
-    _boolean("test", "test", "Whether Shopify marks the order as a test order."),
-    _string(
+    field.boolean("test", "test", "Whether Shopify marks the order as a test order."),
+    field.string(
         "source_name",
         "sourceName",
         "Channel or app that created the order, such as web, pos or an app ID.",
     ),
-    _string(
+    field.string(
         "cancel_reason",
         "cancelReason",
         "Shopify cancellation reason code; null unless cancelled.",
     ),
-    _instant(
+    field.instant(
         "cancelled_at",
         "cancelledAt",
         "UTC instant the order was cancelled; null unless cancelled.",
     ),
-    _instant(
+    field.instant(
         "closed_at", "closedAt", "UTC instant the order was closed; null while open."
     ),
-    _reference(
+    field.reference(
         "customer_id",
         "customer",
         "Customer",
         "Shopify global ID of the order's customer; null for guest orders.",
     ),
-    _string(
+    field.string(
         "display_financial_status",
         "displayFinancialStatus",
         "Shopify financial status label, such as PAID or PARTIALLY_REFUNDED.",
     ),
-    _string(
+    field.string(
         "display_fulfillment_status",
         "displayFulfillmentStatus",
         "Shopify fulfillment status label, such as FULFILLED or UNFULFILLED.",
         required=True,
     ),
-    _string(
+    field.string(
         "currency_code",
         "currencyCode",
         "Shop currency code of the order's shop amounts.",
         required=True,
     ),
-    _string(
+    field.string(
         "presentment_currency_code",
         "presentmentCurrencyCode",
         "Currency the customer saw and paid in.",
         required=True,
     ),
-    _money(
+    field.money(
         "total_price",
         "totalPriceSet",
         "Original order total including tax and shipping.",
     ),
-    _money(
+    field.money(
         "current_total_price",
         "currentTotalPriceSet",
         "Order total after edits, refunds and removals.",
     ),
-    _money(
+    field.money(
         "subtotal_price",
         "subtotalPriceSet",
         "Original line subtotal after discounts, before shipping and tax.",
         required=False,
     ),
-    _money(
+    field.money(
         "current_subtotal_price",
         "currentSubtotalPriceSet",
         "Line subtotal after edits, refunds and removals.",
     ),
-    _money(
+    field.money(
         "total_discounts",
         "totalDiscountsSet",
         "Total discounts applied to the original order; null when absent.",
         required=False,
     ),
-    _money(
+    field.money(
         "current_total_tax",
         "currentTotalTaxSet",
         "Tax after edits, refunds and removals.",
     ),
-    _money(
+    field.money(
         "total_refunded", "totalRefundedSet", "Total amount refunded to the customer."
     ),
-    _given(
+    field.given(
         Column(
             "transactions_count",
             "bigint",
             False,
             description="Shopify's exact count of the order's transactions.",
         ),
-        text(
+        columns.text(
             "transactions_count_precision",
             "Precision of transactions_count; loaded orders are always EXACT.",
             False,
         ),
     ),
-    *_additive(
-        _string(
+    *field.additive(
+        field.string(
             "email", "email", "Contact email on the order. Restricted personal data."
         ),
-        _string(
+        field.string(
             "phone", "phone", "Contact phone on the order. Restricted personal data."
         ),
-        _boolean(
+        field.boolean(
             "taxes_included",
             "taxesIncluded",
             "Whether line prices include tax.",
         ),
-        _money(
+        field.money(
             "original_total_price",
             "originalTotalPriceSet",
             "Order total at creation, before any edits.",
         ),
-        _money("total_tax", "totalTaxSet", "Original total tax on the order."),
-        _money(
+        field.money("total_tax", "totalTaxSet", "Original total tax on the order."),
+        field.money(
             "total_shipping_price",
             "totalShippingPriceSet",
             "Original shipping charges after shipping discounts.",
@@ -455,89 +257,95 @@ ORDER_FIELDS = [
 ]
 
 LINE_FIELDS = [
-    _gid(
+    field.gid(
         "line_item_id",
         "LineItem",
         "lineItem.id",
         "Shopify global ID of the order line.",
     ),
-    _string("sku", "sku", "Variant SKU at purchase; null when the variant has none."),
-    _string(
+    field.string(
+        "sku", "sku", "Variant SKU at purchase; null when the variant has none."
+    ),
+    field.string(
         "name",
         "name",
         "Product and variant name at purchase, as Shopify displays the line.",
         required=True,
     ),
-    _integer("quantity", "quantity", "Units originally ordered on the line."),
-    _integer(
+    field.integer("quantity", "quantity", "Units originally ordered on the line."),
+    field.integer(
         "current_quantity",
         "currentQuantity",
         "Units remaining after edits and removals.",
     ),
-    _money(
+    field.money(
         "original_unit_price",
         "originalUnitPriceSet",
         "Unit price before discounts.",
     ),
-    _money(
+    field.money(
         "discounted_total",
         "discountedTotalSet",
         "Line total after line-level discounts, before order-level allocations.",
     ),
-    _reference(
+    field.reference(
         "product_id",
         "product",
         "Product",
         "Shopify global ID of the product; null if it was deleted or is custom.",
     ),
-    _reference(
+    field.reference(
         "variant_id",
         "variant",
         "ProductVariant",
         "Shopify global ID of the variant; null if it was deleted or is custom.",
     ),
-    *_additive(
-        _integer(
+    *field.additive(
+        field.integer(
             "unfulfilled_quantity",
             "unfulfilledQuantity",
             "Units on the line not yet fulfilled.",
         ),
-        _integer(
+        field.integer(
             "non_fulfillable_quantity",
             "nonFulfillableQuantity",
             "Units on the line that cannot be fulfilled.",
         ),
-        _boolean(
+        field.boolean(
             "requires_shipping",
             "requiresShipping",
             "Whether the line requires shipping.",
         ),
-        _string("title", "title", "Product title at purchase.", required=True),
-        _string("variant_title", "variantTitle", "Variant title at purchase."),
-        _boolean("is_gift_card", "isGiftCard", "Whether the line sells a gift card."),
+        field.string("title", "title", "Product title at purchase.", required=True),
+        field.string("variant_title", "variantTitle", "Variant title at purchase."),
+        field.boolean(
+            "is_gift_card", "isGiftCard", "Whether the line sells a gift card."
+        ),
     ),
 ]
 
 REFUND_FIELDS = [
-    _gid("refund_id", "Refund", "refund.id", "Shopify global ID of the refund."),
-    _instant("created_at", "createdAt", "UTC instant the refund was created."),
-    _instant(
+    field.gid("refund_id", "Refund", "refund.id", "Shopify global ID of the refund."),
+    field.instant("created_at", "createdAt", "UTC instant the refund was created."),
+    field.instant(
         "updated_at",
         "updatedAt",
         "UTC instant Shopify last changed the refund.",
         required=True,
     ),
-    _money(
+    field.money(
         "total_refunded", "totalRefundedSet", "Total amount refunded by this refund."
     ),
-    _string("note", "note", "Staff note on the refund."),
-    _reference(
+    field.string("note", "note", "Staff note on the refund."),
+    field.reference(
         "return_id",
         "return",
         "Return",
         "Shopify global ID of the return the refund settles; null when unrelated.",
     ),
-    _instant("processed_at", "processedAt", "UTC instant the refund was processed."),
+    field.instant(
+        "processed_at", "processedAt", "UTC instant the refund was processed."
+    ),
 ]
 
 
@@ -548,47 +356,49 @@ def _refund_line_id(data: JsonObject) -> str:
 
 
 REFUND_LINE_FIELDS = [
-    _value(
-        "refund_line_item_id",
-        "text",
-        False,
-        "Shopify global ID of the refund line.",
+    field.value(
+        columns.text(
+            "refund_line_item_id",
+            "Shopify global ID of the refund line.",
+            nullable=False,
+        ),
         _refund_line_id,
     ),
-    _value(
-        "line_item_id",
-        "text",
-        False,
-        "Shopify global ID of the refunded order line.",
+    field.value(
+        columns.text(
+            "line_item_id",
+            "Shopify global ID of the refunded order line.",
+            nullable=False,
+        ),
         lambda data: gid(
             as_object(data.get("lineItem"), "lineItem").get("id"),
             "LineItem",
             "refundLineItem.lineItem",
         ),
     ),
-    _integer("quantity", "quantity", "Units of the order line refunded."),
-    _money("subtotal", "subtotalSet", "Refunded line amount before tax."),
-    _money("total_tax", "totalTaxSet", "Tax refunded on the line."),
+    field.integer("quantity", "quantity", "Units of the order line refunded."),
+    field.money("subtotal", "subtotalSet", "Refunded line amount before tax."),
+    field.money("total_tax", "totalTaxSet", "Tax refunded on the line."),
 ]
 
 REFUND_ADJUSTMENT_FIELDS = [
-    _gid(
+    field.gid(
         "adjustment_id",
         "OrderAdjustment",
         "adjustment.id",
         "Shopify global ID of the order adjustment.",
     ),
-    _money(
+    field.money(
         "amount",
         "amountSet",
         "Adjustment amount, signed as Shopify reports it.",
     ),
-    _money(
+    field.money(
         "tax_amount",
         "taxAmountSet",
         "Tax on the adjustment, signed as Shopify reports it.",
     ),
-    _string(
+    field.string(
         "reason",
         "reason",
         "Shopify adjustment reason, such as REFUND_DISCREPANCY.",
@@ -596,17 +406,17 @@ REFUND_ADJUSTMENT_FIELDS = [
 ]
 
 REFUND_SHIPPING_FIELDS = [
-    _gid(
+    field.gid(
         "refund_shipping_line_id",
         "RefundShippingLine",
         "refundShippingLine.id",
         "Shopify global ID of the refunded shipping line.",
     ),
-    _money(
+    field.money(
         "subtotal_amount", "subtotalAmountSet", "Shipping amount refunded before tax."
     ),
-    _money("tax_amount", "taxAmountSet", "Tax refunded on shipping."),
-    _reference(
+    field.money("tax_amount", "taxAmountSet", "Tax refunded on shipping."),
+    field.reference(
         "shipping_line_id",
         "shippingLine",
         "ShippingLine",
@@ -619,92 +429,98 @@ POSITION_DESCRIPTION = (
 )
 
 REFUND_DUTY_FIELDS = [
-    _reference(
+    field.reference(
         "duty_id",
         "originalDuty",
         "Duty",
         "Shopify global ID of the original duty; null if it is unavailable.",
     ),
-    _given(Column("position", "bigint", True, description=POSITION_DESCRIPTION)),
-    _money("amount", "amountSet", "Duty amount refunded."),
+    field.given(Column("position", "bigint", True, description=POSITION_DESCRIPTION)),
+    field.money("amount", "amountSet", "Duty amount refunded."),
 ]
 
 TRANSACTION_FIELDS = [
-    _gid(
+    field.gid(
         "transaction_id",
         "OrderTransaction",
         "transaction.id",
         "Shopify global ID of the order transaction.",
     ),
-    _reference(
+    field.reference(
         "parent_transaction_id",
         "parentTransaction",
         "OrderTransaction",
         "Transaction this one captures, voids or refunds; null for originals.",
     ),
-    _instant(
+    field.instant(
         "created_at",
         "createdAt",
         "UTC instant the transaction was created.",
         required=True,
     ),
-    _instant("processed_at", "processedAt", "UTC instant the gateway processed it."),
-    _string(
+    field.instant(
+        "processed_at", "processedAt", "UTC instant the gateway processed it."
+    ),
+    field.string(
         "kind",
         "kind",
         "Transaction kind, such as AUTHORIZATION, CAPTURE, SALE or REFUND.",
         required=True,
     ),
-    _string(
+    field.string(
         "status",
         "status",
         "Transaction status, such as SUCCESS, PENDING or FAILURE.",
         required=True,
     ),
-    _string("gateway", "gateway", "Payment gateway that handled the transaction."),
-    _boolean("test", "test", "Whether the transaction is a test transaction."),
-    _string(
+    field.string("gateway", "gateway", "Payment gateway that handled the transaction."),
+    field.boolean("test", "test", "Whether the transaction is a test transaction."),
+    field.string(
         "error_code",
         "errorCode",
         "Gateway error code; null for transactions without an error.",
     ),
-    _money("amount", "amountSet", "Transaction amount."),
+    field.money("amount", "amountSet", "Transaction amount."),
 ]
 
-POSITION = _given(Column("position", "bigint", False, description=POSITION_DESCRIPTION))
+POSITION = field.given(
+    Column("position", "bigint", False, description=POSITION_DESCRIPTION)
+)
 
 TAX_FIELDS = [
     POSITION,
-    _string("title", "title", "Tax name, such as a state or VAT tax.", required=True),
-    _value(
-        "rate",
-        "decimal",
-        True,
-        "Tax rate as a fraction, such as 0.06 for 6%.",
+    field.string(
+        "title", "title", "Tax name, such as a state or VAT tax.", required=True
+    ),
+    field.value(
+        columns.decimal(
+            "rate", "Tax rate as a fraction, such as 0.06 for 6%.", nullable=True
+        ),
         lambda data: _number(data, "rate"),
     ),
-    _boolean(
+    field.boolean(
         "channel_liable",
         "channelLiable",
         "Whether the sales channel, not the merchant, remits the tax.",
         required=False,
     ),
-    _money("price", "priceSet", "Tax amount."),
+    field.money("price", "priceSet", "Tax amount."),
 ]
 
 ALLOCATION_FIELDS = [
     POSITION,
-    _value(
-        "application_index",
-        "bigint",
-        False,
-        "Index of the order discount application that produced the allocation.",
+    field.value(
+        columns.integer(
+            "application_index",
+            "Index of the order discount application that produced the allocation.",
+            nullable=False,
+        ),
         lambda data: required_int(
             as_object(data.get("discountApplication"), "discountApplication"),
             "index",
         ),
     ),
-    _money(
+    field.money(
         "allocated_amount",
         "allocatedAmountSet",
         "Discount amount allocated to the owning line.",
@@ -712,34 +528,45 @@ ALLOCATION_FIELDS = [
 ]
 
 SHIPPING_FIELDS = [
-    _gid(
+    field.gid(
         "shipping_line_id",
         "ShippingLine",
         "shipping line id",
         "Shopify global ID of the shipping line.",
     ),
-    _string(
+    field.string(
         "title", "title", "Shipping method title shown to the customer.", required=True
     ),
-    _string("code", "code", "Shipping rate code."),
-    _string("source", "source", "Rate provider, such as shopify or a carrier."),
-    _boolean(
+    field.string("code", "code", "Shipping rate code."),
+    field.string("source", "source", "Rate provider, such as shopify or a carrier."),
+    field.boolean(
         "is_removed",
         "isRemoved",
         "Whether the shipping line was removed after the order was placed.",
     ),
-    _money("original_price", "originalPriceSet", "Shipping price before discounts."),
-    _money(
+    field.money(
+        "original_price", "originalPriceSet", "Shipping price before discounts."
+    ),
+    field.money(
         "discounted_price",
         "discountedPriceSet",
         "Shipping price after discounts at order creation.",
     ),
-    _money(
+    field.money(
         "current_discounted_price",
         "currentDiscountedPriceSet",
         "Shipping price after discounts and later edits.",
     ),
 ]
+
+
+def _number(data: JsonObject, key: str) -> Decimal | None:
+    value = selected_value(data, key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ContractError(f"Expected numeric value: {key}")
+    return parse_decimal(format(Decimal(str(value)), "f"), key)
 
 
 def _discount_value(item: JsonObject) -> Row:
@@ -759,55 +586,55 @@ def _discount_value(item: JsonObject) -> Row:
 
 
 DISCOUNT_FIELDS = [
-    _integer(
+    field.integer(
         "application_index",
         "index",
         "Order-scoped index that discount allocations refer to.",
     ),
-    _string(
+    field.string(
         "type",
         "__typename",
         "Discount application type, such as DiscountCodeApplication.",
         required=True,
     ),
-    _string(
+    field.string(
         "allocation_method",
         "allocationMethod",
         "How the value is spread: ACROSS, EACH or ONE.",
         required=True,
     ),
-    _string(
+    field.string(
         "target_selection",
         "targetSelection",
         "Which lines qualify: ALL, ENTITLED or EXPLICIT.",
         required=True,
     ),
-    _string(
+    field.string(
         "target_type",
         "targetType",
         "What the discount targets: LINE_ITEM or SHIPPING_LINE.",
         required=True,
     ),
-    _when(
+    field.when(
         {"DiscountCodeApplication"},
-        _string(
+        field.string(
             "code",
             "code",
             "Discount code entered; null for other types.",
             required=True,
         ),
     ),
-    _when(
+    field.when(
         {
             "ManualDiscountApplication",
             "AutomaticDiscountApplication",
             "ScriptDiscountApplication",
         },
-        _string("title", "title", "Discount title; null for discount codes."),
+        field.string("title", "title", "Discount title; null for discount codes."),
     ),
-    _when(
+    field.when(
         {"ManualDiscountApplication"},
-        _string(
+        field.string(
             "description",
             "description",
             "Staff description of a manual discount; null for other types.",
@@ -815,7 +642,7 @@ DISCOUNT_FIELDS = [
     ),
     Field(
         (
-            text(
+            columns.text(
                 "value_type",
                 "MoneyV2 for a fixed amount, PricingPercentageValue for a percent.",
                 False,
@@ -826,7 +653,7 @@ DISCOUNT_FIELDS = [
                 True,
                 description="Fixed discount amount; null for percentage discounts.",
             ),
-            text(
+            columns.text(
                 "value_currency",
                 "Currency of value_amount; null for percentage discounts.",
             ),
@@ -852,43 +679,42 @@ def _source_id(data: JsonObject) -> str:
 
 
 AGREEMENT_FIELDS = [
-    _value(
-        "agreement_id",
-        "text",
-        False,
-        "Shopify global ID of the sales agreement.",
+    field.value(
+        columns.text(
+            "agreement_id", "Shopify global ID of the sales agreement.", nullable=False
+        ),
         _source_id,
     ),
-    _string(
+    field.string(
         "type",
         "__typename",
         "Agreement type, such as OrderAgreement, RefundAgreement or ReturnAgreement.",
         required=True,
     ),
-    _instant(
+    field.instant(
         "happened_at",
         "happenedAt",
         "UTC instant the agreement took effect.",
         required=True,
     ),
-    _string(
+    field.string(
         "reason",
         "reason",
         "Why the agreement happened, such as ORDER, EDIT_ORDER or REFUND.",
         required=True,
     ),
-    _when(
+    field.when(
         {"RefundAgreement"},
-        _reference(
+        field.reference(
             "refund_id",
             "refund",
             "Refund",
             "Refund behind a refund agreement; null for other types.",
         ),
     ),
-    _when(
+    field.when(
         {"ReturnAgreement"},
-        _reference(
+        field.reference(
             "return_id",
             "return",
             "Return",
@@ -900,97 +726,98 @@ AGREEMENT_FIELDS = [
 
 def _fees(item: JsonObject) -> Row:
     kind = required_str(item, "__typename")
-    fee = _nullable_object(item, "fee") if kind == "FeeSale" else None
+    fee = optional_object(item, "fee") if kind == "FeeSale" else None
     extra = (
-        _nullable_object(item, "additionalFee") if kind == "AdditionalFeeSale" else None
+        optional_object(item, "additionalFee") if kind == "AdditionalFeeSale" else None
     )
     return {
         "additional_fee_id": None if extra is None else _source_id(extra),
         "fee_id": None if fee is None else _source_id(fee),
         "fee_type": None if fee is None else required_str(fee, "__typename"),
         "additional_fee_name": None if extra is None else required_str(extra, "name"),
-        **_money_values(
-            "additional_fee_price", None if extra is None else money_bag(extra, "price")
+        **field.money_values(
+            "additional_fee_price",
+            None if extra is None else field.money_bag(extra, "price"),
         ),
     }
 
 
 SALE_FIELDS = [
-    _value(
-        "sale_id",
-        "text",
-        False,
-        "Shopify global ID of the sale.",
+    field.value(
+        columns.text("sale_id", "Shopify global ID of the sale.", nullable=False),
         _source_id,
     ),
-    _string(
+    field.string(
         "type",
         "__typename",
         "Sale type, such as ProductSale, ShippingLineSale or DutySale.",
         required=True,
     ),
-    _string(
+    field.string(
         "action_type",
         "actionType",
         "What the sale records: ORDER, RETURN, UPDATE or UNKNOWN.",
         required=True,
     ),
-    _string(
+    field.string(
         "line_type",
         "lineType",
         "Kind of line sold, such as PRODUCT, SHIPPING, DUTY or TIP.",
         required=True,
     ),
-    _value(
-        "quantity",
-        "bigint",
-        True,
-        "Signed units; negative for returns. Null when the sale has no quantity.",
+    field.value(
+        columns.integer(
+            "quantity",
+            "Signed units; negative for returns. Null when the sale has no quantity.",
+            nullable=True,
+        ),
         lambda data: (
             None
             if selected_value(data, "quantity") is None
             else required_int(data, "quantity")
         ),
     ),
-    _when(
+    field.when(
         {"ProductSale", "GiftCardSale", "TipSale"},
-        _reference(
+        field.reference(
             "line_item_id",
             "lineItem",
             "LineItem",
             "Order line of a product, gift card or tip sale; null for other types.",
         ),
     ),
-    _when(
+    field.when(
         {"ShippingLineSale"},
-        _reference(
+        field.reference(
             "shipping_line_id",
             "shippingLine",
             "ShippingLine",
             "Shipping line of a shipping sale; null for other types.",
         ),
     ),
-    _when(
+    field.when(
         {"DutySale"},
-        _reference(
+        field.reference(
             "duty_id", "duty", "Duty", "Duty of a duty sale; null for other types."
         ),
     ),
     Field(
         (
-            text(
+            columns.text(
                 "additional_fee_id",
                 "Additional fee of an additional-fee sale; null for other types.",
             ),
-            text("fee_id", "Fee of a fee sale, such as a return fee; null otherwise."),
-            text(
+            columns.text(
+                "fee_id", "Fee of a fee sale, such as a return fee; null otherwise."
+            ),
+            columns.text(
                 "fee_type", "Fee type of a fee sale, such as ReturnFee; null otherwise."
             ),
-            text(
+            columns.text(
                 "additional_fee_name",
                 "Name of the additional fee; null for other types.",
             ),
-            *_money_columns(
+            *field.money_columns(
                 "additional_fee_price",
                 True,
                 "Additional fee price; null for other types.",
@@ -998,16 +825,16 @@ SALE_FIELDS = [
         ),
         _fees,
     ),
-    _money(
+    field.money(
         "total_amount", "totalAmount", "Sale total, signed; includes tax and discounts."
     ),
-    _money("total_tax_amount", "totalTaxAmount", "Tax on the sale, signed."),
-    _money(
+    field.money("total_tax_amount", "totalTaxAmount", "Tax on the sale, signed."),
+    field.money(
         "total_discount_amount_before_taxes",
         "totalDiscountAmountBeforeTaxes",
         "Discounts on the sale before tax, signed.",
     ),
-    _money(
+    field.money(
         "total_discount_amount_after_taxes",
         "totalDiscountAmountAfterTaxes",
         "Discounts on the sale after tax, signed.",
@@ -1015,14 +842,13 @@ SALE_FIELDS = [
 ]
 
 SALE_TAX_FIELDS = [
-    _value(
-        "sale_tax_id",
-        "text",
-        False,
-        "Shopify global ID of the sale tax.",
+    field.value(
+        columns.text(
+            "sale_tax_id", "Shopify global ID of the sale tax.", nullable=False
+        ),
         _source_id,
     ),
-    _money("amount", "amount", "Tax amount charged on the sale, signed."),
+    field.money("amount", "amount", "Tax amount charged on the sale, signed."),
 ]
 
 ORDER_COLUMNS = [*_ancestors(), *_columns(ORDER_FIELDS), *extras.ORDER_COLUMNS]
@@ -1044,10 +870,13 @@ NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
         *_columns(REFUND_SHIPPING_FIELDS),
     ],
     ("transactions",): [*_ancestors(), *_columns(TRANSACTION_FIELDS)],
-    ("tags",): [*_ancestors(), text("tag", "Order tag as entered in Shopify.", False)],
+    ("tags",): [
+        *_ancestors(),
+        columns.text("tag", "Order tag as entered in Shopify.", False),
+    ],
     ("discount_codes",): [
         *_ancestors(),
-        text("code", "Discount code applied to the order.", False),
+        columns.text("code", "Discount code applied to the order.", False),
     ],
     ("discount_applications",): [*_ancestors(), *_columns(DISCOUNT_FIELDS)],
     ("tax_lines",): [*_ancestors(), *TAX_COLUMNS],
