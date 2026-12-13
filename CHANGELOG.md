@@ -14,6 +14,9 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Fix: source loads compare window bounds in UTC, so the repeated hour when
+  clocks go back can load. Direct callers of `kit.windowed.load` must pass
+  time-zone-aware bounds. Scheduled loads need no upgrade step.
 - Breaking: encrypted custom pipe credentials require the confirmed hosts
   for both checks and loads. Upgrade step: [prepare a separate copy with
   each pipe's approved hosts](docs/encrypted-source-settings.md#confirm-custom-pipe-hosts)
