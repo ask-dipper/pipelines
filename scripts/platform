@@ -64,7 +64,9 @@ case "$target" in
         # Uses the checkout's local env file if present.
         export ANALYTICS_PROJECT="${ANALYTICS_PROJECT:-analytics-$checkout}"
         env_file=deploy/compose/.env.local
-        [ -f "$env_file" ] || env_file=deploy/compose/.env.local.example
+        if [ ! -e "$env_file" ] && [ ! -L "$env_file" ]; then
+            env_file=deploy/compose/.env.local.example
+        fi
         env_file=${ANALYTICS_ENV_FILE:-$env_file}
         overlays="host local"
         ;;
@@ -110,6 +112,9 @@ case " $allowed_targets " in
         exit 2
         ;;
 esac
+
+# Refuse unsafe files before a command can read or update them, even at cutover.
+python3 scripts/platform_env.py "$target" "$env_file"
 
 # Checks run at low priority, so a machine's real work goes first: check
 # containers take the lowest CPU share (deploy/compose/compose.yaml), and
