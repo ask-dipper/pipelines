@@ -125,6 +125,7 @@ reach the selection's limit fails the load, since its rows would be wrong.
 | `order_queries` | Order selections and page sizes |
 | `queries` | Shared API version, shop identity, pagination and search windows |
 | `order_extras`, `order_extras_fields`, `fulfillment_fields`, `field_specs` | Each page's fulfillment, metafield and attribution reads, and their columns |
+| `order_streams` | Splits a window into slices and reads orders and order IDs in parallel |
 | `order_source` | The manifest, the reads and the dlt resources |
 | `source_declaration`, `defs/sources.py` | The source's declaration, and the reference Dagster consumer built from it |
 
