@@ -91,6 +91,9 @@ with the client's `reporting_time_zone`:
 
 ## Settings
 
+TikTok can return an error in a successful HTTP response. Ingestion masks
+echoes of the `Access-Token` header in both API and HTTP errors.
+
 In `client.yaml`, under `sources.tiktok_ads`:
 
 - `history_start`: the first day of reports, `YYYY-MM-DD`, in the reporting

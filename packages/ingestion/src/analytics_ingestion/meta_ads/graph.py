@@ -7,6 +7,7 @@ import requests
 from dlt.sources.helpers.rest_client.client import RESTClient
 
 from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.redaction import redact_request
 from analytics_ingestion.meta_ads.fields import Fields
 
 # Meta's throttling error codes; the request may succeed later.
@@ -72,7 +73,7 @@ def check(response: requests.Response) -> None:
     )
     if code in THROTTLED:
         message += ". Meta is throttling this ad account; retry the window later"
-    raise MetaApiError(message, code, subcode)
+    raise MetaApiError(redact_request(message, response.request), code, subcode)
 
 
 def transient(response: requests.Response | None, _: BaseException | None) -> bool:

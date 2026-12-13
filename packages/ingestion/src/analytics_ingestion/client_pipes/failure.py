@@ -19,7 +19,7 @@ from dlt.extract.exceptions import ResourceExtractionError
 from dlt.pipeline.exceptions import PipelineStepFailed
 from requests import HTTPError, RequestException
 
-from analytics_ingestion.client_pipes.pipe import redact
+from analytics_ingestion.kit.redaction import redact
 
 MAX_RESPONSE = 500
 MAX_URL = 300

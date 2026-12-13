@@ -32,7 +32,8 @@ from requests.auth import AuthBase
 
 from analytics_ingestion.client_pipes import code_child
 from analytics_ingestion.client_pipes.code_rules import ALLOWED_IMPORTS, CodeResource
-from analytics_ingestion.client_pipes.pipe import Pipe, redact, redact_bytes
+from analytics_ingestion.client_pipes.pipe import Pipe
+from analytics_ingestion.kit.redaction import redact, redact_bytes
 
 CHILD = Path(code_child.__file__)
 MAX_LINE_BYTES = 64 * 1024 * 1024

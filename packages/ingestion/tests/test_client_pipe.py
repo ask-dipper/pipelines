@@ -7,10 +7,9 @@ from dulwich import porcelain
 from analytics_ingestion.client_pipes.pipe import (
     PipeError,
     parse_pipe,
-    redact,
-    redact_bytes,
 )
 from analytics_ingestion.client_pipes.repository import read_pipe_file
+from analytics_ingestion.kit.redaction import redact, redact_bytes
 from tests.pipe_fakes import PIPE, client_repo, commit
 
 

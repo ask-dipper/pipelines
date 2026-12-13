@@ -28,12 +28,11 @@ lists, and never holds their values.
 """
 
 import base64
-import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import cast
-from urllib.parse import quote, quote_plus, urlsplit
+from urllib.parse import urlsplit
 
 import yaml
 from analytics_client_config import DEFAULT_REGISTRY
@@ -297,35 +296,3 @@ def secret_values(pipe: Pipe, values: Mapping[str, object]) -> dict[str, str]:
             raise PipeError(f"{pipe.name}.json must set {key} to a nonempty string")
         found[key] = value
     return found
-
-
-def _spellings(secrets: Sequence[str]) -> list[str]:
-    """Raw, JSON, URL and form spellings, replacing the longest match first."""
-    found = {
-        spelling
-        for secret in secrets
-        for spelling in (
-            secret,
-            json.dumps(secret)[1:-1],
-            json.dumps(secret, ensure_ascii=False)[1:-1],
-            quote(secret),
-            quote(secret, safe=""),
-            quote_plus(secret),
-        )
-    }
-    return sorted(found, key=len, reverse=True)
-
-
-def redact(text: str, secrets: Sequence[str]) -> str:
-    """``text`` with every secret replaced, also where a URL quotes it."""
-    for spelling in _spellings(secrets):
-        text = text.replace(spelling, "***")
-    return text
-
-
-def redact_bytes(body: bytes, secrets: Sequence[str]) -> bytes:
-    """``body`` with every secret's UTF-8 spellings replaced, for a response
-    read as bytes."""
-    for spelling in _spellings(secrets):
-        body = body.replace(spelling.encode(), b"***")
-    return body

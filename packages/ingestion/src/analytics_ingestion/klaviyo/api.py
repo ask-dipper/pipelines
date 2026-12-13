@@ -9,7 +9,7 @@ server errors and honours ``Retry-After``.
 """
 
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import cast
 
@@ -26,6 +26,7 @@ from requests import HTTPError
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.redaction import redact_request
 from analytics_ingestion.kit.runtime import read_settings
 from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import text_value
@@ -42,7 +43,7 @@ class Settings:
     reports count as a conversion, the metrics whose events are skipped and
     the lists whose membership is skipped."""
 
-    api_key: str
+    api_key: str = field(repr=False)
     conversion_metric_id: str | None
     excluded_metric_ids: frozenset[str] = frozenset()
     excluded_list_ids: frozenset[str] = frozenset()
@@ -113,7 +114,8 @@ def documents(
         for page in pages:
             yield resource_object(cast(object, page.response.json()))
     except HTTPError as error:
-        raise HTTPError(_explained(error), response=error.response) from error
+        message = redact_request(_explained(error), error.request)
+        raise HTTPError(message, response=error.response) from None
 
 
 def _explained(error: HTTPError) -> str:
@@ -252,8 +254,8 @@ class Entity:
         if self.parent is not None:
             row[self.parent.column] = parent_id
         row[self.id_column] = identity
-        for field in self.fields:
-            row[field.name] = attributes.get(field.name)
+        for column in self.fields:
+            row[column.name] = attributes.get(column.name)
         for relationship in self.relationships:
             row[relationship.column] = related_id(relationships, relationship.name)
         return row
