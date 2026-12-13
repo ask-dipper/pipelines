@@ -10,7 +10,6 @@ import dagster as dg
 import pytest
 from analytics_client_config import Refresh
 
-from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import Plan
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.reads import (
@@ -227,7 +226,7 @@ class _At:
 def test_the_weekly_audit_says_which_tables_it_reads_for_the_only_time() -> None:
     plan = Plan(
         None,
-        Load("fake_load", "raw_fake"),
+        "fake_load",
         None,
         slots=Slots(
             weekly=frozenset({"lists", "others"}),

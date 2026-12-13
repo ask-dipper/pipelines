@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 import dagster as dg
 from analytics_client_config import Refresh
 
-from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
+from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME
 from analytics_ingestion.kit.incremental import complete_days
 from analytics_ingestion.kit.raw_assets import table_path
 from analytics_ingestion.kit.reads import WEEKLY_RERUN_DAYS, Slots
@@ -28,14 +28,14 @@ class Plan:
     day; its reads start at the Unix epoch."""
 
     first_day: date | None
-    job: Load
+    job_name: str
     schedule: Refresh | None
     # Days before the current one that each scheduled run reads again.
     rerun_days: int = 1
     # Most days one backfill or plain catch-up run reads as one window.
     days_per_run: int = DAYS_PER_RUN
     max_runtime: timedelta = DEFAULT_MAX_RUNTIME
-    # The settings file's name, when it is not the source's, such as
+    # The connector that supplies the settings file, such as
     # ``shopify`` for every Shopify source.
     settings: str | None = None
     # Whether scheduled runs after a day's first read on from the last one.

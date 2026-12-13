@@ -13,7 +13,7 @@ import dagster as dg
 import pytest
 from analytics_client_config import Refresh
 
-from analytics_ingestion.kit.dagster import BACKGROUND_PRIORITY, Load
+from analytics_ingestion.kit.dagster import BACKGROUND_PRIORITY
 from analytics_ingestion.kit.incremental import READ_FROM
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
@@ -183,7 +183,7 @@ def test_an_incremental_refresh_recovers_oldest_recoverable_gap_before_it_ages_o
         source,
         Plan(
             date(2026, 7, 1),
-            Load(JOB, "raw_roster"),
+            JOB,
             Refresh("every_5_minutes"),
             rerun_days=1,
             days_per_run=7,
@@ -270,7 +270,7 @@ def test_an_incremental_refresh_reads_in_full_across_an_unmaterialized_gap(
         source,
         Plan(
             date(2026, 7, 1),
-            Load(JOB, "raw_roster"),
+            JOB,
             Refresh("every_5_minutes"),
             rerun_days=1,
             days_per_run=7,

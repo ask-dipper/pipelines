@@ -162,14 +162,6 @@ def job_tags(resource: str, max_runtime: timedelta | None) -> dict[str, str]:
     return tags
 
 
-@dataclass(frozen=True)
-class Load:
-    """A load job's name and the dataset its rows land in."""
-
-    name: str
-    dataset: str
-
-
 def load_job(
     name: str,
     assets: list[dg.AssetsDefinition] | dg.AssetSelection,

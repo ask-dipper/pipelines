@@ -14,7 +14,12 @@ key and the field it filters on (or none, for a snapshot), and
 lookback or reconciliation, and takes client settings as arguments;
 `tests/test_source_boundary.py` checks every package under
 `analytics_ingestion` for Dagster imports, so a new source is covered
-without being listed. A source that can list every key it has
+without being listed. The loader must return the configured source name,
+including `.<connection>` for a named connection. Dagster checks that name
+before building jobs and derives the dataset tag from it just as the writer
+does.
+
+A source that can list every key it has
 declares that list as a snapshot `Table` with `prunes` naming the windowed
 table: each load of the snapshot deletes the windowed table's rows, nested
 rows included, that the list no longer names (`kit.prune`), so records

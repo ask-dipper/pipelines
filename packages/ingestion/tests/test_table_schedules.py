@@ -16,7 +16,6 @@ from analytics_ingestion.kit.dagster import (
     SCHEDULE_ROLE,
     TIME_SETTING,
     WEEKLY_AUDIT_ROLE,
-    Load,
 )
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
@@ -76,7 +75,7 @@ def test_daily_windowed_table_skips_hourly_refresh_and_holds_back_coverage(
     source = WindowedSource(NAME, recorder.tables, recorder.read)
     plan = Plan(
         FIRST,
-        Load(JOB, f"raw_{NAME}"),
+        JOB,
         Refresh("hourly"),
         slots=Slots(daily=frozenset({"others"})),
     )
@@ -113,7 +112,7 @@ def test_prune_weekly_routes_pruning_snapshots_to_weekly_audit(
     recorder = Recorder((TABLES[0], pruner))
     source = WindowedSource(NAME, recorder.tables, recorder.read)
     slots = table_slots(source, (Reads(prunes, "weekly"),))
-    plan = Plan(FIRST, Load(JOB, f"raw_{NAME}"), Refresh("daily"), slots=slots)
+    plan = Plan(FIRST, JOB, Refresh("daily"), slots=slots)
     defs = partitioned_capture(
         _config(monkeypatch, tmp_path), write_settings(tmp_path), source, plan
     )
@@ -176,7 +175,7 @@ def test_job_per_table_supports_windowed_tables_and_pruning_snapshots(
     source = WindowedSource(NAME, recorder.tables, recorder.read)
     plan = Plan(
         FIRST,
-        Load(JOB, f"raw_{NAME}"),
+        JOB,
         Refresh("daily"),
         incremental=True,
         slots=table_slots(source, (Reads(prunes, "weekly"),)),

@@ -23,6 +23,18 @@ The published interface of a mart: its relation, columns, types, row grain,
 keys, and required checks. Consumers may depend on it.
 _Avoid_: Model contract, contract (unqualified)
 
+**Connector**:
+The external system a client reads from, such as Shopify. Several sources
+can share one connector and its credentials.
+
+**Source**:
+A set of related tables a client can enable and schedule together, such as
+Shopify orders. Each source writes its own raw dataset for each connection.
+
+**Named connection**:
+A named account of a connector. Two sources using the same connection share
+credentials and keep separate load histories.
+
 **Source identity**:
 An entity's identity within a named source, including the scope needed to make
 it unique. A Shopify order's source identity includes its shop.

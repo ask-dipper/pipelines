@@ -3,22 +3,21 @@
 One ``@dg.definitions`` module replaces the per-source ``defs/<source>.py``
 files. Each connector declares its ``WindowedSource`` loader and plain-data
 scheduling defaults in ``<connector>/source_declaration.py``; this module maps
-them onto ``Load``, ``Plan``, and ``partitioned_capture`` in the reference
+them onto ``Plan`` and ``partitioned_capture`` in the reference
 Dagster consumer.
 """
 
 import os
 from collections.abc import Iterable, Mapping
-from dataclasses import replace
 from datetime import date
 from typing import Protocol, cast, runtime_checkable
 
 import dagster as dg
-from analytics_client_config import Refresh, Windowed, raw_dataset_name
+from analytics_client_config import Refresh, Windowed, raw_target_name
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.defs.retention import guard_load
-from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
+from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.reads import table_slots
 from analytics_ingestion.kit.windowed import WindowedSource
@@ -60,9 +59,7 @@ def _schedule(settings: object) -> Refresh | None:
 def _plan(
     declaration: SourceDeclaration,
     options: object,
-    job: Load,
-    *,
-    settings: str | None,
+    source: WindowedSource,
 ) -> Plan:
     first_day = options.history_start if isinstance(options, _Dated) else None
     schedule = _schedule(options)
@@ -71,7 +68,7 @@ def _plan(
         table_schedules = {name: _schedule(tab) for name, tab in options.tables.items()}
     return Plan(
         first_day,
-        job,
+        f"{raw_target_name(source.name)}_load",
         schedule,
         rerun_days=declaration.rerun_days,
         days_per_run=declaration.days_per_run,
@@ -80,7 +77,8 @@ def _plan(
             if declaration.max_runtime is not None
             else DEFAULT_MAX_RUNTIME
         ),
-        settings=settings,
+        settings=declaration.connector,
+        slots=table_slots(source, declaration.reads),
         incremental=declaration.incremental,
         api_budget=declaration.api_budget,
         table_schedules=table_schedules,
@@ -106,36 +104,25 @@ def build_source_definitions(
     declaration: SourceDeclaration,
 ) -> dg.Definitions:
     """Build Dagster definitions for one declared source (or all its connections)."""
-    if declaration.name in config.sources.registry.connection_sources:
-        listed = cast(Mapping[str, object], config.sources.raw(declaration.name) or {})
-        found: list[dg.Definitions] = []
-        settings_override = (
-            declaration.connector if declaration.connector != declaration.name else None
-        )
-        for conn_name, options in listed.items():
-            dataset = raw_dataset_name(f"{declaration.name}.{conn_name}")
-            job = Load(f"{declaration.name}_{conn_name}_load", dataset)
-            plan = _plan(declaration, options, job, settings=settings_override)
-            source = declaration.loader(config, env, conn_name)
-            source = _guarded(declaration, options, config, source)
-            plan = replace(plan, slots=table_slots(source, declaration.reads))
-            found.append(partitioned_capture(config, env, source, plan))
-        return dg.Definitions.merge(*found)
-
-    options = config.sources.raw(declaration.name)
+    name = declaration.name
+    options = config.sources.raw(name)
     if options is None:
         return dg.Definitions()
-    dataset = raw_dataset_name(declaration.name)
-    job = Load(f"{declaration.name}_load", dataset)
-    settings_override = (
-        declaration.connector if declaration.connector != declaration.name else None
-    )
-    plan = _plan(declaration, options, job, settings=settings_override)
-    source = _guarded(
-        declaration, options, config, declaration.loader(config, env, None)
-    )
-    plan = replace(plan, slots=table_slots(source, declaration.reads))
-    return partitioned_capture(config, env, source, plan)
+    if name in config.sources.registry.connection_sources:
+        listings = cast(Mapping[str, object], options).items()
+    else:
+        listings = [(None, options)]
+
+    found: list[dg.Definitions] = []
+    for connection, settings in listings:
+        expected = name if connection is None else f"{name}.{connection}"
+        source = declaration.loader(config, env, connection)
+        if source.name != expected:
+            raise ValueError(f"{expected}: loader returned {source.name}")
+        source = _guarded(declaration, settings, config, source)
+        plan = _plan(declaration, settings, source)
+        found.append(partitioned_capture(config, env, source, plan))
+    return dg.Definitions.merge(*found)
 
 
 def build_definitions(
