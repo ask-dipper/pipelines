@@ -25,6 +25,10 @@ from analytics_ingestion.shopify.jsonvalue import (
 )
 from analytics_ingestion.shopify.pipeline import Column, Row
 
+POSITION_DESCRIPTION = (
+    "Zero-based position in the owning source list; not a durable source ID."
+)
+
 
 @dataclass(frozen=True)
 class Field:
