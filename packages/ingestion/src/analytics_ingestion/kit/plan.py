@@ -12,6 +12,7 @@ from analytics_client_config import Refresh
 
 from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
 from analytics_ingestion.kit.incremental import complete_days
+from analytics_ingestion.kit.raw_assets import table_path
 from analytics_ingestion.kit.reads import WEEKLY_RERUN_DAYS, Slots
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 
@@ -74,7 +75,7 @@ def table_keys(
 ) -> dict[str, dg.AssetKey]:
     """Each table's asset key, for ``tables`` or all of the source's."""
     return {
-        table.name: dg.AssetKey(["raw", *source.name.split("."), table.name])
+        table.name: dg.AssetKey(table_path(source.name, table.name))
         for table in (source.tables if tables is None else tables)
     }
 

@@ -35,6 +35,7 @@ from pydantic import Field
 from analytics_ingestion.kit.dagster import hold
 from analytics_ingestion.kit.drop import DropFailed, drop_table, table_hints
 from analytics_ingestion.kit.migrated_schema import restore_migrated_schema
+from analytics_ingestion.kit.raw_assets import table_path
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.sql import KEYS_OF, KEYS_SUFFIX
 from analytics_ingestion.kit.windowed import WindowedSource
@@ -131,10 +132,9 @@ def _wipe(
     instance: dg.DagsterInstance, source: WindowedSource, names: tuple[str, ...]
 ) -> list[str]:
     """Forget the materializations of the assets of tables ``names``."""
-    prefix = ["raw", *source.name.split(".")]
     keys = [
         key
-        for key in (dg.AssetKey([*prefix, name]) for name in names)
+        for key in (dg.AssetKey(table_path(source.name, name)) for name in names)
         if instance.has_asset_key(key)
     ]
     if keys:
