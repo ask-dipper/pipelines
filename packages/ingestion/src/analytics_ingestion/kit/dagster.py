@@ -23,7 +23,7 @@ name the time of day it starts; ``cron`` turns them into a cron expression.
 Every cadence follows the client's reporting time zone, the calendar dbt uses."""
 
 import zlib
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from typing import Literal
@@ -107,12 +107,6 @@ def cron(
     return f"{minute} {hour} * * {'0' if cadence == 'weekly' else '*'}"
 
 
-def refresh_cron(schedule: Refresh, name: str) -> str:
-    """The cron expression of the refresh schedule ``name``: its cadence, at
-    the time of day client.yaml names, if any."""
-    return cron(schedule.refresh, name, at=schedule.at)
-
-
 def schedule_tags(block: str, cadences: tuple[Cadence, ...]) -> dict[str, str]:
     """The tags of the refresh schedule whose ``<block>.schedule`` client.yaml
     sets, where ``cadences`` are the ones it may take, fastest first."""
@@ -194,32 +188,46 @@ class ScheduleSpec:
     description: str
 
 
+RefreshRequests = Callable[
+    [dg.ScheduleEvaluationContext], Iterator[dg.RunRequest | dg.SkipReason]
+]
+
+
+def _refresh_name(job: str) -> str:
+    return f"{job.removesuffix('_load')}_refresh_schedule"
+
+
 def refresh_schedule(
     spec: ScheduleSpec,
     schedule: Refresh,
     time_zone: str,
+    requests: RefreshRequests | None = None,
 ) -> dg.ScheduleDefinition:
     """``<job without _load>_refresh_schedule`` at ``schedule.refresh``,
     stopped at first and carrying ``spec.tags``, which name its client.yaml
     setting. A tick skips while a run of ``spec.job`` is queued, running or
-    canceling; the next run resumes from saved progress anyway."""
+    canceling. Otherwise it runs the whole job once, or delegates to
+    ``requests`` for partition and asset selection."""
     job = spec.job
 
     def evaluate(
         context: dg.ScheduleEvaluationContext,
     ) -> Iterator[dg.RunRequest | dg.SkipReason]:
-        at = tick(context)
         if (skip := busy(context, job)) is not None:
             yield skip
             return
+        if requests is not None:
+            yield from requests(context)
+            return
+        at = tick(context)
         yield dg.RunRequest(run_key=f"{job}:{at.isoformat()}", tags=REFRESH_PRIORITY)
 
-    name = f"{job.removesuffix('_load')}_refresh_schedule"
+    name = _refresh_name(job)
     return dg.ScheduleDefinition(
         name=name,
         job_name=job,
         description=spec.description,
-        cron_schedule=refresh_cron(schedule, name),
+        cron_schedule=cron(schedule.refresh, name, at=schedule.at),
         execution_timezone=time_zone,
         execution_fn=evaluate,
         tags=dict(spec.tags),
@@ -279,7 +287,7 @@ def refresh_off(
     refresh schedule. None when it is on. An audit schedule starts running
     (ADR 0088), so turning the refresh on or off is the one switch a source
     has; a refresh starts stopped, so it is on only with a stored state."""
-    name = f"{job.removesuffix('_load')}_refresh_schedule"
+    name = _refresh_name(job)
     on = context.instance.all_instigator_state(
         instigator_type=InstigatorType.SCHEDULE,
         instigator_statuses={InstigatorStatus.RUNNING},
