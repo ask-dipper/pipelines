@@ -13,7 +13,8 @@ from analytics_client_config import (
     DEFAULT_REGISTRY,
     ConfigError,
     Refresh,
-    SqlTable,
+    SqlSnapshot,
+    SqlWindowedTable,
     Windowed,
     parse,
 )
@@ -62,8 +63,8 @@ def test_each_connection_parses_its_tables() -> None:
             history_start=date(2024, 1, 1),
             schedule=Refresh("weekly"),
             tables={
-                "inventory_by_item": SqlTable(keep_history=True),
-                "orders": SqlTable("updated_at", ("order_id",)),
+                "inventory_by_item": SqlSnapshot(keep_history=True),
+                "orders": SqlWindowedTable("updated_at", ("order_id",)),
             },
         )
     }
@@ -75,8 +76,8 @@ def test_each_connection_parses_its_tables() -> None:
             history_start=date(2024, 1, 1),
             schedule=Refresh("daily"),
             tables={
-                "users": SqlTable(),
-                "all_events": SqlTable("time", ("event_id",)),
+                "users": SqlSnapshot(),
+                "all_events": SqlWindowedTable("time", ("event_id",)),
             },
         )
     }
@@ -94,8 +95,10 @@ def test_a_windowed_table_may_skip_its_keys_read() -> None:
     )
 
     assert config.sources.connections_of(snowflake.SOURCE)["other"].tables == {
-        "sessions": SqlTable("time", ("user_id", "session_id"), prune_deletes=False),
-        "events": SqlTable("time", ("event_id",)),
+        "sessions": SqlWindowedTable(
+            "time", ("user_id", "session_id"), prune_deletes=False
+        ),
+        "events": SqlWindowedTable("time", ("event_id",)),
     }
 
 
@@ -418,3 +421,8 @@ def test_a_tables_schedule_cannot_time_an_audit_the_table_lacks(
         validate(body, block, cls=Draft202012Validator)
     with pytest.raises(ConfigError, match=r"tables\.t\.schedule\.audits"):
         _ = parse(text)
+
+
+def test_a_windowed_sql_table_needs_a_merge_key() -> None:
+    with pytest.raises(ValueError, match="primary_key"):
+        _ = SqlWindowedTable("updated_at", ())

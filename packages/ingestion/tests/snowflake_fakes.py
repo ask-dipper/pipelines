@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from analytics_client_config import SqlTable
+from analytics_client_config import SqlSnapshot, SqlWindowedTable
 from analytics_client_config.sources.snowflake import SnowflakeConnection
 
 from analytics_ingestion.kit.windowed import WindowedSource
@@ -15,8 +15,8 @@ from tests import duckdb_reads
 from tests.source_environment import SETTINGS
 
 TABLES = {
-    "users": SqlTable(),
-    "all_events": SqlTable("time", ("event_id",)),
+    "users": SqlSnapshot(),
+    "all_events": SqlWindowedTable("time", ("event_id",)),
 }
 # SQLite names its one schema main, as the connection names Heap's.
 CONNECTION = SnowflakeConnection(

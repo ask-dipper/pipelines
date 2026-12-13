@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 import sqlalchemy as sa
-from analytics_client_config import SqlTable
+from analytics_client_config import SqlSnapshot, SqlTable, SqlWindowedTable
 from dlt.common.schema.typing import TSchemaContract
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
@@ -78,10 +78,28 @@ def manifest(
 def _manifest_tables(
     name: str, spec: SqlTable, relation: str
 ) -> tuple[windowed.Table, ...]:
-    table = _manifest_table(name, spec, relation)
-    if not _lists_keys(spec):
-        return (table,)
+    if isinstance(spec, SqlSnapshot):
+        about = (
+            f"Every row of {relation}.{name} at each read, which {SNAPSHOT_AT} "
+            "names; a read never replaces an earlier one."
+            if spec.keep_history
+            else f"Every row of {relation}.{name}, replaced in full by each read."
+        )
+        return (windowed.Table(name, (), None, about),)
+
     keys = ", ".join(spec.primary_key)
+    deletes = (
+        f"{name}{KEYS_SUFFIX} prunes rows deleted at the source."
+        if spec.prune_deletes
+        else "rows deleted at the source stay."
+    )
+    about = (
+        f"Rows of {relation}.{name} by {spec.window_column}, merged on {keys}; "
+        + deletes
+    )
+    table = windowed.Table(name, spec.primary_key, spec.window_column, about)
+    if not spec.prune_deletes:
+        return (table,)
     listed = windowed.Table(
         f"{name}{KEYS_SUFFIX}",
         spec.primary_key,
@@ -93,31 +111,11 @@ def _manifest_tables(
     return (table, listed)
 
 
-def _manifest_table(name: str, spec: SqlTable, relation: str) -> windowed.Table:
-    if spec.keep_history:
-        about = (
-            f"Every row of {relation}.{name} at each read, which {SNAPSHOT_AT} "
-            "names; a read never replaces an earlier one."
-        )
-    elif spec.window_column is None:
-        about = f"Every row of {relation}.{name}, replaced in full by each read."
-    else:
-        keys = ", ".join(spec.primary_key)
-        deletes = (
-            f"{name}{KEYS_SUFFIX} prunes rows deleted at the source."
-            if spec.prune_deletes
-            else "rows deleted at the source stay."
-        )
-        about = (
-            f"Rows of {relation}.{name} by {spec.window_column}, merged on {keys}; "
-            + deletes
-        )
-    return windowed.Table(name, spec.primary_key, spec.window_column, about)
-
-
-def _required_keys(table: sa.Table, keys: tuple[str, ...]) -> sa.Table:
+def _required_keys(table: sa.Table, spec: SqlTable) -> sa.Table:
     """Match dlt's primary key hint before it compares the frozen schema."""
-    for key in keys:
+    if isinstance(spec, SqlSnapshot):
+        return table
+    for key in spec.primary_key:
         if key in table.c:
             table.c[key].nullable = False
     return table
@@ -140,9 +138,10 @@ def read_tables(
     )
 
     def adapt(query: SelectAny, table: sa.Table) -> SelectAny:
-        column = tables[table.name].window_column
-        if column is None:
+        spec = tables[table.name]
+        if isinstance(spec, SqlSnapshot):
             return query
+        column = spec.window_column
         if column not in table.c:
             raise ValueError(f"{schema}.{table.name} has no column {column}")
         start, end = bounds(type_adapter(table.c[column].type), *window, time_zone)
@@ -157,33 +156,31 @@ def read_tables(
         # dlt's own default warns that this setting is deprecated.
         detect_precision_hints=None,
         defer_table_reflect=True,
-        table_adapter_callback=lambda table: _required_keys(
-            table, tables[table.name].primary_key
-        ),
+        table_adapter_callback=lambda table: _required_keys(table, tables[table.name]),
         query_adapter_callback=adapt,
         type_adapter_callback=type_adapter,
     )
     for name, spec in tables.items():
         resource = found.resources[name]
+        # New columns are added; a column whose type changes fails the load.
+        if isinstance(spec, SqlSnapshot):
+            _ = resource.apply_hints(
+                write_disposition="replace", primary_key=None, schema_contract=CONTRACT
+            )
+            if spec.keep_history:
+                _ = _keep_history(resource, window[1])
+            continue
         _ = resource.apply_hints(
-            write_disposition="replace" if spec.window_column is None else "merge",
-            primary_key=list(spec.primary_key) or None,
-            # New columns are added; a column whose type changes fails the load.
+            write_disposition="merge",
+            primary_key=list(spec.primary_key),
             schema_contract=CONTRACT,
         )
-        if spec.keep_history:
-            _ = _keep_history(resource, window[1])
-        if _lists_keys(spec):
+        if spec.prune_deletes:
             found.resources.add(_key_listing(database, name, spec))
     return found
 
 
-def _lists_keys(spec: SqlTable) -> bool:
-    """Whether windowed ``spec`` comes with a ``<table>_keys`` snapshot."""
-    return spec.window_column is not None and spec.prune_deletes
-
-
-def _key_listing(database: Database, name: str, spec: SqlTable) -> DltResource:
+def _key_listing(database: Database, name: str, spec: SqlWindowedTable) -> DltResource:
     """``<name>_keys``: the primary key of every row of table ``name``, a
     query of only those columns. It lists each key once, since a source may
     hold exact copies of a row, which the windowed table merges into one."""
@@ -193,9 +190,7 @@ def _key_listing(database: Database, name: str, spec: SqlTable) -> DltResource:
             table=name,
             schema=database.schema,
             included_columns=list(spec.primary_key),
-            table_adapter_callback=lambda table: _required_keys(
-                table, spec.primary_key
-            ),
+            table_adapter_callback=lambda table: _required_keys(table, spec),
             query_adapter_callback=_distinct,
             chunk_size=CHUNK_SIZE,
             reflection_level="full_with_precision",

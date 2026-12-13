@@ -6,7 +6,7 @@ from pathlib import Path
 
 import dagster as dg
 import pytest
-from analytics_client_config import SqlTable
+from analytics_client_config import SqlSnapshot
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 from analytics_client_config.sources.google_sheets import SheetTab
 
@@ -389,7 +389,7 @@ def test_a_listed_table_named_like_a_dropped_tables_keys_stays(
     env = bigquery_fakes.environment(tmp_path)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    tables = {"orders": SqlTable(), "orders_keys": SqlTable()}
+    tables = {"orders": SqlSnapshot(), "orders_keys": SqlSnapshot()}
     both = replace(bigquery_fakes.CONNECTION, tables=tables)
     _ = load(bigquery_fakes.goodday(both), env, WINDOW)
     listed = GOODDAY.replace("inventory_by_item:", "orders_keys:")

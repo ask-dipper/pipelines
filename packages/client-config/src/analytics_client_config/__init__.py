@@ -65,7 +65,12 @@ from analytics_client_config.sources import (
     SourceDeclaration,
     SourceRegistry,
 )
-from analytics_client_config.tables import SqlTable, captures_table
+from analytics_client_config.tables import (
+    SqlSnapshot,
+    SqlTable,
+    SqlWindowedTable,
+    captures_table,
+)
 
 CONFIG_VARIABLE = "ANALYTICS_CLIENT_CONFIG"
 DEFAULT_PATH = Path("/etc/analytics/client.yaml")
@@ -313,7 +318,9 @@ __all__ = [
     "SourceDeclaration",
     "SourceRegistry",
     "Sources",
+    "SqlSnapshot",
     "SqlTable",
+    "SqlWindowedTable",
     "Warehouse",
     "Windowed",
     "accepted_settings",
