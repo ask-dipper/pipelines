@@ -8,7 +8,7 @@ import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.shopify.jsonvalue import objects
-from analytics_ingestion.shopify.queries import (
+from analytics_ingestion.shopify.order_queries import (
     EXTRA_FULFILLMENT_PAGE,
     EXTRA_LINE_PAGE,
     EXTRA_METAFIELD_PAGE,

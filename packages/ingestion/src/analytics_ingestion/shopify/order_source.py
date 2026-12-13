@@ -65,6 +65,16 @@ from analytics_ingestion.shopify.order_parse import (
     RefundChildren,
     parse_order,
 )
+from analytics_ingestion.shopify.order_queries import (
+    ORDER_CHILD_FIELDS,
+    REFUND_CHILD_FIELDS,
+    REFUNDS_PER_HYDRATION_REQUEST,
+    agreement_sales_query,
+    order_child_page_query,
+    order_lines_page_query,
+    refund_child_page_query,
+    refund_children_query,
+)
 from analytics_ingestion.shopify.order_streams import slices, stream_ids, stream_orders
 from analytics_ingestion.shopify.pipeline import (
     Row,
@@ -72,15 +82,7 @@ from analytics_ingestion.shopify.pipeline import (
     table_resource,
 )
 from analytics_ingestion.shopify.queries import (
-    ORDER_CHILD_FIELDS,
-    REFUND_CHILD_FIELDS,
-    REFUNDS_PER_HYDRATION_REQUEST,
-    agreement_sales_query,
     format_instant,
-    order_child_page_query,
-    order_lines_page_query,
-    refund_child_page_query,
-    refund_children_query,
     search_window,
 )
 from analytics_ingestion.shopify.settings import credentials_from_env

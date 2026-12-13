@@ -20,14 +20,16 @@ from analytics_ingestion.shopify.jsonvalue import (
     objects,
     required_instant,
 )
-from analytics_ingestion.shopify.pipeline import Row
-from analytics_ingestion.shopify.queries import (
+from analytics_ingestion.shopify.order_queries import (
     ID_PAGE_SIZE,
     PAGE_SIZE,
-    format_instant,
     ids_newest_query,
     ids_page_query,
     orders_page_query,
+)
+from analytics_ingestion.shopify.pipeline import Row
+from analytics_ingestion.shopify.queries import (
+    format_instant,
     search_window,
 )
 

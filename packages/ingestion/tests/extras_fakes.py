@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from analytics_ingestion.shopify.jsonvalue import JsonObject, as_list, objects
-from analytics_ingestion.shopify.queries import (
+from analytics_ingestion.shopify.order_queries import (
     EXTRA_CONNECTIONS,
     EXTRA_FIRST_PAGE,
     EXTRA_FOLLOW_PAGE,
