@@ -84,6 +84,8 @@ A key missing from that interval alone says nothing about deletion.
 
 **Snapshot table**:
 A table read in full at a point in time, regardless of the requested interval.
+A client can keep just the latest snapshot or retain earlier copies when the
+source supports it.
 
 **Pruning snapshot**:
 A snapshot of all current keys of a windowed table. It identifies rows to

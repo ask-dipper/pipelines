@@ -6,8 +6,7 @@ The shared kit in `analytics_ingestion.kit` supplies everything else.
 **Start from the windowed shape
 ([ADR 0058](../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md)).**
 A source is orchestrator-agnostic. Its module returns a
-`kit.windowed.WindowedSource`: a manifest of `Table`s, each with its primary
-key and the field it filters on (or none, for a snapshot), and
+`kit.windowed.WindowedSource`: a manifest of `Table`s and
 `read(env, start, end)`, dlt resources for that window, usually one
 `rest_api` config. Anyone runs it with `kit.windowed.load(source, env,
 (start, end), tables)`. The source imports no Dagster, keeps no cursor,
@@ -19,13 +18,24 @@ including `.<connection>` for a named connection. Dagster checks that name
 before building jobs and derives the dataset tag from it just as the writer
 does.
 
-A source that can list every key it has
-declares that list as a snapshot `Table` with `prunes` naming the windowed
-table: each load of the snapshot deletes the windowed table's rows, nested
-rows included, that the list no longer names (`kit.prune`), so records
-deleted at the source leave raw. Table names must be unique within the
-manifest. A pruning snapshot must declare the same primary key columns as
-its windowed table, even when it lists them in a different order.
+For each table, decide which rows to read and which stored rows to replace.
+
+- Set `window_field` for a windowed read or leave it `None` for a full
+  snapshot. [Google Sheets](sources/google-sheets.md) can keep a snapshot
+  per day and replace only that day's copy.
+- Set `primary_key` to the columns that identify one row, or `()` when
+  the source supplies no unique key. Document how a reread avoids duplicates.
+  [VeraCore](sources/veracore.md) replaces all packages for each shipping
+  timestamp in the response. Two identical boxes remain two rows.
+
+To remove deleted rows, declare a snapshot of all current keys and set
+`prunes` to the windowed table's name. For each missing key, `kit.prune`
+deletes the row and its nested rows if the window field predates the
+start of the load.
+
+Table names must be unique within the manifest. A pruning snapshot must
+declare the same primary key columns as its windowed table, even when it
+lists them in a different order.
 
 A source that reads REST lists declares each one as a `kit.rest.TableSpec`
 rather than a type of its own: the table's name, key, window field (none for

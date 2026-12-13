@@ -5,16 +5,16 @@ one entry point, ``load(source, env, start, end, tables)``. Nothing here
 knows about Dagster or any other scheduler; whoever calls ``load`` decides
 which tables, which window and when.
 
-* **Manifest.** Each ``Table`` names its primary key and either the field
-  its rows are filtered on (a *windowed* table, merged on its key) or none
-  (a *snapshot* table, replaced in full on every load). ``parent`` names
-  the table a child is read through: dlt reads the parent when only the
-  child is asked for, without storing it. A snapshot that lists every key
-  of a windowed table ``prunes`` it: each load of the snapshot deletes the
-  windowed table's rows it no longer lists (``kit.prune``).
+* **Manifest.** A *windowed* table names the field that filters its rows.
+  A *snapshot* table has no such field and is read in full. Either can
+  have a primary key. The resource decides which rows a reread replaces.
+  ``parent`` names the table a child is read through. When asked for the
+  child alone, dlt reads the parent without storing it. A pruning snapshot
+  lists all current keys of the windowed table it ``prunes`` (``kit.prune``).
 * **Load.** ``read(env, start, end)`` returns a dlt source with one
-  resource per table; windowed resources read only rows whose field falls
-  in ``[start, end)``, snapshot resources ignore the window. ``load`` keeps
+  resource per table. A windowed resource reads ``[start, end)`` at the
+  precision its API supports. A snapshot can use the window end to date
+  a copy without filtering the rows it reads. ``load`` keeps
   the tables asked for (``with_resources``), describes each as its
   ``Table`` does, and writes them through ``kit.writes``. A table's declared
   ``nested`` tables, which dlt creates only once a row needs them, are
