@@ -20,11 +20,11 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_int,
     required_str,
 )
-from analytics_ingestion.shopify.model import (
+from analytics_ingestion.shopify.order_field import Field
+from analytics_ingestion.shopify.order_model import (
     LINE_FIELDS,
     ORDER_FIELDS,
 )
-from analytics_ingestion.shopify.order_field import Field
 from analytics_ingestion.shopify.pipeline import Row
 from analytics_ingestion.shopify.queries import REFUND_LIMIT
 

@@ -17,7 +17,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 from analytics_ingestion.kit.windowed import Metadata, load
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.jsonvalue import JsonObject, objects
-from analytics_ingestion.shopify.model import NESTED_TABLES
+from analytics_ingestion.shopify.order_model import NESTED_TABLES
 from analytics_ingestion.shopify.order_source import windowed
 from analytics_ingestion.shopify.queries import ID_PAGE_SIZE, PAGE_SIZE
 from tests.duckdb_reads import source_rows

@@ -1,7 +1,7 @@
 """Raw-shaped Shopify order rows for the commercial staging tests: one order
 of shop-1 with its lines, shipping lines and agreements. The raw relations
 copy the names and storage types ingestion declares
-(``packages/ingestion/.../shopify/model.py``)."""
+(``packages/ingestion/.../shopify/order_model.py``)."""
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal

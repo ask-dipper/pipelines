@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 
 from analytics_ingestion.shopify.jsonvalue import JsonObject, objects
-from analytics_ingestion.shopify.model import (
+from analytics_ingestion.shopify.order_model import (
     NESTED_TABLES,
     ORDER_COLUMNS,
 )

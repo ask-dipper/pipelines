@@ -2,7 +2,7 @@
 
 The raw relations (``tests.shopify_commercial_fixtures``) copy the physical
 names and storage types declared by the ingestion contract in
-``packages/ingestion/.../shopify/model.py``. The staged
+``packages/ingestion/.../shopify/order_model.py``. The staged
 parents that the relationship tests reference (order lines and refunds) are
 built too, so every foreign key runs against real staged rows.
 """

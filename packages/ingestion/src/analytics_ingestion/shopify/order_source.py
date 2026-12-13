@@ -51,7 +51,8 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_instant,
     required_str,
 )
-from analytics_ingestion.shopify.model import (
+from analytics_ingestion.shopify.order_extras import Followed, unique, with_extras
+from analytics_ingestion.shopify.order_model import (
     ID_COLUMNS,
     IDS_TABLE,
     NESTED_TABLES,
@@ -59,7 +60,6 @@ from analytics_ingestion.shopify.model import (
     ROOT_TABLE,
     TABLE_DESCRIPTIONS,
 )
-from analytics_ingestion.shopify.order_extras import Followed, unique, with_extras
 from analytics_ingestion.shopify.order_parse import (
     ParsedOrder,
     RefundChildren,
