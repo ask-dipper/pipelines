@@ -61,7 +61,7 @@ def _aliases(tab: Reader) -> dict[str, str]:
     aliases = tab.child("header_aliases")
     result: dict[str, str] = {}
     for key in aliases.values:
-        if not isinstance(key, str) or not key.strip():
+        if not key.strip():
             raise aliases.error("requires nonempty header names")
         result[key] = aliases.text(key)
     return result

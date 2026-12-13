@@ -3,6 +3,7 @@ walks one mapping and names the setting's path in that error."""
 
 import contextlib
 import re
+from collections.abc import Iterator
 from datetime import date
 from typing import cast
 
@@ -31,10 +32,17 @@ class Reader:
             value = {}
         if not isinstance(value, dict):
             raise self.error("must be a mapping")
-        self.values = cast(dict[object, object], value)
-        for key in self.values:
+        for key in cast(dict[object, object], value):
             if not isinstance(key, str):
                 raise self.error("keys must be text")
+        self.values = cast(dict[str, object], value)
+
+    def names(self, pattern: re.Pattern[str]) -> Iterator[str]:
+        """Validate each name just before its block is read."""
+        for name in self.values:
+            if not pattern.fullmatch(name):
+                raise self.error(f"must match {pattern.pattern}", name)
+            yield name
 
     def error(self, message: str, key: str | None = None) -> ConfigError:
         where = ".".join(part for part in (self.path, key) if part) or "file"
@@ -49,7 +57,7 @@ class Reader:
             if key not in allowed:
                 raise self.error(
                     f"is not a setting; expected one of {', '.join(allowed)}",
-                    cast(str, key),
+                    key,
                 )
 
     def has(self, key: str) -> bool:

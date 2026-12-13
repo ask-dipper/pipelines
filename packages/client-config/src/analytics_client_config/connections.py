@@ -32,13 +32,7 @@ def connections[T](
                 f"{reader.origin}: {reader.path}: list each connection under a "
                 f"connection name, such as {reader.path}.<name>.{key}"
             )
-    found: dict[str, T] = {}
-    for key in reader.values:
-        name = cast(str, key)
-        if not _NAME.fullmatch(name):
-            raise reader.error(f"must match {_NAME.pattern}", name)
-        found[name] = parse(reader.child(name))
-    return found
+    return {name: parse(reader.child(name)) for name in reader.names(_NAME)}
 
 
 def distinct_table_names(source: Reader, found: Mapping[str, object]) -> None:
@@ -66,10 +60,4 @@ def tables[T](source: Reader, parse: Callable[[Reader], T]) -> dict[str, T]:
     listed = source.child("tables")
     if not listed.values:
         raise source.error("must be a nonempty mapping of table names", "tables")
-    parsed: dict[str, T] = {}
-    for table_key in listed.values:
-        table = cast(str, table_key)
-        if not _NAME.fullmatch(table):
-            raise listed.error(f"must match {_NAME.pattern}", table)
-        parsed[table] = parse(listed.child(table))
-    return parsed
+    return {name: parse(listed.child(name)) for name in listed.names(_NAME)}

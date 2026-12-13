@@ -20,11 +20,10 @@ read when a load runs, never here.
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import cast
 
 from analytics_client_config.lanes import PIPE_LANE
 from analytics_client_config.reader import Reader
-from analytics_client_config.schedules import Refresh, schedule
+from analytics_client_config.schedules import Refresh, refresh
 
 # A pipe's name, as its file, its settings file and its dataset carry it.
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -42,18 +41,12 @@ def parse_pipes(reader: Reader, claimed: Callable[[str], bool]) -> dict[str, Pip
     """The listed pipes by name. ``claimed`` says whether a name is a
     source's or a connection's (``SourceRegistry.claims``)."""
     pipes: dict[str, Pipe] = {}
-    for key in reader.values:
-        name = cast(str, key)
-        if not NAME.fullmatch(name):
-            raise reader.error(f"must match {NAME.pattern}", name)
+    for name in reader.names(NAME):
         if claimed(name):
             raise reader.error(
                 "must not reuse the name of a source or a connection", name
             )
         pipe = reader.child(name)
         pipe.only("schedule")
-        if not pipe.has("schedule"):
-            pipes[name] = Pipe(None)
-            continue
-        pipes[name] = Pipe(schedule(pipe.child("schedule"), PIPE_LANE))
+        pipes[name] = Pipe(refresh(pipe, PIPE_LANE))
     return pipes

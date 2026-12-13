@@ -22,6 +22,7 @@ def test_a_listed_pipe_takes_a_cadence_or_runs_by_hand() -> None:
 @pytest.mark.parametrize(
     ("pipes", "message"),
     [
+        ("  42:\n", "pipes keys must be text"),
         ("  Helpdesk:\n", "pipes.Helpdesk must match"),
         ("  klaviyo:\n", "pipes.klaviyo must not reuse the name of a source"),
         ("  shopify:\n", "pipes.shopify must not reuse the name of a source"),
