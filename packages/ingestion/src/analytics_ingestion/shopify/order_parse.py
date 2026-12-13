@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from analytics_ingestion.shopify import order_commercial_fields as commercial
 from analytics_ingestion.shopify import order_extras_fields as extras
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
@@ -19,9 +20,6 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
 )
 from analytics_ingestion.shopify.model import (
-    AGREEMENT_FIELDS,
-    ALLOCATION_FIELDS,
-    DISCOUNT_FIELDS,
     LINE_FIELDS,
     ORDER_FIELDS,
     REFUND_ADJUSTMENT_FIELDS,
@@ -29,10 +27,6 @@ from analytics_ingestion.shopify.model import (
     REFUND_FIELDS,
     REFUND_LINE_FIELDS,
     REFUND_SHIPPING_FIELDS,
-    SALE_FIELDS,
-    SALE_TAX_FIELDS,
-    SHIPPING_FIELDS,
-    TAX_FIELDS,
     TRANSACTION_FIELDS,
 )
 from analytics_ingestion.shopify.order_field import Field
@@ -96,15 +90,17 @@ def _positioned(
 
 
 def _tax_rows(base: Row, value: object) -> list[Row]:
-    return _positioned(base, TAX_FIELDS, objects(value, "taxLines"))
+    return _positioned(base, commercial.TAX_FIELDS, objects(value, "taxLines"))
 
 
 def _allocations(base: Row, value: object) -> list[Row]:
-    return _positioned(base, ALLOCATION_FIELDS, objects(value, "discountAllocations"))
+    return _positioned(
+        base, commercial.ALLOCATION_FIELDS, objects(value, "discountAllocations")
+    )
 
 
 def _shipping(base: Row, item: JsonObject) -> Row:
-    row = _child(base, SHIPPING_FIELDS, item)
+    row = _child(base, commercial.SHIPPING_FIELDS, item)
     base = _ids(row, "shipping_line_id")
     return {
         **row,
@@ -114,12 +110,12 @@ def _shipping(base: Row, item: JsonObject) -> Row:
 
 
 def _sale(base: Row, item: JsonObject) -> Row:
-    row = _child(base, SALE_FIELDS, item)
+    row = _child(base, commercial.SALE_FIELDS, item)
     base = _ids(row, "agreement_id", "sale_id")
     taxes = [
         {
             **_tax_rows(base, [tax.get("taxLine")])[0],
-            **_read_fields(SALE_TAX_FIELDS, tax),
+            **_read_fields(commercial.SALE_TAX_FIELDS, tax),
             "position": position,
         }
         for position, tax in enumerate(objects(item.get("taxes"), "sale taxes"))
@@ -128,7 +124,7 @@ def _sale(base: Row, item: JsonObject) -> Row:
 
 
 def _agreement(base: Row, item: JsonObject) -> Row:
-    row = _child(base, AGREEMENT_FIELDS, item)
+    row = _child(base, commercial.AGREEMENT_FIELDS, item)
     base = _ids(row, "agreement_id")
     sales = [_sale(base, sale) for sale in objects(item.get("sales"), "sales")]
     return {**row, "sales": _sorted(sales, "sale_id")}
@@ -136,7 +132,7 @@ def _agreement(base: Row, item: JsonObject) -> Row:
 
 def _order_children(base: Row, data: JsonObject) -> Row:
     discounts = [
-        _child(base, DISCOUNT_FIELDS, item)
+        _child(base, commercial.DISCOUNT_FIELDS, item)
         for item in objects(data.get("discountApplications"), "discountApplications")
     ]
     shipping = [
