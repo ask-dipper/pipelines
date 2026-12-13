@@ -13,7 +13,7 @@ dependencies = [
     "dbt-duckdb==1.11.0",
     "dbt-snowflake==1.12.4",
     "duckdb==1.5.6",
-    "snowflake-connector-python==4.8.0",
+    "snowflake-connector-python==4.8.1",
     # Reads the client's dbt project from its repository's commits, with no
     # git program in the image.
     "dulwich==1.2.21",
