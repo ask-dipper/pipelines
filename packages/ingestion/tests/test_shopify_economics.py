@@ -8,6 +8,8 @@ from analytics_ingestion.shopify.jsonvalue import JsonObject, objects
 from analytics_ingestion.shopify.model import (
     NESTED_TABLES,
     ORDER_COLUMNS,
+)
+from analytics_ingestion.shopify.order_parse import (
     OrderException,
     ParsedOrder,
     RefundChildren,

@@ -58,11 +58,13 @@ from analytics_ingestion.shopify.model import (
     ORDER_COLUMNS,
     ROOT_TABLE,
     TABLE_DESCRIPTIONS,
+)
+from analytics_ingestion.shopify.order_extras import Followed, unique, with_extras
+from analytics_ingestion.shopify.order_parse import (
     ParsedOrder,
     RefundChildren,
     parse_order,
 )
-from analytics_ingestion.shopify.order_extras import Followed, unique, with_extras
 from analytics_ingestion.shopify.order_streams import slices, stream_ids, stream_orders
 from analytics_ingestion.shopify.pipeline import (
     Row,

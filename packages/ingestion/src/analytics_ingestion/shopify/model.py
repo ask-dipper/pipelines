@@ -26,9 +26,8 @@ Commercial children are declared in ``NESTED_TABLES`` beside these.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
 from decimal import Decimal
 
 from analytics_ingestion.shopify import order_extras_fields as extras
@@ -37,10 +36,8 @@ from analytics_ingestion.shopify.columns import Tables, nested, text
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
     as_object,
     gid,
-    objects,
     optional_instant,
     optional_ref,
     optional_str,
@@ -52,7 +49,6 @@ from analytics_ingestion.shopify.jsonvalue import (
     selected_value,
 )
 from analytics_ingestion.shopify.pipeline import Column, ColumnType, Row
-from analytics_ingestion.shopify.queries import REFUND_LIMIT
 
 
 @dataclass(frozen=True)
@@ -154,11 +150,22 @@ def _columns(fields: Sequence[Field]) -> list[Column]:
     return [column for field in fields for column in field.columns]
 
 
-def _read(fields: Sequence[Field], data: JsonObject) -> Row:
-    row: Row = {}
-    for field in fields:
-        row.update(field.read(data))
-    return row
+def _number(data: JsonObject, key: str) -> Decimal | None:
+    value = selected_value(data, key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ContractError(f"Expected numeric value: {key}")
+    return parse_decimal(format(Decimal(str(value)), "f"), key)
+
+
+def _nullable_bool(data: JsonObject, key: str) -> bool | None:
+    return None if selected_value(data, key) is None else required_bool(data, key)
+
+
+def _nullable_object(data: JsonObject, key: str) -> JsonObject | None:
+    value = selected_value(data, key)
+    return None if value is None else as_object(value, key)
 
 
 def _value(
@@ -1118,246 +1125,3 @@ TABLE_DESCRIPTIONS = {
     IDS_TABLE: "One row per order Shopify has now; replaced by each load.",
     **extras.TABLE_DESCRIPTIONS,
 }
-
-
-@dataclass(frozen=True)
-class RefundChildren:
-    """Complete, paginated refund child connections from ordinary GraphQL."""
-
-    lines: list[JsonObject]
-    adjustments: list[JsonObject]
-    shipping_lines: list[JsonObject]
-    transactions: list[JsonObject]
-
-
-@dataclass(frozen=True)
-class OrderException:
-    order_id: str
-    updated_at: datetime
-    reason: str
-
-
-@dataclass(frozen=True)
-class ParsedOrder:
-    """A complete order observation ready to load."""
-
-    order_id: str
-    created_at: datetime
-    updated_at: datetime
-    content: Row  # rows without metadata, children sorted by stable ID
-
-
-def _sorted(rows: list[Row], key: str) -> list[Row]:
-    return sorted(rows, key=lambda row: str(row[key]))
-
-
-def _number(data: JsonObject, key: str) -> Decimal | None:
-    value = selected_value(data, key)
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ContractError(f"Expected numeric value: {key}")
-    return parse_decimal(format(Decimal(str(value)), "f"), key)
-
-
-def _nullable_bool(data: JsonObject, key: str) -> bool | None:
-    return None if selected_value(data, key) is None else required_bool(data, key)
-
-
-def _nullable_object(data: JsonObject, key: str) -> JsonObject | None:
-    value = selected_value(data, key)
-    return None if value is None else as_object(value, key)
-
-
-def _child(base: Row, fields: Sequence[Field], data: JsonObject) -> Row:
-    return {**base, **_read(fields, data)}
-
-
-def _ids(row: Row, *names: str) -> Row:
-    return {name: row[name] for name in ("shop_id", "order_id", *names)}
-
-
-def _positioned(
-    base: Row, fields: Sequence[Field], items: Sequence[JsonObject]
-) -> list[Row]:
-    return [
-        {**_child(base, fields, item), "position": position}
-        for position, item in enumerate(items)
-    ]
-
-
-def _tax_rows(base: Row, value: object) -> list[Row]:
-    return _positioned(base, TAX_FIELDS, objects(value, "taxLines"))
-
-
-def _allocations(base: Row, value: object) -> list[Row]:
-    return _positioned(base, ALLOCATION_FIELDS, objects(value, "discountAllocations"))
-
-
-def _shipping(base: Row, item: JsonObject) -> Row:
-    row = _child(base, SHIPPING_FIELDS, item)
-    base = _ids(row, "shipping_line_id")
-    return {
-        **row,
-        "tax_lines": _tax_rows(base, item.get("taxLines")),
-        "discount_allocations": _allocations(base, item.get("discountAllocations")),
-    }
-
-
-def _sale(base: Row, item: JsonObject) -> Row:
-    row = _child(base, SALE_FIELDS, item)
-    base = _ids(row, "agreement_id", "sale_id")
-    taxes = [
-        {
-            **_tax_rows(base, [tax.get("taxLine")])[0],
-            **_read(SALE_TAX_FIELDS, tax),
-            "position": position,
-        }
-        for position, tax in enumerate(objects(item.get("taxes"), "sale taxes"))
-    ]
-    return {**row, "taxes": _sorted(taxes, "sale_tax_id")}
-
-
-def _agreement(base: Row, item: JsonObject) -> Row:
-    row = _child(base, AGREEMENT_FIELDS, item)
-    base = _ids(row, "agreement_id")
-    sales = [_sale(base, sale) for sale in objects(item.get("sales"), "sales")]
-    return {**row, "sales": _sorted(sales, "sale_id")}
-
-
-def _order_children(base: Row, data: JsonObject) -> Row:
-    discounts = [
-        _child(base, DISCOUNT_FIELDS, item)
-        for item in objects(data.get("discountApplications"), "discountApplications")
-    ]
-    shipping = [
-        _shipping(base, item)
-        for item in objects(data.get("shippingLines"), "shippingLines")
-    ]
-    agreements = [
-        _agreement(base, item) for item in objects(data.get("agreements"), "agreements")
-    ]
-    result: Row = {
-        "tax_lines": _tax_rows(base, data.get("taxLines")),
-        "discount_applications": sorted(
-            discounts, key=lambda row: int(str(row["application_index"]))
-        ),
-        "shipping_lines": _sorted(shipping, "shipping_line_id"),
-        "agreements": _sorted(agreements, "agreement_id"),
-    }
-    for source, target, key in (
-        ("tags", "tags", "tag"),
-        ("discountCodes", "discount_codes", "code"),
-    ):
-        strings: list[str] = []
-        for value in as_list(data.get(source), source):
-            if not isinstance(value, str):
-                raise ContractError(f"Expected string: {source}")
-            strings.append(value)
-        result[target] = [{**base, key: value} for value in sorted(strings)]
-    return result
-
-
-def _line_row(base: Row, data: JsonObject) -> Row:
-    row = _child(base, LINE_FIELDS, data)
-    base = _ids(row, "line_item_id")
-    return {
-        **row,
-        "tax_lines": _tax_rows(base, data.get("taxLines")),
-        "discount_allocations": _allocations(base, data.get("discountAllocations")),
-    }
-
-
-def _refund_row(base: Row, data: JsonObject, children: RefundChildren) -> Row:
-    row = _child(base, REFUND_FIELDS, data)
-    base = _ids(row, "refund_id")
-    lines = [_child(base, REFUND_LINE_FIELDS, item) for item in children.lines]
-    adjustments = [
-        _child(base, REFUND_ADJUSTMENT_FIELDS, item) for item in children.adjustments
-    ]
-    shipping = [
-        _child(base, REFUND_SHIPPING_FIELDS, item) for item in children.shipping_lines
-    ]
-    transactions = [
-        {
-            **base,
-            "transaction_id": gid(
-                item.get("id"), "OrderTransaction", "refund transaction"
-            ),
-        }
-        for item in children.transactions
-    ]
-    duties = objects(data.get("duties"), "refund duties")
-    return {
-        **row,
-        "transactions": _sorted(transactions, "transaction_id"),
-        "duties": _positioned(base, REFUND_DUTY_FIELDS, duties),
-        "lines": _sorted(lines, "refund_line_item_id"),
-        "adjustments": _sorted(adjustments, "adjustment_id"),
-        "shipping_lines": _sorted(shipping, "refund_shipping_line_id"),
-    }
-
-
-def order_identity(data: JsonObject) -> tuple[str, datetime, datetime]:
-    """Control fields; failures here invalidate the whole retained observation."""
-    return (
-        gid(data.get("id"), "Order", "order.id"),
-        required_instant(data, "createdAt"),
-        required_instant(data, "updatedAt"),
-    )
-
-
-def parse_order(
-    shop_id: str,
-    data: JsonObject,
-    lines: Sequence[JsonObject],
-    refund_children: Mapping[str, RefundChildren],
-) -> ParsedOrder | OrderException:
-    """Parse one complete order or explain why it cannot replace prior data."""
-    order_id, created_at, updated_at = order_identity(data)
-    try:
-        count = data.get("transactionsCount")
-        transactions = objects(data.get("transactions"), "transactions")
-        if count is None:
-            return OrderException(order_id, updated_at, "transactions_count_missing")
-        count_data = as_object(count, "transactionsCount")
-        precision = required_str(count_data, "precision")
-        expected = required_int(count_data, "count")
-        if precision != "EXACT" or expected != len(transactions):
-            return OrderException(order_id, updated_at, "transactions_unverified")
-        refunds = objects(data.get("refunds"), "refunds")
-        if len(refunds) >= REFUND_LIMIT:
-            return OrderException(order_id, updated_at, "refunds_at_limit")
-        base: Row = {"shop_id": shop_id, "order_id": order_id}
-        refund_rows: list[Row] = []
-        for refund in refunds:
-            refund_id = gid(refund.get("id"), "Refund", "refund.id")
-            children = refund_children.get(refund_id)
-            if children is None:
-                return OrderException(order_id, updated_at, "refund_children_missing")
-            refund_rows.append(_refund_row(base, refund, children))
-        line_rows = [_line_row(base, line) for line in lines]
-        transaction_rows = [
-            _child(base, TRANSACTION_FIELDS, item) for item in transactions
-        ]
-        for rows, key in (
-            (line_rows, "line_item_id"),
-            (refund_rows, "refund_id"),
-            (transaction_rows, "transaction_id"),
-        ):
-            if len({row[key] for row in rows}) != len(rows):
-                return OrderException(order_id, updated_at, f"duplicate_{key}")
-        content: Row = {
-            **base,
-            **_read(ORDER_FIELDS, data),
-            "transactions_count": expected,
-            "transactions_count_precision": precision,
-            "lines": _sorted(line_rows, "line_item_id"),
-            "refunds": _sorted(refund_rows, "refund_id"),
-            "transactions": _sorted(transaction_rows, "transaction_id"),
-            **_order_children(base, data),
-            **extras.extras_content(base, data),
-        }
-    except ContractError as error:
-        return OrderException(order_id, updated_at, f"contract: {error}")
-    return ParsedOrder(order_id, created_at, updated_at, content)
