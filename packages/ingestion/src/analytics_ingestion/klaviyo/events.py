@@ -42,6 +42,7 @@ from analytics_ingestion.klaviyo.api import (
     records,
     related_id,
     resource_object,
+    text_key,
 )
 
 EVENTS = Entity(
@@ -97,16 +98,6 @@ PROFILES = Entity(
 )
 
 
-def _key(name: str, description: str) -> TColumnSchema:
-    return {
-        "name": name,
-        "data_type": "text",
-        "nullable": False,
-        "primary_key": True,
-        "description": description,
-    }
-
-
 def _related(name: str, description: str) -> TColumnSchema:
     return {"name": name, "data_type": "text", "description": description}
 
@@ -122,11 +113,10 @@ ATTRIBUTION_RELATIONSHIPS = (
 ATTRIBUTIONS = Table(
     "event_attributions",
     (
-        _key("event_id", "Event the attribution is for, such as a Placed Order."),
-        _key("id", "Klaviyo attribution id."),
+        text_key("event_id", "Event the attribution is for, such as a Placed Order."),
+        text_key("id", "Klaviyo attribution id."),
         *(_related(c, d) for c, _, d in ATTRIBUTION_RELATIONSHIPS),
     ),
-    ("event_id", "id"),
     "The campaign or flow message Klaviyo credits with each event, read with "
     "the events of the window.",
     "datetime",
@@ -139,8 +129,7 @@ EVENTS_TABLE = replace(entity_table(EVENTS, "datetime"), distinct=True)
 PROFILES_TABLE = entity_table(PROFILES, "updated")
 PROFILE_IDS = Table(
     "profile_ids",
-    (_key("id", "Identity of a profile Klaviyo has now."),),
-    ("id",),
+    (text_key("id", "Identity of a profile Klaviyo has now."),),
     "Every profile Klaviyo has now; profiles it no longer lists were deleted "
     "or merged away, and their rows are deleted from profiles.",
     prunes=PROFILES_TABLE.name,
