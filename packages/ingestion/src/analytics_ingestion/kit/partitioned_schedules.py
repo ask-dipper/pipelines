@@ -31,18 +31,8 @@ from analytics_ingestion.kit.dagster import (
 )
 from analytics_ingestion.kit.dagster import refresh_schedule as job_refresh_schedule
 from analytics_ingestion.kit.incremental import READ_FROM, read_on_from
-from analytics_ingestion.kit.plan import (
-    WEEKLY_RERUN_DAYS,
-    Plan,
-    table_keys,
-    windowed_keys,
-)
-from analytics_ingestion.kit.recovery import (
-    TickDays,
-    day_range,
-    lookback_start,
-    tick_spans,
-)
+from analytics_ingestion.kit.plan import Plan, table_keys, windowed_keys
+from analytics_ingestion.kit.recovery import TickDays
 from analytics_ingestion.kit.schedule_descriptions import (
     daily_audit_description,
     refresh_description,
@@ -84,9 +74,8 @@ def _narrow_requests(
     if not keys:
         yield dg.SkipReason("Before the source's first day")
         return
-    span_days = max(plan.days_per_run, plan.rerun_days + 1, WEEKLY_RERUN_DAYS)
-    days = TickDays(daily, keys, span_days, plan.days_per_run)
-    ranges = tick_spans(context.instance, days, selection, keys[-1])
+    days = TickDays(daily, keys, plan)
+    ranges = days.refresh_ranges(context.instance, selection, narrow=True)
     for index, (first, last) in enumerate(ranges):
         tags = {RANGE_START: first, RANGE_END: last, **REFRESH_PRIORITY}
         if plan.incremental and selection:
@@ -124,12 +113,9 @@ def _full_refresh_requests(
     if not keys:
         yield dg.SkipReason("Before the source's first day")
         return
-    rerun_days = plan.refresh_rerun_days
-    default_first = keys[max(0, len(keys) - 1 - rerun_days)]
-    span_days = max(plan.days_per_run, rerun_days + 1, WEEKLY_RERUN_DAYS)
     windowed = _narrow_selection(source, plan.slots.weekly)
-    days = TickDays(daily, keys, span_days, max(plan.days_per_run, rerun_days))
-    ranges = tick_spans(context.instance, days, windowed, default_first)
+    days = TickDays(daily, keys, plan)
+    ranges = days.refresh_ranges(context.instance, windowed, narrow=False)
     for index, (first, last) in enumerate(ranges):
         tags = {RANGE_START: first, RANGE_END: last, **REFRESH_PRIORITY}
         if index < len(ranges) - 1:
@@ -208,13 +194,8 @@ def daily_audit_schedule(
         keys = daily.get_partition_keys(current_time=now)
         if not keys:
             return dg.SkipReason("Before the source's first day")
-        default_first = keys[max(0, len(keys) - 1 - plan.rerun_days)]
-        span_days = max(plan.days_per_run, plan.rerun_days + 1, WEEKLY_RERUN_DAYS)
-        before = max(plan.days_per_run, plan.rerun_days)
-        days = TickDays(daily, keys, span_days, before)
-        recovery = lookback_start(context.instance, days, audited)
-        first = default_first if recovery is None else min(default_first, recovery)
-        first, last = day_range(keys, first, before)
+        days = TickDays(daily, keys, plan)
+        first, last = days.daily_audit_range(context.instance, audited)
         return dg.RunRequest(
             run_key=f"{job}:daily_audit:{now.isoformat()}",
             asset_selection=chosen,

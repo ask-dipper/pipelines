@@ -9,19 +9,62 @@ from dataclasses import dataclass
 import dagster as dg
 
 from analytics_ingestion.kit.incremental import complete_days
-from analytics_ingestion.kit.plan import gap_start
+from analytics_ingestion.kit.plan import Plan, gap_start
+from analytics_ingestion.kit.reads import WEEKLY_RERUN_DAYS
 
 
 @dataclass(frozen=True)
 class TickDays:
-    """A tick's daily partitions through today (``keys``), how many days
-    before today it looks back over for one whose read stopped short, and
-    the most days a run reads besides its first."""
+    """Daily partitions through a scheduled tick and the plan for reading them."""
 
     daily: dg.DailyPartitionsDefinition
     keys: Sequence[str]
-    span_days: int
-    before: int
+    plan: Plan
+
+    @property
+    def span_days(self) -> int:
+        """Even a today-only refresh must find interrupted reads throughout
+        the look-back, including the day before the usual reread."""
+        return max(
+            self.plan.days_per_run, self.plan.refresh_rerun_days + 1, WEEKLY_RERUN_DAYS
+        )
+
+    def _first(self, rerun_days: int) -> str:
+        return self.keys[max(0, len(self.keys) - 1 - rerun_days)]
+
+    def daily_audit_range(
+        self, instance: dg.DagsterInstance, windowed: Iterable[dg.AssetKey]
+    ) -> tuple[str, str]:
+        """One bounded reread. Older gaps are the refresh's responsibility."""
+        first = self._first(self.plan.rerun_days)
+        recovery = _lookback_start(instance, self, windowed)
+        if recovery is not None:
+            first = min(first, recovery)
+        before = max(self.plan.days_per_run, self.plan.rerun_days)
+        start = self.keys.index(first)
+        return first, self.keys[min(len(self.keys) - 1, start + before)]
+
+    def refresh_ranges(
+        self,
+        instance: dg.DagsterInstance,
+        windowed: Iterable[dg.AssetKey],
+        *,
+        narrow: bool,
+    ) -> list[tuple[str, str]]:
+        """Read through today, with a separate repair run when needed.
+        Prioritize a partial day before it ages out of the look-back, even
+        when an older gap has to wait another tick."""
+        rerun = 0 if narrow else self.plan.refresh_rerun_days
+        first = self._first(rerun)
+        before = max(self.plan.days_per_run, rerun)
+        windowed = tuple(windowed)
+        short = _cut_short(instance, self, windowed, first)
+        if short is not None:
+            if len(self.keys) - 1 - self.keys.index(short) > before:
+                return _spans(self.keys, first, short, before)
+            first = short
+        repair = _repair_start(instance, self, windowed)
+        return _spans(self.keys, first, repair, before)
 
 
 def _resume_window_start(
@@ -73,7 +116,7 @@ def _asset_resume_day(
     return None
 
 
-def lookback_start(
+def _lookback_start(
     instance: dg.DagsterInstance, days: TickDays, windowed: Iterable[dg.AssetKey]
 ) -> str | None:
     """Earliest day before today in the last ``days.span_days`` that any
@@ -87,7 +130,7 @@ def lookback_start(
     return min(found, default=None)
 
 
-def repair_start(
+def _repair_start(
     instance: dg.DagsterInstance, days: TickDays, windowed: Iterable[dg.AssetKey]
 ) -> str | None:
     """Earliest day before today that any started windowed asset still needs:
@@ -99,30 +142,8 @@ def repair_start(
         for key in windowed
         if (day := gap_start(instance, days.daily, key, days.keys))
     ]
-    recent = lookback_start(instance, days, windowed)
+    recent = _lookback_start(instance, days, windowed)
     return min([*found, recent] if recent else found, default=None)
-
-
-def tick_spans(
-    instance: dg.DagsterInstance,
-    days: TickDays,
-    windowed: Iterable[dg.AssetKey],
-    first: str,
-) -> list[tuple[str, str]]:
-    """The day ranges a tick reads: ``first`` through today, and before it
-    the days that still need reading (``spans``). A day in the look-back
-    read only in part, as a failed run or a day's last run leaves it, goes
-    first: only the look-back finds it, so behind an old gap filling a few
-    days a tick it would leave the look-back unread. The usual run reads
-    from it when it is at most ``days.before`` days back; otherwise the
-    other run does, and an older gap waits a tick."""
-    windowed = tuple(windowed)
-    short = _cut_short(instance, days, windowed, first)
-    today = len(days.keys) - 1
-    if short is not None and today - days.keys.index(short) > days.before:
-        return spans(days.keys, first, short, days.before)
-    usual = first if short is None else short
-    return spans(days.keys, usual, repair_start(instance, days, windowed), days.before)
 
 
 def _cut_short(
@@ -143,15 +164,7 @@ def _cut_short(
     return min(found, default=None)
 
 
-def day_range(keys: Sequence[str], first: str, before: int) -> tuple[str, str]:
-    """``first`` through today, or through ``before`` days after ``first``
-    when today is further: a run reads at most ``before`` days besides the
-    current one, as a refresh does, and the next tick goes on from there."""
-    start = keys.index(first)
-    return first, keys[min(len(keys) - 1, start + before)]
-
-
-def spans(
+def _spans(
     keys: Sequence[str], first: str, repair: str | None, before: int
 ) -> list[tuple[str, str]]:
     """The day ranges one tick reads: ``first`` through today, and from
