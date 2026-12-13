@@ -9,7 +9,6 @@ from datetime import UTC, timedelta
 
 import dagster as dg
 from analytics_client_config import TIMED, Refresh
-from analytics_client_config.lanes import allowed
 from dagster._core.definitions.unresolved_asset_job_definition import (
     UnresolvedAssetJobDefinition,
 )
@@ -28,7 +27,6 @@ from analytics_ingestion.kit.dagster import (
     load_job,
     refresh_cron,
     refresh_off,
-    schedule_tags,
     tick,
 )
 from analytics_ingestion.kit.dagster import refresh_schedule as job_refresh_schedule
@@ -316,29 +314,6 @@ def plan_schedules(
     return timers
 
 
-def table_refresh_schedule(
-    source: WindowedSource,
-    plan: Plan,
-    table: str,
-    time_zone: str,
-) -> dg.ScheduleDefinition | None:
-    """``<job without _load>_refresh_schedule`` for a single table's job,
-    stopped at first. Its tags name the setting in force (ADR 0081): the
-    table's own ``sources.<source>.tables.<table>.schedule``, or else the
-    source's ``sources.<source>.schedule``, which it inherits."""
-    if plan.table_schedules is None:
-        return None
-    own = plan.table_schedules.get(table)
-    cadence = own or plan.schedule
-    if cadence is None:
-        return None
-    job = f"{plan.job.name.removesuffix('_load')}_{table}_load"
-    block = f"sources.{source.name}" + (f".tables.{table}" if own else "")
-    tags = schedule_tags(block, allowed(source.name.split(".")[0]))
-    spec = ScheduleSpec(job, tags, table_refresh_description(source, table))
-    return job_refresh_schedule(spec, cadence, time_zone)
-
-
 @dataclass(frozen=True)
 class TableJobContext:
     """Shared tags, daily partitions and time zone for per-table jobs."""
@@ -355,6 +330,7 @@ def table_definitions(
 ) -> tuple[list[UnresolvedAssetJobDefinition], list[dg.ScheduleDefinition]]:
     """One startable job and optional schedules per listed table of ``source``
     (ADR 0081). Companion snapshots that prune a table travel with its job."""
+    assert plan.table_schedules is not None
     keys = table_keys(source)
     prefix = plan.job.name.removesuffix("_load")
     jobs: list[UnresolvedAssetJobDefinition] = []
@@ -368,16 +344,13 @@ def table_definitions(
         about = f"Load {source.name}.{table.name}."
         selection = dg.AssetSelection.assets(*(keys[t.name] for t in group))
         jobs.append(load_job(job_name, selection, context.tags, about))
-        own = (
-            None
-            if plan.table_schedules is None
-            else plan.table_schedules.get(table.name)
-        )
+        own = plan.table_schedules.get(table.name)
         cadence = own or plan.schedule
         if cadence is None:
             continue
+        # Discovery tags must point to the setting that supplied the cadence.
+        block = f"sources.{source.name}.tables.{table.name}" if own else None
         if context.daily is not None and table.windowed:
-            block = f"sources.{source.name}" + (f".tables.{table.name}" if own else "")
             sliced_plan = replace(
                 plan,
                 job=Load(job_name, plan.job.dataset),
@@ -393,8 +366,11 @@ def table_definitions(
                     sliced_source, sliced_plan, context.daily, context.time_zone
                 )
             )
-        elif (
-            timer := table_refresh_schedule(source, plan, table.name, context.time_zone)
-        ) is not None:
-            timers.append(timer)
+        else:
+            spec = ScheduleSpec(
+                job_name,
+                cadence_tags(source.name, block),
+                table_refresh_description(source, table.name),
+            )
+            timers.append(job_refresh_schedule(spec, cadence, context.time_zone))
     return jobs, timers
