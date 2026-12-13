@@ -220,234 +220,191 @@ class RoutingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"CHANGELOG\.md"):
             check_changelog(["contract.json", "packages/ingestion/src/source.py"])
 
-    def test_git_routing_and_documentation_failures(self) -> None:  # noqa: PLR0915  # existing complexity; split when next changed
+
+class GitRoutingTests(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.git("init")
+        self.git("config", "user.email", "ci@example.invalid")
+        self.git("config", "user.name", "CI test")
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "commit.gpgsign=false", *args],
+            cwd=self.root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def commit(self, message: str) -> str:
+        self.git("add", ".")
+        self.git("commit", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def route(self, *args: str) -> subprocess.CompletedProcess[str]:
         script = Path(__file__).with_name("ci_docs.py").resolve()
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+        return subprocess.run(
+            [sys.executable, str(script), *args],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+        )
 
-            def git(*args: str) -> str:
-                return subprocess.run(
-                    ["git", *args],
-                    cwd=root,
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                ).stdout.strip()
+    def test_git_routing(self) -> None:
+        (self.root / "README.md").write_text("Initial\n")
+        base = self.commit("initial")
+        (self.root / "README.md").write_text("Updated\n")
+        self.commit("docs")
+        self.assertEqual(
+            self.route(base, "HEAD").stdout.splitlines()[0], "docs_only=true"
+        )
+        self.assertEqual(
+            self.route("missing-revision", "HEAD").stdout.splitlines()[0],
+            "docs_only=false",
+        )
+        self.assertEqual(
+            self.route("HEAD", "HEAD").stdout.splitlines()[0], "docs_only=false"
+        )
+        (self.root / "runtime.py").write_text("pass\n")
+        before_rename = self.commit("mixed")
+        self.assertEqual(
+            self.route(base, "HEAD").stdout.splitlines()[0], "docs_only=false"
+        )
+        self.git("mv", "runtime.py", "AGENTS.md")
+        self.commit("rename")
+        self.assertEqual(
+            self.route(before_rename, "HEAD").stdout.splitlines()[0], "docs_only=false"
+        )
 
-            def classify(base: str) -> subprocess.CompletedProcess[str]:
-                return subprocess.run(
-                    [sys.executable, str(script), base, "HEAD"],
-                    cwd=root,
-                    capture_output=True,
-                    text=True,
-                )
-
-            git("init")
-            git("config", "user.email", "ci@example.invalid")
-            git("config", "user.name", "CI test")
-            (root / "README.md").write_text("Initial\n")
-            git("add", ".")
-            git("commit", "-m", "initial")
-            base = git("rev-parse", "HEAD")
-            (root / "README.md").write_text("Updated\n")
-            git("commit", "-am", "docs")
-            self.assertEqual(classify(base).stdout.splitlines()[0], "docs_only=true")
-            self.assertEqual(
-                classify("missing-revision").stdout.splitlines()[0], "docs_only=false"
-            )
-            self.assertEqual(classify("HEAD").stdout.splitlines()[0], "docs_only=false")
-            (root / "runtime.py").write_text("pass\n")
-            git("add", ".")
-            git("commit", "-m", "mixed")
-            self.assertEqual(classify(base).stdout.splitlines()[0], "docs_only=false")
-            before_rename = git("rev-parse", "HEAD")
-            git("mv", "runtime.py", "AGENTS.md")
-            git("commit", "-m", "rename")
-            self.assertEqual(
-                classify(before_rename).stdout.splitlines()[0], "docs_only=false"
-            )
-            (root / "README.md").write_text("[broken](missing.md)\n")
-            git("commit", "-am", "broken link")
-            self.assertNotEqual(classify(base).returncode, 0)
-            (root / "README.md").write_text("[external](https://example.com)\n")
-            (root / "AGENTS.md").unlink()
-            (root / "AGENTS.md").symlink_to("missing.md")
-            git("add", ".")
-            git("commit", "-m", "broken symlink")
-            self.assertNotEqual(classify(base).returncode, 0)
-            (root / "AGENTS.md").unlink()
-            (root / "AGENTS.md").write_text("Guide\n")
-            git("add", ".")
-            git("commit", "-m", "fix symlink")
-            self.assertEqual(classify(base).returncode, 0)
-            # is_doc controls lane selection, not link coverage. Non-README
-            # runbooks outside docs/ must still reject broken local links.
-            runbook = root / "deploy/dagster/runbook.md"
-            runbook.parent.mkdir(parents=True)
-            runbook.write_text("[broken](missing.md)\n")
-            git("add", ".")
-            git("commit", "-m", "broken runbook link")
-            self.assertNotEqual(classify(base).returncode, 0)
-            runbook.write_text("[root](../../README.md)\n")
-            git("commit", "-am", "fix runbook link")
-            self.assertEqual(classify(base).returncode, 0)
-            # `.agents/` is the only shared agent directory (AGENTS.md).
-            (root / ".agent").mkdir()
-            (root / ".agent" / "notes.md").write_text("Notes\n")
-            git("add", ".")
-            git("commit", "-m", "singular agent directory")
-            result = classify(base)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn(".agent/", result.stderr)
+    def test_documentation_failures(self) -> None:
+        (self.root / "README.md").write_text("Initial\n")
+        (self.root / "AGENTS.md").write_text("Guide\n")
+        base = self.commit("initial")
+        (self.root / "README.md").write_text("[broken](missing.md)\n")
+        self.commit("broken link")
+        self.assertNotEqual(self.route(base, "HEAD").returncode, 0)
+        (self.root / "README.md").write_text("[external](https://example.com)\n")
+        (self.root / "AGENTS.md").unlink()
+        (self.root / "AGENTS.md").symlink_to("missing.md")
+        self.commit("broken symlink")
+        self.assertNotEqual(self.route(base, "HEAD").returncode, 0)
+        (self.root / "AGENTS.md").unlink()
+        (self.root / "AGENTS.md").write_text("Guide\n")
+        self.commit("fix symlink")
+        self.assertEqual(self.route(base, "HEAD").returncode, 0)
+        # is_doc controls lane selection, not link coverage. Non-README
+        # runbooks outside docs/ must still reject broken local links.
+        runbook = self.root / "deploy/dagster/runbook.md"
+        runbook.parent.mkdir(parents=True)
+        runbook.write_text("[broken](missing.md)\n")
+        self.commit("broken runbook link")
+        self.assertNotEqual(self.route(base, "HEAD").returncode, 0)
+        runbook.write_text("[root](../../README.md)\n")
+        self.commit("fix runbook link")
+        self.assertEqual(self.route(base, "HEAD").returncode, 0)
+        # `.agents/` is the only shared agent directory (AGENTS.md).
+        (self.root / ".agent").mkdir()
+        (self.root / ".agent" / "notes.md").write_text("Notes\n")
+        self.commit("singular agent directory")
+        result = self.route(base, "HEAD")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(".agent/", result.stderr)
 
     def test_working_tree_and_full_routing(self) -> None:
-        script = Path(__file__).with_name("ci_docs.py").resolve()
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+        model = self.root / "packages/transformations/dbt/models/orders.sql"
+        model.parent.mkdir(parents=True)
+        model.write_text("select 1\n")
+        # A link shown as inline code is an example, not a link.
+        (self.root / "README.md").write_text("Write `[old](path)` to link.\n")
+        base = self.commit("initial")
 
-            def git(*args: str) -> str:
-                return subprocess.run(
-                    ["git", "-c", "user.email=ci@example.invalid"]
-                    + ["-c", "user.name=CI test", "-c", "commit.gpgsign=false"]
-                    + list(args),
-                    cwd=root,
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                ).stdout.strip()
+        # With only a base, uncommitted and untracked files are routed.
+        model.write_text("select 2\n")
+        result = self.route(base)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('packages=["transformations", "sample-client"]', result.stdout)
+        self.assertIn("dbt_checks=changed", result.stdout)
+        self.git("checkout", "--", ".")
+        (self.root / "packages/ingestion/src").mkdir(parents=True)
+        (self.root / "packages/ingestion/src/source.py").write_text("pass\n")
+        result = self.route(base)
+        self.assertIn('packages=["ingestion"]', result.stdout)
+        self.assertIn("dbt_checks=none", result.stdout)
+        (self.root / "packages/ingestion/src/source.py").unlink()
 
-            def route(*args: str) -> subprocess.CompletedProcess[str]:
-                return subprocess.run(
-                    [sys.executable, str(script), *args],
-                    cwd=root,
-                    capture_output=True,
-                    text=True,
-                )
+        # A contract change without a CHANGELOG.md entry fails.
+        (self.root / "contract.json").write_text("{}\n")
+        result = self.route(base)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("CHANGELOG.md", result.stderr)
+        (self.root / "CHANGELOG.md").write_text("## Unreleased\n")
+        self.assertEqual(self.route(base).returncode, 0)
 
-            model = root / "packages/transformations/dbt/models/orders.sql"
-            model.parent.mkdir(parents=True)
-            model.write_text("select 1\n")
-            # A link shown as inline code is an example, not a link.
-            (root / "README.md").write_text("Write `[old](path)` to link.\n")
-            git("init")
-            git("add", ".")
-            git("commit", "-m", "initial")
-            base = git("rev-parse", "HEAD")
+        # An unchanged broken link fails only the full check.
+        (self.root / "docs").mkdir()
+        (self.root / "docs/old.md").write_text("[broken](missing.md)\n")
+        head = self.commit("broken link")
+        model.write_text("select 3\n")
+        self.assertEqual(self.route(head).returncode, 0)
+        self.git("checkout", "--", ".")
+        result = self.route()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("docs/old.md", result.stderr)
+        (self.root / "docs/old.md").write_text("Fixed\n")
+        self.commit("fix link")
 
-            # With only a base, uncommitted and untracked files are routed.
-            model.write_text("select 2\n")
-            result = route(base)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(
-                'packages=["transformations", "sample-client"]', result.stdout
-            )
-            self.assertIn("dbt_checks=changed", result.stdout)
-            git("checkout", "--", ".")
-            (root / "packages/ingestion/src").mkdir(parents=True)
-            (root / "packages/ingestion/src/source.py").write_text("pass\n")
-            result = route(base)
-            self.assertIn('packages=["ingestion"]', result.stdout)
-            self.assertIn("dbt_checks=none", result.stdout)
-            (root / "packages/ingestion/src/source.py").unlink()
-
-            # A contract change without a CHANGELOG.md entry fails.
-            (root / "contract.json").write_text("{}\n")
-            result = route(base)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("CHANGELOG.md", result.stderr)
-            (root / "CHANGELOG.md").write_text("## Unreleased\n")
-            self.assertEqual(route(base).returncode, 0)
-
-            # An unchanged broken link fails only the full check.
-            (root / "docs").mkdir()
-            (root / "docs/old.md").write_text("[broken](missing.md)\n")
-            git("add", ".")
-            git("commit", "-m", "broken link")
-            head = git("rev-parse", "HEAD")
-            model.write_text("select 3\n")
-            self.assertEqual(route(head).returncode, 0)
-            git("checkout", "--", ".")
-            result = route()
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("docs/old.md", result.stderr)
-            (root / "docs/old.md").write_text("Fixed\n")
-            git("commit", "-am", "fix link")
-
-            # Without a base, every check runs.
-            result = route()
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(
-                'packages=["ingestion", "transformations", "client-config", '
-                '"sample-client"]',
-                result.stdout,
-            )
-            self.assertIn("dbt_checks=all", result.stdout)
-            self.assertEqual(route("a", "b", "c").returncode, 2)
+        # Without a base, every check runs.
+        result = self.route()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            'packages=["ingestion", "transformations", "client-config", '
+            '"sample-client"]',
+            result.stdout,
+        )
+        self.assertIn("dbt_checks=all", result.stdout)
+        self.assertEqual(self.route("a", "b", "c").returncode, 2)
 
     def test_only_a_tagged_release_changes_release_files(self) -> None:
-        script = Path(__file__).with_name("ci_docs.py").resolve()
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+        def write(version: str, unreleased: str) -> None:
+            (self.root / "VERSION").write_text(f"{version}\n")
+            (self.root / "CHANGELOG.md").write_text(
+                f"# Changelog\n\n## Unreleased\n{unreleased}\n"
+                f"## {version}\n\n- A change. Upgrade step: none.\n"
+            )
+            pin.parent.mkdir(parents=True, exist_ok=True)
+            pin.write_text(f"TOOLKIT_VERSION={version}\n")
 
-            def git(*args: str) -> str:
-                return subprocess.run(
-                    ["git", "-c", "user.email=ci@example.invalid"]
-                    + ["-c", "user.name=CI test", "-c", "commit.gpgsign=false"]
-                    + list(args),
-                    cwd=root,
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                ).stdout.strip()
+        pin = self.root / "examples/sample-client/toolkit.env"
+        write("1.0.0", "")
+        base = self.commit("initial")
 
-            def route(*args: str) -> subprocess.CompletedProcess[str]:
-                return subprocess.run(
-                    [sys.executable, str(script), *args],
-                    cwd=root,
-                    capture_output=True,
-                    text=True,
-                )
+        # An uncommitted change to VERSION fails.
+        (self.root / "VERSION").write_text("1.1.0\n")
+        result = self.route(base)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Only the release job", result.stderr)
 
-            def write(version: str, unreleased: str) -> None:
-                (root / "VERSION").write_text(f"{version}\n")
-                (root / "CHANGELOG.md").write_text(
-                    f"# Changelog\n\n## Unreleased\n{unreleased}\n"
-                    f"## {version}\n\n- A change. Upgrade step: none.\n"
-                )
-                (pin.parent).mkdir(parents=True, exist_ok=True)
-                pin.write_text(f"TOOLKIT_VERSION={version}\n")
+        # A committed release without its tag fails; with the tag it passes.
+        write("1.1.0", "")
+        self.commit("Release v1.1.0")
+        result = self.route(base, "HEAD")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No tag v1.1.0", result.stderr)
+        self.git("tag", "v1.1.0")
+        result = self.route(base, "HEAD")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("upgrade=false", result.stdout)
 
-            pin = root / "examples/sample-client/toolkit.env"
-            write("1.0.0", "")
-            git("init")
-            git("add", ".")
-            git("commit", "-m", "initial")
-            base = git("rev-parse", "HEAD")
-
-            # An uncommitted change to VERSION fails.
-            (root / "VERSION").write_text("1.1.0\n")
-            result = route(base)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Only the release job", result.stderr)
-
-            # A committed release without its tag fails; with the tag it passes.
-            write("1.1.0", "")
-            git("commit", "-am", "Release v1.1.0")
-            result = route(base, "HEAD")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("No tag v1.1.0", result.stderr)
-            git("tag", "v1.1.0")
-            result = route(base, "HEAD")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("upgrade=false", result.stdout)
-
-            # A tagged commit that leaves entries under Unreleased fails.
-            write("1.2.0", "\n- Left behind.\n")
-            git("commit", "-am", "Hand-made")
-            git("tag", "v1.2.0")
-            result = route(base, "HEAD")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("is not a release", result.stderr)
+        # A tagged commit that leaves entries under Unreleased fails.
+        write("1.2.0", "\n- Left behind.\n")
+        self.commit("Hand-made")
+        self.git("tag", "v1.2.0")
+        result = self.route(base, "HEAD")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is not a release", result.stderr)
 
 
 if __name__ == "__main__":
