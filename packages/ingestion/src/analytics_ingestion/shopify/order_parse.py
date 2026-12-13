@@ -109,9 +109,11 @@ def _sale(base: Row, item: JsonObject) -> Row:
     base = _ids(row, "agreement_id", "sale_id")
     taxes = [
         {
-            **_tax_rows(base, [tax.get("taxLine")])[0],
-            **_read_fields(commercial.SALE_TAX_FIELDS, tax),
+            **_child(
+                base, commercial.TAX_FIELDS, as_object(tax.get("taxLine"), "taxLines")
+            ),
             "position": position,
+            **_read_fields(commercial.SALE_TAX_FIELDS, tax),
         }
         for position, tax in enumerate(objects(item.get("taxes"), "sale taxes"))
     ]
@@ -123,6 +125,15 @@ def _agreement(base: Row, item: JsonObject) -> Row:
     base = _ids(row, "agreement_id")
     sales = [_sale(base, sale) for sale in objects(item.get("sales"), "sales")]
     return {**row, "sales": _sorted(sales, "sale_id")}
+
+
+def _string_rows(base: Row, data: JsonObject, source: str, column: str) -> list[Row]:
+    strings: list[str] = []
+    for value in as_list(data.get(source), source):
+        if not isinstance(value, str):
+            raise ContractError(f"Expected string: {source}")
+        strings.append(value)
+    return [{**base, column: value} for value in sorted(strings)]
 
 
 def _order_children(base: Row, data: JsonObject) -> Row:
@@ -137,25 +148,16 @@ def _order_children(base: Row, data: JsonObject) -> Row:
     agreements = [
         _agreement(base, item) for item in objects(data.get("agreements"), "agreements")
     ]
-    result: Row = {
+    return {
         "tax_lines": _tax_rows(base, data.get("taxLines")),
         "discount_applications": sorted(
             discounts, key=lambda row: int(str(row["application_index"]))
         ),
         "shipping_lines": _sorted(shipping, "shipping_line_id"),
         "agreements": _sorted(agreements, "agreement_id"),
+        "tags": _string_rows(base, data, "tags", "tag"),
+        "discount_codes": _string_rows(base, data, "discountCodes", "code"),
     }
-    for source, target, key in (
-        ("tags", "tags", "tag"),
-        ("discountCodes", "discount_codes", "code"),
-    ):
-        strings: list[str] = []
-        for value in as_list(data.get(source), source):
-            if not isinstance(value, str):
-                raise ContractError(f"Expected string: {source}")
-            strings.append(value)
-        result[target] = [{**base, key: value} for value in sorted(strings)]
-    return result
 
 
 def _line_row(base: Row, data: JsonObject) -> Row:
