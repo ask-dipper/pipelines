@@ -7,7 +7,6 @@ from datetime import date, datetime
 from analytics_client_config import Refresh
 from dlt.extract.source import DltSource
 
-from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import Plan
 from analytics_ingestion.kit.reads import Slots
 from analytics_ingestion.kit.schedule_descriptions import (
@@ -30,7 +29,7 @@ def _source(*tables: Table) -> WindowedSource:
     return WindowedSource("fake", tables, unused_read)
 
 
-PLAN = Plan(date(2026, 1, 1), Load("fake_load", "raw_fake"), None)
+PLAN = Plan(date(2026, 1, 1), "fake_load", None)
 
 
 def test_the_days_come_from_the_plan_and_the_rows_from_the_declaration() -> None:

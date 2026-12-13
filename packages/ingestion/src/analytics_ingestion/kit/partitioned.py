@@ -91,7 +91,7 @@ from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo
 
 import dagster as dg
-from analytics_client_config import raw_target_name
+from analytics_client_config import raw_dataset_name, raw_target_name
 from analytics_client_config.run_tags import API_BUDGET
 
 from analytics_ingestion.client import ClientConfig
@@ -133,12 +133,6 @@ EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 RETRY = dg.RetryPolicy(max_retries=2, delay=30, backoff=dg.Backoff.EXPONENTIAL)
 # The run tag of a run of one day.
 PARTITION = "dagster/partition"
-
-
-def slug(source: WindowedSource) -> str:
-    """The source's name as Dagster names an op: ``bigquery_goodday`` for
-    connection ``bigquery.goodday``."""
-    return source.name.replace(".", "_")
 
 
 def require_source_files(
@@ -194,7 +188,7 @@ def partitioned_capture(
         jobs, timers = table_definitions(source, plan, ctx)
         return dg.Definitions(assets=assets, jobs=jobs, schedules=timers or None)
     about = f"Load {source.name}: every table, or the table assets selected."
-    capture = load_job(plan.job.name, assets, tags, about)
+    capture = load_job(plan.job_name, assets, tags, about)
     timers = plan_schedules(source, plan, None if days is None else days.daily, zone)
     return dg.Definitions(assets=assets, jobs=[capture], schedules=timers or None)
 
@@ -202,7 +196,7 @@ def partitioned_capture(
 def _source_tags(source: WindowedSource, plan: Plan) -> dict[str, str]:
     base = job_tags(resource_tag(source.name), plan.max_runtime)
     budget = {API_BUDGET: plan.api_budget} if plan.api_budget is not None else {}
-    return {**base, **dataset_tag(plan.job.dataset), **budget}
+    return {**base, **dataset_tag(raw_dataset_name(source.name)), **budget}
 
 
 def windowed_assets(
@@ -218,7 +212,7 @@ def windowed_assets(
     ]
 
     @dg.multi_asset(
-        name=f"{slug(source)}_raw",
+        name=f"{raw_target_name(source.name)}_raw",
         specs=[spec(source.table(name), key, days.daily) for name, key in keys.items()],
         can_subset=True,
         retry_policy=RETRY,
@@ -291,7 +285,7 @@ def snapshot_assets(
     only_snapshots = len(keys) == len(source.tables)
 
     @dg.multi_asset(
-        name=f"{slug(source)}_snapshot",
+        name=f"{raw_target_name(source.name)}_snapshot",
         specs=[spec(source.table(name), key) for name, key in keys.items()],
         can_subset=True,
         retry_policy=RETRY,

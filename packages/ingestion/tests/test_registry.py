@@ -131,6 +131,13 @@ def test_two_source_connection_connector_shares_settings_file_and_separates_data
     assert built.resolve_job_def("fake_a_acme_load").tags[DATASET] == "raw_fake_a_acme"
     assert built.resolve_job_def("fake_b_acme_load").tags[DATASET] == "raw_fake_b_acme"
 
+    # A loader returning the other source would write a different dataset.
+    wrong = replace(ingestion_registry.declarations["fake_a"], loader=_loader("fake_b"))
+    with pytest.raises(ValueError, match=r"fake_a\.acme.*fake_b\.acme"):
+        _ = build_definitions(
+            config, env, registry=IngestionRegistry.from_declarations((wrong,))
+        )
+
     # Removing the shared <connector>_<connection>.json file fails definition load.
     (secrets_dir / "fake_acme.json").unlink()
     with pytest.raises(ValueError, match="fake_acme.json"):

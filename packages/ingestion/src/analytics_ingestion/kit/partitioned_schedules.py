@@ -18,7 +18,6 @@ from analytics_ingestion.kit.dagster import (
     NIGHTLY_HOUR,
     REFRESH_HOUR,
     REFRESH_PRIORITY,
-    Load,
     ScheduleSpec,
     audit_schedule_tags,
     busy,
@@ -87,7 +86,7 @@ def _narrow_requests(
                 tags[READ_FROM] = since.isoformat()
         repairs = index < len(ranges) - 1
         yield dg.RunRequest(
-            run_key=f"{plan.job.name}:{now.isoformat()}{':repair' if repairs else ''}",
+            run_key=f"{plan.job_name}:{now.isoformat()}{':repair' if repairs else ''}",
             asset_selection=selection,
             tags=tags,
         )
@@ -102,7 +101,7 @@ def _full_refresh_requests(
     """The tick's usual run, and before it, when an older day still needs
     reading, a run of the windowed tables from there."""
     now = tick(context)
-    run_key = f"{plan.job.name}:{now.isoformat()}"
+    run_key = f"{plan.job_name}:{now.isoformat()}"
     chosen = _non_weekly_selection(source, plan.slots.weekly)
     if daily is None:
         yield dg.RunRequest(
@@ -136,7 +135,7 @@ def refresh_schedule(
     scheduled faster than daily on a windowed source, runs narrow today-only
     refreshes of windowed tables (with automatic missed-day recovery and
     optional ``READ_FROM``). Otherwise runs snapshots and windowed rereads."""
-    job = plan.job.name
+    job = plan.job_name
     cadence = plan.schedule or Refresh("daily")
     narrow = daily is not None and cadence.refresh not in TIMED
     slow = plan.slots.weekly | plan.slots.daily
@@ -180,7 +179,7 @@ def daily_audit_schedule(
     (at ``REFRESH_HOUR`` or ``schedule.audits.daily.at``) of every non-weekly
     table over today and ``rerun_days``, queuing behind running loads. It
     starts running and skips while the refresh schedule is off."""
-    job = plan.job.name
+    job = plan.job_name
     cadence = plan.schedule or Refresh("daily")
     chosen = _non_weekly_selection(source, plan.slots.weekly)
     audited = _narrow_selection(source, plan.slots.weekly)
@@ -229,7 +228,7 @@ def weekly_audit_schedule(
     audit reads has loaded, when a missed Sunday left that earlier. It queues
     behind a running load, starts running and skips while the refresh
     schedule is off."""
-    job = plan.job.name
+    job = plan.job_name
     cadence = plan.schedule or Refresh("daily")
     slots = plan.slots
     chosen = slots.weekly | slots.weekly_days.keys()
@@ -313,7 +312,7 @@ def table_definitions(
     (ADR 0081). Companion snapshots that prune a table travel with its job."""
     assert plan.table_schedules is not None
     keys = table_keys(source)
-    prefix = plan.job.name.removesuffix("_load")
+    prefix = plan.job_name.removesuffix("_load")
     jobs: list[UnresolvedAssetJobDefinition] = []
     timers: list[dg.ScheduleDefinition] = []
     for table in source.tables:
@@ -334,7 +333,7 @@ def table_definitions(
         if context.daily is not None and table.windowed:
             sliced_plan = replace(
                 plan,
-                job=Load(job_name, plan.job.dataset),
+                job_name=job_name,
                 schedule=cadence,
                 slots=plan.slots.only(frozenset(group_names)),
                 table_schedules=None,

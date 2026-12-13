@@ -17,7 +17,6 @@ from analytics_client_config import Refresh
 from analytics_client_config.run_tags import API_BUDGET, EXCLUSIVE_RESOURCE, STARTABLE
 from dlt.extract.source import DltSource
 
-from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.plan import DAYS_PER_RUN
@@ -115,7 +114,7 @@ def definitions(
     source = WindowedSource(NAME, recorder.tables, recorder.read)
     plan = Plan(
         recorder.first,
-        Load(JOB, "raw_roster"),
+        JOB,
         schedule,
         days_per_run=recorder.days_per_run,
         incremental=recorder.incremental,
@@ -299,7 +298,7 @@ def test_an_unlisted_source_registers_nothing(
 ) -> None:
     config = client(monkeypatch, tmp_path)
     source = WindowedSource(NAME, TABLES, Recorder().read)
-    plan = Plan(FIRST, Load(JOB, "raw_roster"), None)
+    plan = Plan(FIRST, JOB, None)
     assert list(partitioned_capture(config, env, source, plan).assets or []) == []
 
 
