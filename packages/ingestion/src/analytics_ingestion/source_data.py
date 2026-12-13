@@ -32,6 +32,7 @@ from analytics_ingestion.kit.add_columns import add_columns
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
 from analytics_ingestion.kit.migration_gates import sync_pending_status
 from analytics_ingestion.kit.migrations import MigrationResult, migrate_target
+from analytics_ingestion.kit.raw_assets import pipe_path, source_prefix
 from analytics_ingestion.kit.runtime import (
     Target,
     pipe_resource_tag,
@@ -80,7 +81,7 @@ def owned(env: Mapping[str, str], source: str) -> Owned | None:
     or a pipe the client repository has or once had.
     None for a name the toolkit doesn't know."""
     resource = resource_tag(source)
-    assets = ("raw", *source.split("."))
+    assets = source_prefix(source)
     if source in SOURCE_NAMES and source not in CONNECTION_SOURCES:
         return Owned(
             source,
@@ -130,7 +131,7 @@ def pipe_owned(pipe: str) -> Owned:
     datasets = (pipe_dataset(pipe), check_dataset(pipe))
     resource = pipe_resource_tag(pipe)
     # Its one asset; a source's named connections can share raw/<pipe>.
-    asset = ("raw", pipe, f"pipe_{pipe}_raw")
+    asset = pipe_path(pipe)
     return Owned(pipe, pipe, datasets, None, resource, asset, pipe=True)
 
 

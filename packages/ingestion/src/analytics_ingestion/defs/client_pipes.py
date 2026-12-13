@@ -34,6 +34,7 @@ from analytics_ingestion.kit.dagster import (
     refresh_schedule,
     schedule_tags,
 )
+from analytics_ingestion.kit.raw_assets import pipe_path
 from analytics_ingestion.kit.runtime import pipe_resource_tag
 
 
@@ -54,8 +55,7 @@ def _pipe_definitions(config: ClientConfig, pipe: str) -> dg.Definitions:
     )
 
     @dg.asset(
-        name=f"pipe_{pipe}_raw",
-        key_prefix=["raw", pipe],
+        key=dg.AssetKey(pipe_path(pipe)),
         group_name=pipe,
         kinds={"dlt"},
         description=description,
