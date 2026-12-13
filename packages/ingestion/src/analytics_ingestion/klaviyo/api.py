@@ -31,6 +31,7 @@ from analytics_ingestion.kit.runtime import read_settings
 from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.klaviyo.source_declaration import SETTINGS as KLAVIYO
+from analytics_ingestion.registry import named_columns
 
 SOURCE = "klaviyo"
 REVISION = "2026-10-15"
@@ -175,6 +176,16 @@ class Parent:
     include: str | None = None
 
 
+def text_key(name: str, description: str) -> TColumnSchema:
+    return {
+        "name": name,
+        "data_type": "text",
+        "nullable": False,
+        "primary_key": True,
+        "description": description,
+    }
+
+
 @dataclass(frozen=True)
 class Entity:
     """One Klaviyo list endpoint and the table it loads."""
@@ -191,13 +202,6 @@ class Entity:
     id_column: str = "id"
     params_extra: tuple[tuple[str, str], ...] = ()
 
-    @property
-    def key(self) -> tuple[str, ...]:
-        """Merge key: the record's id, under its parent when it has one."""
-        if self.parent is None:
-            return (self.id_column,)
-        return (self.parent.column, self.id_column)
-
     def under(self, parent_id: str) -> str:
         """The path of this entity's records under one parent record."""
         return self.path.replace("{parent}", parent_id)
@@ -211,27 +215,12 @@ class Entity:
         return {**params, **dict(self.params_extra)}
 
     def columns(self) -> list[TColumnSchema]:
-        identity: TColumnSchema = {
-            "name": self.id_column,
-            "data_type": "text",
-            "nullable": False,
-            "primary_key": True,
-            "description": f"Klaviyo {self.type} id; primary key.",
-        }
-        parent: list[TColumnSchema] = []
+        keys: list[TColumnSchema] = []
         if self.parent is not None:
-            parent = [
-                {
-                    "name": self.parent.column,
-                    "data_type": "text",
-                    "nullable": False,
-                    "primary_key": True,
-                    "description": self.parent.description,
-                }
-            ]
+            keys.append(text_key(self.parent.column, self.parent.description))
+        keys.append(text_key(self.id_column, f"Klaviyo {self.type} id; primary key."))
         return [
-            *parent,
-            identity,
+            *keys,
             *(
                 {"name": f.name, "data_type": f.data_type, "description": f.description}
                 for f in self.fields
@@ -293,7 +282,6 @@ class Table:
 
     name: str
     columns: tuple[TColumnSchema, ...]
-    key: tuple[str, ...]
     description: str
     window_field: str | None = None
     # The table whose rows this one is read through.
@@ -305,6 +293,15 @@ class Table:
     prunes: str | None = None
     # Merge on ``key`` even when unpartitioned (such as ``flow_daily``).
     merge: bool = False
+
+    @property
+    def key(self) -> tuple[str, ...]:
+        """Manifest and dlt use the primary key columns in declaration order."""
+        return tuple(
+            name
+            for name, column in named_columns(self.columns).items()
+            if column.get("primary_key")
+        )
 
     @property
     def manifest(self) -> windowed.Table:
@@ -346,7 +343,6 @@ def entity_table(entity: Entity, window_field: str | None = None) -> Table:
     return Table(
         entity.table,
         tuple(entity.columns()),
-        entity.key,
         entity.description,
         window_field,
         None if parent is None or parent.include is not None else parent.table,

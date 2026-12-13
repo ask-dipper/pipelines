@@ -31,6 +31,7 @@ from analytics_ingestion.klaviyo.api import (
     documents,
     records,
     resource_object,
+    text_key,
 )
 
 CONVERSION_METRIC = "Placed Order"
@@ -58,41 +59,25 @@ _STATISTIC_COLUMNS: list[TColumnSchema] = [
     {"name": name, "data_type": "double", "description": description}
     for name, description in STATISTICS
 ]
-_CHANNEL: TColumnSchema = {
-    "name": "send_channel",
-    "data_type": "text",
-    "nullable": False,
-    "primary_key": True,
-    "description": "Channel: email, sms, push-notification or whatsapp.",
-}
-
-
-def _key(name: str, description: str) -> TColumnSchema:
-    return {
-        "name": name,
-        "data_type": "text",
-        "nullable": False,
-        "primary_key": True,
-        "description": description,
-    }
-
+_CHANNEL = text_key(
+    "send_channel", "Channel: email, sms, push-notification or whatsapp."
+)
 
 CAMPAIGN_VALUES = Table(
     "campaign_values",
     (
-        _key("campaign_id", "Campaign the message belongs to."),
-        _key("campaign_message_id", "Campaign message the figures describe."),
+        text_key("campaign_id", "Campaign the message belongs to."),
+        text_key("campaign_message_id", "Campaign message the figures describe."),
         _CHANNEL,
         *_STATISTIC_COLUMNS,
     ),
-    ("campaign_id", "campaign_message_id", "send_channel"),
     "Campaign performance over the last 365 days, per message and channel.",
 )
 FLOW_DAILY = Table(
     "flow_daily",
     (
-        _key("flow_id", "Flow the message belongs to."),
-        _key("flow_message_id", "Flow message the figures describe."),
+        text_key("flow_id", "Flow the message belongs to."),
+        text_key("flow_message_id", "Flow message the figures describe."),
         _CHANNEL,
         {"name": "flow_name", "data_type": "text", "description": "Flow name."},
         {
@@ -109,7 +94,6 @@ FLOW_DAILY = Table(
         },
         *_STATISTIC_COLUMNS,
     ),
-    ("flow_id", "flow_message_id", "send_channel", "day"),
     "Flow performance by day, per message and channel.",
     merge=True,
 )
