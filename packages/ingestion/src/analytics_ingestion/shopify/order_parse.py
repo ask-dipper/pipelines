@@ -34,8 +34,8 @@ from analytics_ingestion.shopify.model import (
     SHIPPING_FIELDS,
     TAX_FIELDS,
     TRANSACTION_FIELDS,
-    Field,
 )
+from analytics_ingestion.shopify.order_field import Field
 from analytics_ingestion.shopify.pipeline import Row
 from analytics_ingestion.shopify.queries import REFUND_LIMIT
 

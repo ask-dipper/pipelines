@@ -3,7 +3,6 @@
   "parameters": {
     "packages/ingestion/src/analytics_ingestion/shopify/customer_parse.py": 3,
     "packages/ingestion/src/analytics_ingestion/shopify/graphql.py": 3,
-    "packages/ingestion/src/analytics_ingestion/shopify/model.py": 1,
     "packages/ingestion/tests/customer_fakes.py": 2,
     "packages/ingestion/tests/discount_fakes.py": 4,
     "packages/ingestion/tests/product_fakes.py": 3,
@@ -18,7 +17,7 @@
     "scripts/check_suppressions.py": 1
   },
   "lines": {
-    "packages/ingestion/src/analytics_ingestion/shopify/model.py": 625,
+    "packages/ingestion/src/analytics_ingestion/shopify/model.py": 500,
     "packages/ingestion/tests/test_google_ads.py": 69
   }
 }
