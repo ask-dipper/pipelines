@@ -44,11 +44,3 @@ PIPE_LANE: Lane = "hourly"
 def in_lane(lane: Lane) -> tuple[Cadence, ...]:
     """The cadences ``lane`` allows, fastest first."""
     return CADENCES[CADENCES.index(FASTEST[lane]) :]
-
-
-def allowed(source: str) -> tuple[Cadence, ...]:
-    """The cadences a client may name for ``source``, fastest first: its
-    lane's fastest cadence and every slower one."""
-    from analytics_client_config.sources import DEFAULT_REGISTRY
-
-    return in_lane(DEFAULT_REGISTRY.lanes[source])
