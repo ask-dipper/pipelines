@@ -153,10 +153,11 @@ class Refused(Exception):
 
 def _start(folder: str) -> subprocess.Popen[str]:
     return subprocess.Popen(
-        [sys.executable, "-I", "-S", "-B", str(CHILD)],
+        [sys.executable, "-I", "-S", "-B", str(CHILD), *sorted(ALLOWED_IMPORTS)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
+        close_fds=True,
         env={},
         cwd=folder,
         text=True,
@@ -218,14 +219,14 @@ def rows_of(
         stop = threading.Timer(sender.limits.seconds, child.kill)
         stop.start()
         try:
-            _ = _read(cast(IO[str], child.stdout))
+            if _read(cast(IO[str], child.stdout)).get("ready") is not True:
+                raise CodeFailed("Python pipe isolation is unavailable on this worker")
             _write(
                 cast(IO[str], child.stdin),
                 {
                     "code": sender.pipe.python,
                     "function": resource.function,
                     "since": since,
-                    "imports": sorted(ALLOWED_IMPORTS),
                 },
             )
             yield from _batches(child, sender)

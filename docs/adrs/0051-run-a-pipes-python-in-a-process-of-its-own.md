@@ -7,7 +7,9 @@ Date: 2026-11-21
 Accepted on 2026-11-21 by the owner, who chose a shut-in child process over
 running the code inside Dagster or waiting for a container per run. Extends
 [0049](0049-run-a-clients-own-pipes-from-its-repository.md), which refused
-Python resources until a later record allowed them.
+Python resources until a later record allowed them. Extended on 2026-12-13 by
+[0092](0092-restrict-system-calls-in-python-pipe-processes.md), which
+requires a kernel filter before the child can receive code.
 
 ## Context
 
