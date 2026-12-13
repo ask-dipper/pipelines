@@ -32,7 +32,11 @@ from dataclasses import asdict, dataclass
 
 import dagster as dg
 from analytics_client_config import migration_fingerprint, renames_for_source
-from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, WORK_LANE
+from analytics_client_config.run_tags import (
+    EXCLUSIVE_RESOURCE,
+    FINGERPRINT_TAG,
+    WORK_LANE,
+)
 from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig, client_config
@@ -50,7 +54,6 @@ from analytics_ingestion.source_data import add_declared_columns, migrate_source
 JOB_NAME = "raw_upgrade"
 OP_NAME = "upgrade_raw"
 SENSOR_NAME = "raw_upgrade_after_release"
-FINGERPRINT_TAG = "analytics/raw-upgrade-fingerprint"
 # A migration copies every table of a legacy schema.
 MAX_SECONDS = 3600
 ATTEMPTS = 3

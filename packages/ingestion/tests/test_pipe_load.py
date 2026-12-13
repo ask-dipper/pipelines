@@ -7,17 +7,17 @@ from pathlib import Path
 import dagster as dg
 import pytest
 from analytics_client_config.pipe_repository import PipeFileError
+from analytics_client_config.run_tags import (
+    CADENCE_SETTING,
+    CADENCES_ALLOWED,
+    TIME_SETTING,
+)
 from dulwich import porcelain
 
 from analytics_ingestion.client_pipes.load import LoadFailed, load_pipe
 from analytics_ingestion.client_pipes.pipe import parse_pipe
 from analytics_ingestion.client_pipes.source import pipe_source
 from analytics_ingestion.defs.client_pipes import build_definitions
-from analytics_ingestion.kit.dagster import (
-    CADENCE_SETTING,
-    CADENCES_ALLOWED,
-    TIME_SETTING,
-)
 from analytics_ingestion.kit.runtime import target
 from tests.client_files import client
 from tests.duckdb_reads import raw_count

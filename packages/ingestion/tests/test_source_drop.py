@@ -9,9 +9,14 @@ import dagster as dg
 import dlt
 import duckdb
 import pytest
-from analytics_client_config import SOURCE_NAMES, renames_for_source
+from analytics_client_config import SOURCE_NAMES
 from analytics_client_config import load as load_config
-from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import (
+    DATASET,
+    EXCLUSIVE_RESOURCE,
+    STARTABLE,
+    WORK_LANE,
+)
 from dlt.pipeline.pipeline import Pipeline
 from dulwich import porcelain
 
@@ -19,7 +24,6 @@ from analytics_ingestion.defs import source_check, staging_ownership
 from analytics_ingestion.defs.source_drop import JOB_NAME, METADATA, job, wipe
 from analytics_ingestion.defs.staging_ownership import Claim
 from analytics_ingestion.kit.coverage import publish
-from analytics_ingestion.kit.dagster import DATASET
 from analytics_ingestion.kit.drop import DropFailed, drop_coverage, drop_staging
 from analytics_ingestion.kit.migrations import MigrationConflictError
 from analytics_ingestion.kit.runtime import target
@@ -97,11 +101,11 @@ def test_a_drop_deletes_the_source_and_forgets_its_assets(
     assert (kept / "fairing.duckdb").is_file()
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_a_drop_clears_a_source_loaded_under_both_raw_schema_names(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A client that loaded on a release that renamed the schema without a
-    # migration has both, and raw_upgrade refuses it. The drop is the way out.
+    # A drop clears both schemas when raw_upgrade refuses the conflict.
     env = _environment(tmp_path, monkeypatch)
     root = _loaded(env, "shopify_orders", "shopify_orders_raw", "raw_shopify_orders")
     with pytest.raises(MigrationConflictError):
@@ -263,7 +267,6 @@ def test_config_and_drop_recognize_the_same_removed_pipe(
         "ANALYTICS_CLIENT_PIPES_FOLDER": "custom/pipes",
     }
     config = load_config(env)
-    assert renames_for_source("veracore.helpdesk", config) == ()
     assert config.was_published_pipe("helpdesk")
     assert owned(env, "helpdesk") is not None
     assert not config.was_published_pipe("never_published")

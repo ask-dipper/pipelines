@@ -6,8 +6,7 @@ import dagster as dg
 import pytest
 from analytics_client_config import FASTEST, LANES, TIMED, WEEKLY_AUDIT_SOURCES
 from analytics_client_config.lanes import in_lane
-
-from analytics_ingestion.kit.dagster import (
+from analytics_client_config.run_tags import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
     DAILY_AUDIT_ROLE,
@@ -16,6 +15,7 @@ from analytics_ingestion.kit.dagster import (
     TIME_SETTING,
     WEEKLY_AUDIT_ROLE,
 )
+
 from analytics_ingestion.registry import default_registry
 from tests.test_contract import CONNECTIONS
 from tests.test_source_contract import load

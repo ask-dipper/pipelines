@@ -10,7 +10,6 @@ from pathlib import Path
 import dlt
 import duckdb
 import pytest
-from analytics_client_config import SchemaRename, renames_for_source
 from dlt.destinations.sql_client import SqlClientBase
 
 from analytics_ingestion.kit import migrations as module
@@ -25,11 +24,9 @@ from analytics_ingestion.kit.migrations import (
 )
 from analytics_ingestion.kit.runtime import target
 from tests.duckdb_reads import raw_rows
+from tests.migration_examples import SHOPIFY_RENAME, VERACORE_RENAME
 from tests.source_environment import write_environment
 from tests.test_kit import ducklake as remote_ducklake_env
-
-SHOPIFY_RENAME = renames_for_source("shopify_orders")
-VERACORE_RENAME = renames_for_source("veracore.oms")
 
 
 def _local_env(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
@@ -217,15 +214,7 @@ def test_snowflake_rename_sql_is_built_offline_without_connecting() -> None:
     destination = dlt.destinations.snowflake(
         credentials="snowflake://loader:secret@account/ANALYTICS"
     )
-    sql = snowflake_rename_sql(
-        destination,
-        SchemaRename(
-            "0001_unify_raw_schema_names",
-            "shopify_orders",
-            "shopify_orders_raw",
-            "raw_shopify_orders",
-        ),
-    )
+    sql = snowflake_rename_sql(destination, SHOPIFY_RENAME[0])
     assert sql == 'ALTER SCHEMA "SHOPIFY_ORDERS_RAW" RENAME TO "RAW_SHOPIFY_ORDERS"'
 
 

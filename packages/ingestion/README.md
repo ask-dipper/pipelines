@@ -235,9 +235,11 @@ release newly declares, and still fails on one it doesn't declare.
 
 ### Raw schema migrations
 
-When a release renames raw schemas or local DuckDB targets (such as unifying
-`<source>_raw`, `loop_return_headers_raw`, and `raw_<connection>` under
-[ADR 0069](../../docs/adrs/0069-give-named-connections-to-connectors.md)),
+The migration from pre-2.1 schema names has expired. A lake that still
+uses those names needs `raw_upgrade` on a release that supports the rename
+before upgrading.
+
+When a release renames raw schemas or local DuckDB targets,
 each affected source declares the renames in its `legacy_raw_schemas` in
 `analytics_client_config.sources`. A connection source with no entry has no
 schema to migrate.
@@ -321,11 +323,10 @@ of each completed batch. Every Shopify source
 fails when a Shopify model module has no snapshot. It also writes
 `tests/fixtures/raw_schema_sources.json`, which names each source's snapshot
 for the repository check, and `tests/fixtures/raw_schema_names.json`, which
-lists for each source the raw schema it writes and every schema an earlier
-release wrote. Regenerating keeps the earlier names, and the test fails unless
-each is a legacy schema the source declares, so a rename ships with its
-migration. Review the diff and regenerate after a
-deliberate change with:
+lists each current schema and every earlier name. Regenerating keeps the
+earlier names. The test requires a migration for each earlier name except
+the specific pre-2.1 names retired in `tests/test_raw_schema.py`. Review the
+diff and regenerate after a deliberate change with:
 
 ```sh
 UPDATE_RAW_SCHEMA_SNAPSHOT=1 uv run pytest tests/test_raw_schema.py

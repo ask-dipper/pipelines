@@ -392,3 +392,47 @@ def test_cli_reports_success_and_errors(
     assert main(["check", str(bad)]) == 1
     assert "colour is not a setting" in capsys.readouterr().err
     assert main([]) == 2
+
+
+@pytest.mark.parametrize(
+    ("extra", "path"),
+    [
+        ("client: other", "client"),
+        ("sources: {klaviyo: {}, klaviyo: {}}", "sources.klaviyo"),
+        (
+            "sources: {shopify_customers: {approved_metafields: [{key: a, key: b}]}}",
+            "sources.shopify_customers.approved_metafields[0].key",
+        ),
+    ],
+)
+def test_duplicate_keys(extra: str, path: str) -> None:
+    with pytest.raises(ConfigError) as error:
+        _ = parse(MINIMAL + extra, "sample.yaml")
+    assert str(error.value) == f"sample.yaml: {path} is set twice"
+
+
+@pytest.mark.parametrize("zone", ["localtime", "Factory", "posixrules", "posix/UTC"])
+def test_system_time_zones(zone: str) -> None:
+    with pytest.raises(ConfigError, match="reporting_time_zone must be an IANA"):
+        _ = parse(MINIMAL.replace("America/New_York", zone))
+
+
+@pytest.mark.parametrize("version", ["true", "1.0"])
+def test_version_is_an_integer(version: str) -> None:
+    with pytest.raises(ConfigError, match="version must be 1"):
+        _ = parse(MINIMAL.replace("version: 1", f"version: {version}"))
+
+
+@pytest.mark.parametrize("value", ["false", "0", "''", "{}"])
+def test_metafields_require_a_list(value: str) -> None:
+    with pytest.raises(ConfigError, match="approved_metafields must be a list"):
+        _ = parse(
+            MINIMAL
+            + "sources:\n  shopify_customers:\n    history_start: 2024-01-01\n"
+            + f"    approved_metafields: {value}"
+        )
+
+
+def test_yaml_syntax_location() -> None:
+    with pytest.raises(ConfigError, match="sample.yaml: .*line 2, column 1"):
+        _ = parse("client: [\n}", "sample.yaml")

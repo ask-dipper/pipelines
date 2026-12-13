@@ -9,7 +9,6 @@ from pathlib import Path
 import dagster as dg
 import dlt
 import pytest
-from analytics_client_config import renames_for_source
 from dlt.destinations.sql_client import SqlClientBase
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
@@ -24,12 +23,12 @@ from analytics_ingestion.kit.migrations import (
 )
 from analytics_ingestion.kit.partitioned import stoppable_load
 from analytics_ingestion.kit.windowed import Table, WindowedSource, load
+from tests.migration_examples import MIGRATION_ID, SHOPIFY_RENAME
 from tests.test_kit_coverage import duckdb as duckdb_pipeline
 from tests.test_kit_coverage import ducklake
 
 START = datetime(2026, 11, 30, tzinfo=UTC)
 END = datetime(2026, 12, 1, tzinfo=UTC)
-SHOPIFY_RENAME = renames_for_source("shopify_orders")
 
 
 def _rows(pipeline: Pipeline, sql: str) -> list[tuple[object, ...]]:
@@ -119,13 +118,14 @@ def test_migration_copies_all_tables_verifies_counts_and_is_idempotent(
         ("_dlt_id", False),
     ]
     assert _ledger(pipeline) == [
-        ("0001_unify_raw_schema_names", "shopify_orders", "started"),
-        ("0001_unify_raw_schema_names", "shopify_orders", "completed"),
+        (MIGRATION_ID, "shopify_orders", "started"),
+        (MIGRATION_ID, "shopify_orders", "completed"),
     ]
     assert migrate_destination(pipeline.destination, SHOPIFY_RENAME) == []
 
 
 @pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])
+@pytest.mark.usefixtures("schema_renames")
 def test_subsequent_windowed_load_merges_on_migrated_tables(
     tmp_path: Path,
     warehouse: Callable[[Path], Pipeline],
@@ -187,9 +187,7 @@ def test_interrupted_migration_resumes_safely_on_retry(
 
     assert "shopify_orders_raw" in _schemata(pipeline)
     assert "raw_shopify_orders" in _schemata(pipeline)
-    assert _ledger(pipeline) == [
-        ("0001_unify_raw_schema_names", "shopify_orders", "started")
-    ]
+    assert _ledger(pipeline) == [(MIGRATION_ID, "shopify_orders", "started")]
 
     monkeypatch.undo()
     resumed = migrate_destination(pipeline.destination, SHOPIFY_RENAME)
@@ -245,6 +243,7 @@ def test_non_base_table_in_legacy_schema_is_refused(
 
 
 @pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])
+@pytest.mark.usefixtures("schema_renames")
 def test_require_migrated_blocks_load_before_read_and_stoppable_disables_retries(
     tmp_path: Path,
     warehouse: Callable[[Path], Pipeline],
@@ -311,8 +310,8 @@ def test_interrupted_cutover_finalizes_started_ledger_receipt_on_retry(
     assert len(resumed) == 1
     assert resumed[0].new_schema == "raw_shopify_orders"
     assert _ledger(pipeline) == [
-        ("0001_unify_raw_schema_names", "shopify_orders", "started"),
-        ("0001_unify_raw_schema_names", "shopify_orders", "completed"),
+        (MIGRATION_ID, "shopify_orders", "started"),
+        (MIGRATION_ID, "shopify_orders", "completed"),
     ]
     assert migrate_destination(pipeline.destination, SHOPIFY_RENAME) == []
 

@@ -142,6 +142,7 @@ def test_check_rejects_client_test_depending_on_skipped_staging(
     assert failure.value.metadata["nodes"] == dg.MetadataValue.json([])
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_unloaded_blocks_local_canonical_file_with_legacy_schema_without_dbt_source(
     tmp_path: Path,
 ) -> None:
@@ -178,6 +179,7 @@ def test_unloaded_blocks_local_canonical_file_with_legacy_schema_without_dbt_sou
         _ = unloaded(env, Where(DBT, "local_check", tmp_path / "target"))
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_dbt_build_and_check_block_on_pending_legacy_packages_local_and_status_file(
     tmp_path: Path,
 ) -> None:

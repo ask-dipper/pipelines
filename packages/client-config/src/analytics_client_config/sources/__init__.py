@@ -22,8 +22,6 @@ from analytics_client_config.schema import (
     windowed_schema,
 )
 
-MIGRATION_UNIFY_RAW_SCHEMAS = "0001_unify_raw_schema_names"
-LEGACY_CONNECTION_SCHEMA = (MIGRATION_UNIFY_RAW_SCHEMAS, "raw_<connection>")
 # What a sample block of a source with history gives as its first day.
 SAMPLE_WINDOW: Mapping[str, object] = {"history_start": "2026-01-01"}
 REPORT_FIRST_DAY = "The first day of report history, in the reporting time zone."
@@ -47,7 +45,6 @@ class SourceDeclaration[T]:
     windowed: bool = False
     history_trim: bool = False
     weekly_audit: bool = False
-    flat_settings: tuple[str, ...] = ()
     # Refuses a source's connections that are each valid but clash with one
     # another, given the source's reader and its connections as ``parse``
     # returned them. Typed ``object`` so that ``T`` stays covariant.
@@ -67,6 +64,9 @@ class SourceDeclaration[T]:
                 f"{self.name}: only a windowed source has a weekly audit or a "
                 "history trim"
             )
+
+        if self.history_trim and self.parse is not parse_windowed:
+            raise ValueError(f"{self.name}: history_trim requires parse_windowed")
 
     @property
     def block_path(self) -> str:

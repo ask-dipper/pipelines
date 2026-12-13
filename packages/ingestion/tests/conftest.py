@@ -4,13 +4,14 @@ import gc
 import hashlib
 import os
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
 
 import pytest
 import requests
-from analytics_client_config import config_path
+from analytics_client_config import config_path, load, migrations
 from requests.adapters import HTTPAdapter
 from requests.hooks import dispatch_hook
 
@@ -108,3 +109,17 @@ def throttled_adapter(monkeypatch: pytest.MonkeyPatch) -> ThrottledAdapter:
         return timeouts
 
     return install
+
+
+@pytest.fixture
+def schema_renames(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use the same example upgrade plan at job, load and table-drop time."""
+    from tests.migration_examples import REGISTRY
+
+    read = partial(load, registry=REGISTRY)
+    monkeypatch.setattr("analytics_ingestion.client.load", read)
+    monkeypatch.setattr("analytics_ingestion.source_data.load", read)
+    monkeypatch.setattr("analytics_ingestion.defs.source_table_drop.load", read)
+    monkeypatch.setattr("analytics_ingestion.kit.windowed.load_config", read)
+    # Direct loads without a client.yaml also resolve the example declarations.
+    monkeypatch.setattr(migrations, "DEFAULT_REGISTRY", REGISTRY)

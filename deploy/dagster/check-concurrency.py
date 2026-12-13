@@ -9,6 +9,13 @@ import os
 import unittest
 from pathlib import Path
 
+from analytics_client_config.run_tags import (
+    API_BUDGET,
+    CHECK_LANE,
+    EXCLUSIVE_RESOURCE,
+    RULES_LANE,
+    WORK_LANE,
+)
 from dagster import DagsterRun
 from dagster._core.instance.ref import InstanceRef
 from dagster._core.run_coordinator.queued_run_coordinator import QueuedRunCoordinator
@@ -18,10 +25,9 @@ HOME = Path(os.environ["DAGSTER_HOME"])
 # Runs that open the warehouse at once, by instance. scripts/dagster_instances.py
 # writes the same numbers into the instance files; these say what to expect.
 WAREHOUSE_RUNS = {"duckdb": 1, "concurrent-writers": 4}
-WAREHOUSE = {"analytics/uses-warehouse": "true"}
-LOAD = DagsterRun(job_name="load", tags={"analytics/run-lane": "work", **WAREHOUSE})
-CHECK = DagsterRun(job_name="check", tags={"analytics/run-lane": "check", **WAREHOUSE})
-RULES = DagsterRun(job_name="rules", tags={"analytics/run-lane": "rules"})
+LOAD = DagsterRun(job_name="load", tags=WORK_LANE)
+CHECK = DagsterRun(job_name="check", tags=CHECK_LANE)
+RULES = DagsterRun(job_name="rules", tags=RULES_LANE)
 
 
 def coordinator() -> QueuedRunCoordinator:
@@ -67,14 +73,12 @@ class ConcurrencyChecks(unittest.TestCase):
         self.assertTrue(admitted.is_blocked(CHECK))
 
     def test_shared_resource_blocks_only_its_own_writers(self) -> None:
-        active = DagsterRun(
-            job_name="writer", tags={"analytics/exclusive-resource": "dataset-a"}
-        )
+        active = DagsterRun(job_name="writer", tags={EXCLUSIVE_RESOURCE: "dataset-a"})
         admitted = counter([active])
         self.assertTrue(admitted.is_blocked(active))
         self.assertFalse(admitted.is_blocked(DagsterRun(job_name="validation")))
         independent = DagsterRun(
-            job_name="writer", tags={"analytics/exclusive-resource": "dataset-b"}
+            job_name="writer", tags={EXCLUSIVE_RESOURCE: "dataset-b"}
         )
         self.assertFalse(admitted.is_blocked(independent))
         admitted.update_counters_with_launched_item(independent)
@@ -83,15 +87,15 @@ class ConcurrencyChecks(unittest.TestCase):
     def test_api_budget_serializes_only_runs_sharing_the_same_budget(self) -> None:
         active = DagsterRun(
             job_name="shopify_inventory_history_load",
-            tags={"analytics/api-budget": "shopifyql"},
+            tags={API_BUDGET: "shopifyql"},
         )
         same_budget = DagsterRun(
             job_name="shopify_sessions_load",
-            tags={"analytics/api-budget": "shopifyql"},
+            tags={API_BUDGET: "shopifyql"},
         )
         other_budget = DagsterRun(
             job_name="other_load",
-            tags={"analytics/api-budget": "other"},
+            tags={API_BUDGET: "other"},
         )
         admitted = counter([active])
         self.assertTrue(admitted.is_blocked(same_budget))

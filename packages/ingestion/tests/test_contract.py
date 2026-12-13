@@ -26,7 +26,15 @@ from analytics_client_config.pipe_repository import (
     FOLDER_VARIABLE,
     REPO_VARIABLE,
 )
-from analytics_client_config.run_tags import RUN_LANE, STARTABLE
+from analytics_client_config.run_tags import (
+    CADENCE_SETTING,
+    CADENCES_ALLOWED,
+    DATASET,
+    RUN_LANE,
+    SCHEDULE_ROLE,
+    STARTABLE,
+    TIME_SETTING,
+)
 from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
@@ -46,13 +54,6 @@ from analytics_ingestion.defs import (
     source_table_drop,
 )
 from analytics_ingestion.kit import coverage, raw_look
-from analytics_ingestion.kit.dagster import (
-    CADENCE_SETTING,
-    CADENCES_ALLOWED,
-    DATASET,
-    SCHEDULE_ROLE,
-    TIME_SETTING,
-)
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.kit.source_encryption import encryption_contract
 from analytics_ingestion.registry import default_registry

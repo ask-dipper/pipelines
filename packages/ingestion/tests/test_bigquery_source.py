@@ -157,6 +157,7 @@ def test_camel_case_key_and_window_columns_prune_by_their_loaded_names(
     ]
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_first_keys_only_load_prunes_migrated_orders(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

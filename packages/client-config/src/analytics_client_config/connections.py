@@ -22,11 +22,11 @@ class ListsTables(Protocol):
 def connections[T](
     reader: Reader,
     parse: Callable[[Reader], T],
-    flat_settings: Collection[str] = (),
+    properties: Collection[str],
 ) -> dict[str, T]:
     """The named connections under ``reader``, each parsed by ``parse``.
     Names are unique only within their source (ADR 0069)."""
-    for key in flat_settings:
+    for key in properties:
         if key in reader.values:
             raise ConfigError(
                 f"{reader.origin}: {reader.path}: list each connection under a "

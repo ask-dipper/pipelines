@@ -41,13 +41,14 @@ import sys
 from collections import OrderedDict
 from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import cast
 
 import dbt.artifacts.schemas.base
 import dbt.artifacts.schemas.run.v5.run
 import pytest
-from analytics_client_config import ConfigError
+from analytics_client_config import DEFAULT_REGISTRY, ConfigError, SourceRegistry, load
 from dbt.adapters.duckdb.connections import DuckDBConnectionManager
 from dbt.adapters.factory import get_adapter
 from dbt.artifacts.schemas.run import RunExecutionResult
@@ -458,3 +459,20 @@ def declared_dbt_nodes(request: pytest.FixtureRequest) -> Iterator[None]:
             + ", ".join(undeclared[:5])
             + (f" and {len(undeclared) - 5} more" if len(undeclared) > 5 else "")
         )
+
+
+@pytest.fixture
+def schema_renames(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exercise the dbt guards with standalone and connection renames."""
+    registry = SourceRegistry.from_declarations(
+        dataclasses.replace(
+            DEFAULT_REGISTRY.declarations[name],
+            legacy_raw_schemas=(("test_rename", template),),
+        )
+        for name, template in (
+            ("shopify_orders", "shopify_orders_raw"),
+            ("veracore", "raw_<connection>"),
+            ("google_sheets", "raw_<connection>"),
+        )
+    )
+    monkeypatch.setattr(dbt_runs, "load", partial(load, registry=registry))

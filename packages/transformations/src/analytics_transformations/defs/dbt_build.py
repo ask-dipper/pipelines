@@ -41,6 +41,7 @@ from pathlib import Path
 import dagster as dg
 from analytics_client_config import load
 from analytics_client_config.run_tags import (
+    AFTER_LOADS,
     DBT_PROJECT,
     LOADS_RAW,
     STARTABLE,
@@ -83,8 +84,6 @@ from analytics_transformations.manifest_values import read_json
 
 JOB_NAME = "dbt_build"
 SENSOR_NAME = "dbt_build_after_loads"
-# The run tag the sensor gives each build it starts: the loads it saw.
-AFTER_LOADS = "analytics/after-loads"
 # The ingestion code location's name in deploy/dagster/workspace.yaml.
 INGESTION_LOCATION = "ingestion"
 # A build that has been asked for and has not started yet.

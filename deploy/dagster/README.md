@@ -25,6 +25,11 @@ instance. Every process that opens the instance reads it, so the code
 locations have it and the run launcher passes it to each run. Raising a limit
 requires a measured, reviewed change.
 
+The offline instance tests compare each concurrency limit with the tags in
+`analytics_client_config.run_tags`. The control plane installs that package
+so `check-concurrency.py` can exercise the coordinator with the same tags as
+the jobs.
+
 Every job but the diagnostic declares a lane, the `analytics/run-lane` run
 tag: `work` for warehouse changes such as loads, history trims, builds, docs,
 `source_drop`, `dbt_model_drop`, `lake_maintenance` and `lake_compaction`, `check` for `source_check`, `raw_look`, `dbt_check` and

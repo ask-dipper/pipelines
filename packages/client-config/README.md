@@ -6,9 +6,19 @@ how long a DuckLake keeps its history, and the client's own pipes. Every toolkit
 if it does not parse ([ADR 0030](../../docs/adrs/0030-ship-a-toolkit-with-one-deployment-per-client.md)).
 The [sample client](../../examples/sample-client/README.md) has a complete `client.yaml`.
 
+Use the integer `1` for `version` and an IANA name such as `America/New_York`
+or `UTC` for `reporting_time_zone`. Each key can appear only once in a mapping.
+Nest connection settings under a connection name. Only sources using the shared
+windowed parser can enable history trimming.
+
+In `contract.json`, `client_yaml.blocks` defines source and pipe settings.
+The `settings` index derives their paths from those schemas, including table
+schedules and audit times. Dipper uses the index to discover sources.
+
 | Module | What it holds |
 | --- | --- |
 | `__init__.py` | `ClientConfig`, `Sources`, each source's connector (the outside tool it loads from), and `parse` and `load`, which return the typed config or raise `ConfigError` naming the file and the setting |
+| `yaml_loader.py` | Checks duplicate keys and reports YAML syntax locations |
 | `reader.py` | The reader that walks a mapping and names each setting's path in its errors |
 | `lanes.py` | The cadences each lane allows, fastest first ([ADR 0040](../../docs/adrs/0040-schedule-sources-by-lane.md)) |
 | `pipes.py` | The client's own pipes that load on a schedule ([ADR 0050](../../docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)) |

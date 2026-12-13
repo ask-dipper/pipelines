@@ -6,10 +6,10 @@ from pathlib import Path
 
 import dagster as dg
 import pytest
+from analytics_client_config.run_tags import CADENCES_ALLOWED
 
 from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.kit import partitioned
-from analytics_ingestion.kit.dagster import CADENCES_ALLOWED
 from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.dagster_runs import tick

@@ -14,6 +14,16 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Breaking: `raw_upgrade` no longer migrates pre-2.1 raw schemas or their
+  local DuckDB files. If a lake still uses those names, run `raw_upgrade`
+  on version 6.0.0 before upgrading.
+- Breaking: `client.yaml` now rejects duplicate keys, non-integer versions,
+  host-specific reporting time zones and non-list Shopify `approved_metafields`
+  other than null. Use `version: 1`, an IANA area/location or `UTC`, and a list
+  of approved metafields. Name each BigQuery and Snowflake connection.
+- Breaking: Python callers of `accepted_settings` should read
+  `client_yaml.settings` in `contract.json`. The index now includes all table
+  schedules and audit times from `blocks`.
 - Fix: source loads compare window bounds in UTC, so the repeated hour when
   clocks go back can load. Direct callers of `kit.windowed.load` must pass
   time-zone-aware bounds. Scheduled loads need no upgrade step.

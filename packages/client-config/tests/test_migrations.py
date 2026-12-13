@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 
 from analytics_client_config import (
-    MIGRATION_UNIFY_RAW_SCHEMAS,
-    SOURCE_NAMES,
+    DEFAULT_REGISTRY,
+    ClientConfig,
     SchemaRename,
     SourceRegistry,
     migration_fingerprint,
@@ -24,9 +24,19 @@ from analytics_client_config import (
 from analytics_client_config.sources import windowed_source
 from tests.test_config import MINIMAL
 
-SHOPIFY_SOURCES = tuple(
-    sorted(name for name in SOURCE_NAMES if name.startswith("shopify_"))
-)
+
+def _config(body: str) -> ClientConfig:
+    """A release with a standalone rename and named connection templates."""
+    declarations = dict(DEFAULT_REGISTRY.declarations)
+    for name in DEFAULT_REGISTRY.connection_sources:
+        declarations[name] = replace(
+            declarations[name], legacy_raw_schemas=(("test", "raw_<connection>"),)
+        )
+    declarations["shopify_orders"] = replace(
+        declarations["shopify_orders"],
+        legacy_raw_schemas=(("test", "shopify_orders_raw"),),
+    )
+    return parse(body, registry=SourceRegistry.from_declarations(declarations.values()))
 
 
 def test_raw_target_and_dataset_names() -> None:
@@ -34,54 +44,6 @@ def test_raw_target_and_dataset_names() -> None:
     assert raw_target_name("veracore.oms") == "veracore_oms"
     assert raw_dataset_name("shopify_orders") == "raw_shopify_orders"
     assert raw_dataset_name("veracore.oms") == "raw_veracore_oms"
-
-
-@pytest.mark.parametrize("source", SHOPIFY_SOURCES)
-def test_every_shopify_source_renames_legacy_raw_suffix_schema(source: str) -> None:
-    assert renames_for_source(source) == (
-        SchemaRename(
-            id=MIGRATION_UNIFY_RAW_SCHEMAS,
-            source=source,
-            old_schema=f"{source}_raw",
-            new_schema=f"raw_{source}",
-            old_target=None,
-        ),
-    )
-
-
-def test_loop_returns_renames_legacy_headers_schema() -> None:
-    assert renames_for_source("loop_returns") == (
-        SchemaRename(
-            id=MIGRATION_UNIFY_RAW_SCHEMAS,
-            source="loop_returns",
-            old_schema="loop_return_headers_raw",
-            new_schema="raw_loop_returns",
-            old_target=None,
-        ),
-    )
-
-
-@pytest.mark.parametrize(
-    ("source", "conn"),
-    [
-        ("veracore.oms", "oms"),
-        ("google_sheets.company_inputs", "company_inputs"),
-        ("bigquery.goodday", "goodday"),
-        ("snowflake.erp", "erp"),
-    ],
-)
-def test_unambiguous_named_connections_rename_from_raw_connection(
-    source: str, conn: str
-) -> None:
-    assert renames_for_source(source) == (
-        SchemaRename(
-            id=MIGRATION_UNIFY_RAW_SCHEMAS,
-            source=source,
-            old_schema=f"raw_{conn}",
-            new_schema=raw_dataset_name(source),
-            old_target=conn,
-        ),
-    )
 
 
 def test_connection_resolves_its_declared_renames_in_order() -> None:
@@ -128,7 +90,7 @@ def test_different_templates_claiming_the_same_legacy_schema_are_skipped() -> No
 
 
 def test_connection_named_like_a_toolkit_source_never_migrates() -> None:
-    config = parse(
+    config = _config(
         MINIMAL
         + "sources:\n"
         + "  klaviyo: {history_start: 2025-01-01}\n"
@@ -137,13 +99,12 @@ def test_connection_named_like_a_toolkit_source_never_migrates() -> None:
         + "      tables: {t: {spreadsheet_id: s, tab_id: 0}}\n"
     )
 
-    assert renames_for_source("google_sheets.klaviyo") == ()
     assert renames_for_source("google_sheets.klaviyo", config) == ()
     assert renames_for_config(config) == ()
 
 
 def test_shared_connection_name_across_sources_never_migrates() -> None:
-    config = parse(
+    config = _config(
         MINIMAL
         + "sources:\n"
         + "  bigquery:\n"
@@ -169,7 +130,7 @@ def test_shared_connection_name_across_sources_never_migrates() -> None:
     assert renames_for_source("snowflake.ops", config) == ()
     assert renames_for_config(config) == (
         SchemaRename(
-            id=MIGRATION_UNIFY_RAW_SCHEMAS,
+            id="test",
             source="veracore.unique_wms",
             old_schema="raw_unique_wms",
             new_schema="raw_veracore_unique_wms",
@@ -181,7 +142,7 @@ def test_shared_connection_name_across_sources_never_migrates() -> None:
 def test_connection_matching_another_connections_canonical_target_never_migrates() -> (
     None
 ):
-    config = parse(
+    config = _config(
         MINIMAL
         + "sources:\n"
         + "  veracore:\n"
@@ -194,7 +155,7 @@ def test_connection_matching_another_connections_canonical_target_never_migrates
     assert renames_for_source("google_sheets.veracore_oms", config) == ()
     assert renames_for_config(config) == (
         SchemaRename(
-            id=MIGRATION_UNIFY_RAW_SCHEMAS,
+            id="test",
             source="veracore.oms",
             old_schema="raw_oms",
             new_schema="raw_veracore_oms",
@@ -211,7 +172,7 @@ def test_non_migrated_sources_return_empty_renames(source: str) -> None:
 
 
 def test_renames_for_config_is_sorted_and_fingerprint_is_stable() -> None:
-    config = parse(
+    config = _config(
         MINIMAL
         + "sources:\n"
         + "  veracore:\n"
@@ -229,7 +190,7 @@ def test_renames_for_config_is_sorted_and_fingerprint_is_stable() -> None:
 
 
 def test_connection_matching_client_pipe_never_migrates() -> None:
-    config = parse(
+    config = _config(
         MINIMAL
         + "sources:\n"
         + "  veracore:\n"
@@ -243,7 +204,7 @@ def test_connection_matching_client_pipe_never_migrates() -> None:
 
 
 def test_pending_legacy_roots_and_status_file_roundtrip(tmp_path: Path) -> None:
-    config = parse(
+    config = _config(
         MINIMAL
         + "sources:\n"
         + "  shopify_orders: {history_start: 2025-01-01}\n"
@@ -294,3 +255,11 @@ def test_pending_legacy_roots_and_status_file_roundtrip(tmp_path: Path) -> None:
     _ = status_file.write_text("{not-json", encoding="utf-8")
     with pytest.raises(ValueError, match="Invalid migration status file"):
         _ = read_pending_status(status_file)
+
+
+def test_no_source_declares_the_expired_pre_2_1_rename() -> None:
+    assert all(
+        migration_id != "0001_unify_raw_schema_names"
+        for source in DEFAULT_REGISTRY.declarations.values()
+        for migration_id, _ in source.legacy_raw_schemas
+    )

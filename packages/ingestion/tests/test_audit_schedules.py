@@ -6,17 +6,19 @@ from pathlib import Path
 import dagster as dg
 import pytest
 from analytics_client_config import Audit, Audits, Refresh
-
-from analytics_ingestion.kit.dagster import (
-    BACKGROUND_PRIORITY,
+from analytics_client_config.run_tags import (
     DAILY_AUDIT_ROLE,
-    NIGHTLY_HOUR,
-    REFRESH_HOUR,
-    REFRESH_PRIORITY,
     REFRESH_ROLE,
     SCHEDULE_ROLE,
     TIME_SETTING,
     WEEKLY_AUDIT_ROLE,
+)
+
+from analytics_ingestion.kit.dagster import (
+    BACKGROUND_PRIORITY,
+    NIGHTLY_HOUR,
+    REFRESH_HOUR,
+    REFRESH_PRIORITY,
 )
 from analytics_ingestion.kit.incremental import READ_FROM
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START

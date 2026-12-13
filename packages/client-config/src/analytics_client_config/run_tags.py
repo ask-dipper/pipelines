@@ -5,6 +5,8 @@ any code location, so each has one spelling here and the packages that build
 jobs import it.
 """
 
+from typing import Literal
+
 # Marks a job that a person or an outside tool may start by hand: one that is
 # safe to repeat, with a description and described run settings that Dagster's
 # API reports, and that contract.json lists (ADR 0042). Reconciliation, history
@@ -35,3 +37,27 @@ DBT_PROJECT = {EXCLUSIVE_RESOURCE: "dbt_project"}
 # Runs that share this tag's value draw from the same upstream API budget (for
 # example, ShopifyQL reports on one shop) and take turns, one at a time.
 API_BUDGET = "analytics/api-budget"
+
+# Names the dataset a startable load's rows land in, so a tool such as Dipper
+# can say where a source's data goes. A name only, never where the warehouse is
+# or how to sign in to it.
+DATASET = "analytics/dataset"
+# Tags on a schedule whose cadence client.yaml sets, so a tool such as Dipper
+# can change it: the setting's path, and the cadences the source's lane allows,
+# fastest first and separated by spaces.
+CADENCE_SETTING = "analytics/cadence-setting"
+CADENCES_ALLOWED = "analytics/cadences"
+# Role a schedule plays for its job (ADR 0077): live refresh vs queued daily
+# or weekly audit.
+SCHEDULE_ROLE = "analytics/schedule-role"
+ScheduleRole = Literal["refresh", "daily_audit", "weekly_audit"]
+REFRESH_ROLE: ScheduleRole = "refresh"
+DAILY_AUDIT_ROLE: ScheduleRole = "daily_audit"
+WEEKLY_AUDIT_ROLE: ScheduleRole = "weekly_audit"
+# The path of the setting that names a daily or weekly run's time of day, on
+# both refresh and audit schedules (ADR 0063, ADR 0077).
+TIME_SETTING = "analytics/time-setting"
+# The loads the dbt build sensor saw.
+AFTER_LOADS = "analytics/after-loads"
+# The migration plan requested by the raw upgrade sensor.
+FINGERPRINT_TAG = "analytics/raw-upgrade-fingerprint"

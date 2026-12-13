@@ -12,10 +12,9 @@ import os
 from dataclasses import asdict
 
 import dagster as dg
-from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
+from analytics_client_config.run_tags import CHECK_LANE, DATASET, STARTABLE
 from pydantic import Field
 
-from analytics_ingestion.kit.dagster import DATASET
 from analytics_ingestion.kit.raw_look import LookFailed, Report, look_at
 
 JOB_NAME = "raw_look"

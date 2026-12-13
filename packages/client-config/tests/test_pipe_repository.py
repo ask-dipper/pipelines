@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,10 @@ from dulwich.objects import ObjectID
 from dulwich.repo import Repo
 from dulwich.walk import Walker
 
+from analytics_client_config import SourceRegistry, load, renames_for_config
 from analytics_client_config.pipe_repository import PipeRepository
+from analytics_client_config.sources import windowed_source
+from tests.test_config import MINIMAL
 
 
 def _commit(root: Path, files: dict[str, str | None], message: str) -> None:
@@ -78,3 +82,22 @@ def test_a_repository_with_no_commits_published_nothing(tmp_path: Path) -> None:
     _ = porcelain.init(str(tmp_path))
 
     assert not PipeRepository(str(tmp_path)).was_published_pipe("helpdesk")
+
+
+def test_removed_pipe_still_owns_its_legacy_target(repo: Path) -> None:
+    source = replace(
+        windowed_source("example", "daily", "First day."),
+        takes_connections=True,
+        legacy_raw_schemas=(("test_rename", "raw_<connection>"),),
+    )
+    path = repo / "client.yaml"
+    _ = path.write_text(
+        MINIMAL + "sources:\n  example:\n"
+        "    helpdesk: {history_start: 2025-01-01}\n"
+        "    unused: {history_start: 2025-01-01}\n"
+    )
+    config = load(
+        {"ANALYTICS_CLIENT_CONFIG": str(path), "ANALYTICS_CLIENT_REPO": str(repo)},
+        registry=SourceRegistry.from_declarations([source]),
+    )
+    assert [rename.old_target for rename in renames_for_config(config)] == ["unused"]
