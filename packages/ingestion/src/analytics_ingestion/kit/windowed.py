@@ -68,6 +68,10 @@ class Table:
     # The windowed table whose every key this snapshot lists.
     prunes: str | None = None
 
+    def __post_init__(self) -> None:
+        if self.prunes is not None and self.windowed:
+            raise ValueError(f"{self.name}: only a snapshot can prune {self.prunes}")
+
     @property
     def windowed(self) -> bool:
         return self.window_field is not None
@@ -92,6 +96,22 @@ class WindowedSource:
     name: str
     tables: tuple[Table, ...]
     read: Callable[[Mapping[str, str], datetime, datetime], DltSource | WindowRead]
+
+    def __post_init__(self) -> None:
+        names: set[str] = set()
+        for table in self.tables:
+            if table.name in names:
+                raise ValueError(f"{self.name}: duplicate table {table.name}")
+            names.add(table.name)
+            if table.prunes is None:
+                continue
+            target = self.table(table.prunes)
+            pair = f"{self.name}: {table.name} prunes {target.name}"
+            if not target.windowed:
+                raise ValueError(f"{pair}, which is not windowed")
+            keys = set(target.primary_key)
+            if not keys or keys != set(table.primary_key):
+                raise ValueError(f"{pair} but does not list its primary key")
 
     def table(self, name: str) -> Table:
         for table in self.tables:

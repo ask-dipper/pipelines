@@ -66,6 +66,17 @@ reflected; historical records may remain regardless of their creation date.
 This is a dataset or consumer expectation, separate from extraction duration
 and scheduling frequency.
 
+**Windowed table**:
+A table read for a time interval using a field such as the last update time.
+A key missing from that interval alone says nothing about deletion.
+
+**Snapshot table**:
+A table read in full at a point in time, regardless of the requested interval.
+
+**Pruning snapshot**:
+A snapshot of all current keys of a windowed table. It identifies rows to
+remove when their keys disappear from the source.
+
 **Source coverage cutoff**:
 The time through which a dataset is established to reflect in-scope
 source changes under its declared completeness contract. It is distinct from the

@@ -18,7 +18,9 @@ without being listed. A source that can list every key it has
 declares that list as a snapshot `Table` with `prunes` naming the windowed
 table: each load of the snapshot deletes the windowed table's rows, nested
 rows included, that the list no longer names (`kit.prune`), so records
-deleted at the source leave raw.
+deleted at the source leave raw. Table names must be unique within the
+manifest. A pruning snapshot must declare the same primary key columns as
+its windowed table, even when it lists them in a different order.
 
 A source that reads REST lists declares each one as a `kit.rest.TableSpec`
 rather than a type of its own: the table's name, key, window field (none for

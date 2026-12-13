@@ -115,3 +115,29 @@ def test_an_undeclared_column_still_fails_the_load(tmp_path: Path) -> None:
             local(tmp_path),
             (START, END),
         )
+
+
+def test_manifest_table_names_are_unambiguous() -> None:
+    with pytest.raises(ValueError, match="fake.*duplicate table events"):
+        _ = replace(fake_source(), tables=(*TABLES, TABLES[0]))
+
+
+def test_a_partial_read_cannot_prune_another_table() -> None:
+    with pytest.raises(ValueError, match="lists.*snapshot"):
+        _ = replace(TABLES[1], window_field="at", prunes="events")
+
+
+@pytest.mark.parametrize(
+    ("target", "message"),
+    [
+        ("missing", "fake.*missing"),
+        ("lists", "fake.*keys.*lists.*windowed"),
+        ("events", "fake.*keys.*events.*primary key"),
+    ],
+)
+def test_pruning_requires_the_keys_of_a_windowed_table(
+    target: str, message: str
+) -> None:
+    keys = Table("keys", ("other",), None, "Current keys.", prunes=target)
+    with pytest.raises(ValueError, match=message):
+        _ = replace(fake_source(), tables=(keys, *TABLES))
