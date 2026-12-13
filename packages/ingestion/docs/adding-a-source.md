@@ -43,10 +43,10 @@ value such as the shop, its own map step that ends in `spec.row`;
 describes each table in the warehouse with its `Table.description`, so a
 source sets no description hints of its own.
 
-A source whose API reads whole calendar days returns
-`kit.windowed.read_days(...)`, a `WindowRead`, so coverage stops at the last
-day that has ended in the API's time zone; do not convert a window to days
-by hand.
+For an API that reads whole calendar days, pass a reader of
+`(env, (first_day, last_day))` to `kit.windowed.day_source(name, tables, read, time_zone)`.
+Both days are inclusive. It calls `read_days` so coverage stops at the last
+day that has ended in the API's time zone.
 
 The reference Dagster consumer (`defs/sources.py`) discovers every connector's
 `<connector>/source_declaration.py` ([ADR 0070](../../../docs/adrs/0070-declare-each-source-once-in-each-package.md))
