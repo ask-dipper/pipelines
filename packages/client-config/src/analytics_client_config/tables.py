@@ -11,11 +11,6 @@ from analytics_client_config.schedules import Refresh, Rules
 _COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
-def captures_table(table: str) -> str:
-    """The evidence table a ``snapshot`` capture of ``table`` appends to."""
-    return f"{table}_captures"
-
-
 @dataclass(frozen=True)
 class SqlSnapshot:
     """Read every row, replacing the last read or keeping each read."""
