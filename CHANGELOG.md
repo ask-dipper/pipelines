@@ -44,6 +44,9 @@ first whether an upgrade needs any step.
 - Ingestion can read [encrypted source settings](docs/encrypted-source-settings.md)
   for connectors, named connections and client pipes. Upgrade step: none
   for existing direct JSON mounts. Install this reader before switching writers.
+- PostgreSQL and the bundled catalog backup tools move to 16.16. Upgrade step:
+  [back up the metadata and catalog and review the minor release notes](deploy/compose/README.md#upgrading-postgresql-16)
+  before recreating the services.
 - Shopify inventory levels now include `snapshot_at`, the UTC time the stock
   batch finished loading. Upgrade step: rebuild staging; no reload is needed.
 - DuckLake maintenance now expires snapshots in bounded batches, raises Postgres

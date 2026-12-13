@@ -6,7 +6,7 @@ x-service: &service
   pids_limit: 256
 
 # Also runs the permissions helper, so the stack pulls no extra image for it.
-x-postgres-image: &postgres-image postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297
+x-postgres-image: &postgres-image postgres:16.16-alpine3.23@sha256:9cd3f3bf488bc5b8baa92709d87b7dfd903e6f479bddc87052ffc34adcedfa06
 
 x-python-build: &python-build
   context: ../..

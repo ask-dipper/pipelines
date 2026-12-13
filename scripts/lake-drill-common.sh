@@ -15,7 +15,7 @@ cleanup() {
     dc down -v >/dev/null || status=1
     [ -n "$candidate" ] || docker image rm "$BACKUP_DRILL_IMAGE" >/dev/null || :
     # rclone writes files as root on Linux. Remove only this fixture's bind data.
-    docker run --rm --network none -v "$FIXTURE:/fixture" --entrypoint sh postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297 \
+    docker run --rm --network none -v "$FIXTURE:/fixture" --entrypoint sh postgres:16.16-alpine3.23@sha256:9cd3f3bf488bc5b8baa92709d87b7dfd903e6f479bddc87052ffc34adcedfa06 \
         -c 'rm -rf /fixture/work /fixture/objects /fixture/archives' || status=1
     rm -rf "$FIXTURE"
     exit "$status"

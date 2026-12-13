@@ -1,7 +1,7 @@
 # The one Python base image of every stage that runs Python.
 ARG PYTHON_IMAGE=python:3.12.13-slim-bookworm@sha256:4766d8b510c428e595d74b9cc5bbb2fae8e26316fffb4adc89908d79aacd58a2
 
-FROM postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297 AS catalog-tools
+FROM postgres:16.16-alpine3.23@sha256:9cd3f3bf488bc5b8baa92709d87b7dfd903e6f479bddc87052ffc34adcedfa06 AS catalog-tools
 ARG PROJECT_DIR
 COPY deploy/compose/catalog-tools.sh /tmp/catalog-tools.sh
 RUN mkdir -p /opt/catalog-tools && \
