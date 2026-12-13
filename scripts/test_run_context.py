@@ -39,16 +39,30 @@ def fixture() -> dict[str, object]:
     }
 
 
-def render_command(config: dict[str, object]) -> tuple[int, dict[str, object]]:
+def render_command(
+    config: dict[str, object], *args: str
+) -> tuple[int, dict[str, object]]:
+    result, rendered = invoke(config, args or ("up",))
+    return result.returncode, rendered
+
+
+def invoke(
+    config: dict[str, object], args: tuple[str, ...], *, fail: bool = False
+) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         (root / "resolved.json").write_text(json.dumps(config).replace("$", "$$"))
+        if fail:
+            (root / "fail").touch()
         docker = root / "docker"
         docker.write_text(
             f"#!{sys.executable}\n"
             "import pathlib, sys\n"
             "root = pathlib.Path(__file__).parent\n"
-            "if 'config' in sys.argv:\n"
+            "if (root / 'fail').exists():\n"
+            "    print('synthetic-file-line', file=sys.stderr)\n"
+            "    sys.exit(71)\n"
+            "if '-f' not in sys.argv:\n"
             "    print((root / 'resolved.json').read_text())\n"
             "else:\n"
             "    if '--project-name' not in sys.argv: sys.exit(99)\n"
@@ -65,7 +79,7 @@ def render_command(config: dict[str, object]) -> tuple[int, dict[str, object]]:
                 "--env-file",
                 "fixture.env",
                 "--",
-                "up",
+                *args,
             ],
             env={**os.environ, "PATH": str(root) + os.pathsep + os.environ["PATH"]},
             capture_output=True,
@@ -74,7 +88,7 @@ def render_command(config: dict[str, object]) -> tuple[int, dict[str, object]]:
             timeout=10,
         )
         launched = root / "launched.json"
-        return result.returncode, (
+        return result, (
             mapping(cast(object, json.loads(launched.read_text().replace("$$", "$"))))
             if launched.exists()
             else {}
@@ -82,6 +96,57 @@ def render_command(config: dict[str, object]) -> tuple[int, dict[str, object]]:
 
 
 class RunContextTests(unittest.TestCase):
+    def test_previews_preserve_mounts_without_printing_credentials(self) -> None:
+        config = fixture()
+        services = mapping(config["services"])
+        env = mapping(mapping(services["location"])["environment"])
+        env["API_TOKEN"] = "synthetic-preview-token"
+        # Compose keeps the YAML extension fields as well as resolved services.
+        config["x-control"] = {"environment": dict(env)}
+        config["x-python-environment"] = {
+            "DAGSTER_POSTGRES_PASSWORD": "synthetic-preview-extension"
+        }
+        services["database"] = {
+            "environment": {
+                "POSTGRES_PASSWORD": "synthetic-preview-password",
+                "DOCS_PASSWORD_HASH": "synthetic-preview-hash",
+            }
+        }
+        for args in (
+            ("config",),
+            ("--profile", "toolkit", "config", "--format", "json"),
+            ("--profile=toolkit", "convert"),
+        ):
+            with self.subTest(args=args):
+                code, preview = render_command(config, *args)
+                self.assertEqual(code, 0)
+                self.assertNotIn("synthetic-preview", str(preview))
+                self.assertNotIn("not-in-context", str(preview))
+                self.assertIn("CREDENTIALS_PATH=/run/secrets/key", str(preview))
+                self.assertIn("analytics-test_state:/state:rw", str(preview))
+
+    def test_only_the_operation_receives_original_values(self) -> None:
+        for args in (("up",), ("exec", "location", "config"), ("-p", "config", "up")):
+            with self.subTest(args=args):
+                code, actual = render_command(fixture(), *args)
+                self.assertEqual(code, 0)
+                self.assertIn("not-in-context", str(actual))
+                self.assertNotIn("DAGSTER_POSTGRES_PASSWORD=", str(actual))
+
+    def test_previews_reject_interpolation_environment_dumps(self) -> None:
+        for flag in ("--environment", "--environment=true", "--variables"):
+            with self.subTest(flag=flag):
+                code, actual = render_command(fixture(), "config", flag)
+                self.assertEqual(code, 2)
+                self.assertEqual(actual, {})
+
+    def test_never_quotes_a_compose_parse_error(self) -> None:
+        result, actual = invoke(fixture(), ("config",), fail=True)
+        self.assertEqual(result.returncode, 71)
+        self.assertNotIn("synthetic-file-line", result.stderr + result.stdout)
+        self.assertIn("Compose", result.stderr)
+        self.assertEqual(actual, {})
+
     def test_only_ingestion_receives_the_read_only_private_key(self) -> None:
         target = "/run/secrets/source-settings-key"
         key = {

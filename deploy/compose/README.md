@@ -67,7 +67,17 @@ Dagster stores the generated context as location metadata.
 Use `scripts/platform`, including its `compose` command, rather than invoking
 Docker Compose directly. The raw YAML intentionally has no run-container context.
 Rendering uses an owner-only temporary file and removes it after the command.
-`config` can print resolved settings, as before; use `config --quiet` for checks.
+Use `config --quiet` for checks. For a preview, `config` masks password,
+password hash, token, secret, API key and private key fields, including
+copies under YAML extension fields. It refuses `--environment` and
+`--variables`, which could dump interpolation inputs. A setup error reports
+a configuration failure without repeating lines from the environment file.
+Verify file syntax and required settings privately.
+
+A preview still contains host paths, mount targets, connection settings and
+other operational details. Keep it private. Do not use it as a deployment
+file. Use `scripts/platform` directly for service operations so that the
+services receive their original settings.
 
 ## Run concurrency
 

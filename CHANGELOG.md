@@ -31,6 +31,9 @@ first whether an upgrade needs any step.
   runs. Upgrade step: for an [encrypted settings folder](docs/encrypted-source-settings.md)
   set `SOURCE_SETTINGS_KEY_HOST_PATH` to the separate private file and recreate
   the services. Direct JSON mounts need no change.
+- Compose configuration previews mask credentials and refuse to dump
+  interpolation inputs. Upgrade step: use `config --quiet` for validation
+  and run service commands directly instead of reusing preview output.
 - Operators can [prepare and rotate source settings offline](docs/encrypted-source-settings.md).
   Upgrade step: prepare a separate directory and verify it before switching.
   Existing direct JSON mounts need no change.
