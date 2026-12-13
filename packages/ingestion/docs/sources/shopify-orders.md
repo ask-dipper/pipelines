@@ -119,6 +119,7 @@ reach the selection's limit fails the load, since its rows would be wrong.
 | `model` | Raw tables, columns and field readers |
 | `order_field` | Builders that pair a field’s raw columns with its Shopify reader |
 | `order_commercial_fields` | Taxes, shipping, discounts and sales agreements |
+| `order_payment_fields` | Refunds, their child rows and payment transactions |
 | `order_parse` | `parse_order` checks completeness and assembles the order and its nested rows |
 | `retail_location` | The order's retail location columns |
 | `queries` | Pinned 2026-10 selections and page sizes |

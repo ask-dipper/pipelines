@@ -1,27 +1,9 @@
-"""Raw order contract: typed parsing of source objects into destination rows.
+"""Shopify order and line fields and the complete raw table map.
 
-Core physical tables (dlt nests child lists under the ``orders`` root):
-
-=================================  =========================================
-Logical table                      Physical table
-=================================  =========================================
-orders                             ``orders``
-order_lines                        ``orders__lines``
-refunds                            ``orders__refunds``
-refund_lines                       ``orders__refunds__lines``
-refund_adjustments                 ``orders__refunds__adjustments``
-refund_shipping_lines              ``orders__refunds__shipping_lines``
-order_transactions                 ``orders__transactions``
-=================================  =========================================
-
-Each table is a list of ``Field`` entries that declare its columns and parse
-its rows, so a column cannot be declared without being filled or filled
-without being declared.
-
-Every row carries the shop ID and explicit ancestor IDs; consumers never need
-dlt's internal ``_dlt_*`` keys. Amounts are exact ``Decimal`` values stored as
-DECIMAL(38, 9); retained source files keep Shopify's original text.
-Commercial children are declared in ``NESTED_TABLES`` beside these.
+Start at TABLES for physical names and NESTED_TABLES for child paths.
+Each field pairs its columns with a reader used by order_parse. Every row
+carries the shop and ancestor IDs so readers can join without dlt's internal
+keys. Money amounts use exact DECIMAL(38, 9) values.
 """
 
 from __future__ import annotations
@@ -32,16 +14,14 @@ from analytics_ingestion.shopify import columns, retail_location
 from analytics_ingestion.shopify import order_commercial_fields as commercial
 from analytics_ingestion.shopify import order_extras_fields as extras
 from analytics_ingestion.shopify import order_field as field
+from analytics_ingestion.shopify import order_payment_fields as payment
 from analytics_ingestion.shopify.columns import Tables, nested
-from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_object,
-    gid,
     optional_object,
     optional_str,
 )
-from analytics_ingestion.shopify.order_field import POSITION_DESCRIPTION, Field
+from analytics_ingestion.shopify.order_field import Field
 from analytics_ingestion.shopify.pipeline import Column, Row
 
 ANCESTOR_DESCRIPTIONS = {
@@ -320,161 +300,6 @@ LINE_FIELDS = [
     ),
 ]
 
-REFUND_FIELDS = [
-    field.gid("refund_id", "Refund", "refund.id", "Shopify global ID of the refund."),
-    field.instant("created_at", "createdAt", "UTC instant the refund was created."),
-    field.instant(
-        "updated_at",
-        "updatedAt",
-        "UTC instant Shopify last changed the refund.",
-        required=True,
-    ),
-    field.money(
-        "total_refunded", "totalRefundedSet", "Total amount refunded by this refund."
-    ),
-    field.string("note", "note", "Staff note on the refund."),
-    field.reference(
-        "return_id",
-        "return",
-        "Return",
-        "Shopify global ID of the return the refund settles; null when unrelated.",
-    ),
-    field.instant(
-        "processed_at", "processedAt", "UTC instant the refund was processed."
-    ),
-]
-
-
-def _refund_line_id(data: JsonObject) -> str:
-    if data.get("id") is None:
-        raise ContractError("Refund line without ID cannot be keyed")
-    return gid(data.get("id"), "RefundLineItem", "id")
-
-
-REFUND_LINE_FIELDS = [
-    field.value(
-        columns.text(
-            "refund_line_item_id",
-            "Shopify global ID of the refund line.",
-            nullable=False,
-        ),
-        _refund_line_id,
-    ),
-    field.value(
-        columns.text(
-            "line_item_id",
-            "Shopify global ID of the refunded order line.",
-            nullable=False,
-        ),
-        lambda data: gid(
-            as_object(data.get("lineItem"), "lineItem").get("id"),
-            "LineItem",
-            "refundLineItem.lineItem",
-        ),
-    ),
-    field.integer("quantity", "quantity", "Units of the order line refunded."),
-    field.money("subtotal", "subtotalSet", "Refunded line amount before tax."),
-    field.money("total_tax", "totalTaxSet", "Tax refunded on the line."),
-]
-
-REFUND_ADJUSTMENT_FIELDS = [
-    field.gid(
-        "adjustment_id",
-        "OrderAdjustment",
-        "adjustment.id",
-        "Shopify global ID of the order adjustment.",
-    ),
-    field.money(
-        "amount",
-        "amountSet",
-        "Adjustment amount, signed as Shopify reports it.",
-    ),
-    field.money(
-        "tax_amount",
-        "taxAmountSet",
-        "Tax on the adjustment, signed as Shopify reports it.",
-    ),
-    field.string(
-        "reason",
-        "reason",
-        "Shopify adjustment reason, such as REFUND_DISCREPANCY.",
-    ),
-]
-
-REFUND_SHIPPING_FIELDS = [
-    field.gid(
-        "refund_shipping_line_id",
-        "RefundShippingLine",
-        "refundShippingLine.id",
-        "Shopify global ID of the refunded shipping line.",
-    ),
-    field.money(
-        "subtotal_amount", "subtotalAmountSet", "Shipping amount refunded before tax."
-    ),
-    field.money("tax_amount", "taxAmountSet", "Tax refunded on shipping."),
-    field.reference(
-        "shipping_line_id",
-        "shippingLine",
-        "ShippingLine",
-        "Shopify global ID of the original shipping line.",
-    ),
-]
-
-REFUND_DUTY_FIELDS = [
-    field.reference(
-        "duty_id",
-        "originalDuty",
-        "Duty",
-        "Shopify global ID of the original duty; null if it is unavailable.",
-    ),
-    field.given(Column("position", "bigint", True, description=POSITION_DESCRIPTION)),
-    field.money("amount", "amountSet", "Duty amount refunded."),
-]
-
-TRANSACTION_FIELDS = [
-    field.gid(
-        "transaction_id",
-        "OrderTransaction",
-        "transaction.id",
-        "Shopify global ID of the order transaction.",
-    ),
-    field.reference(
-        "parent_transaction_id",
-        "parentTransaction",
-        "OrderTransaction",
-        "Transaction this one captures, voids or refunds; null for originals.",
-    ),
-    field.instant(
-        "created_at",
-        "createdAt",
-        "UTC instant the transaction was created.",
-        required=True,
-    ),
-    field.instant(
-        "processed_at", "processedAt", "UTC instant the gateway processed it."
-    ),
-    field.string(
-        "kind",
-        "kind",
-        "Transaction kind, such as AUTHORIZATION, CAPTURE, SALE or REFUND.",
-        required=True,
-    ),
-    field.string(
-        "status",
-        "status",
-        "Transaction status, such as SUCCESS, PENDING or FAILURE.",
-        required=True,
-    ),
-    field.string("gateway", "gateway", "Payment gateway that handled the transaction."),
-    field.boolean("test", "test", "Whether the transaction is a test transaction."),
-    field.string(
-        "error_code",
-        "errorCode",
-        "Gateway error code; null for transactions without an error.",
-    ),
-    field.money("amount", "amountSet", "Transaction amount."),
-]
-
 ORDER_COLUMNS = [*_ancestors(), *_columns(ORDER_FIELDS), *extras.ORDER_COLUMNS]
 TAX_COLUMNS = _columns(commercial.TAX_FIELDS)
 ALLOCATION_COLUMNS = _columns(commercial.ALLOCATION_FIELDS)
@@ -483,17 +308,20 @@ ALLOCATION_COLUMNS = _columns(commercial.ALLOCATION_FIELDS)
 # physical table names ``orders__<path joined by __>``.
 NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
     ("lines",): [*_ancestors(), *_columns(LINE_FIELDS)],
-    ("refunds",): [*_ancestors(), *_columns(REFUND_FIELDS)],
-    ("refunds", "lines"): [*_ancestors("refund_id"), *_columns(REFUND_LINE_FIELDS)],
+    ("refunds",): [*_ancestors(), *_columns(payment.REFUND_FIELDS)],
+    ("refunds", "lines"): [
+        *_ancestors("refund_id"),
+        *_columns(payment.REFUND_LINE_FIELDS),
+    ],
     ("refunds", "adjustments"): [
         *_ancestors("refund_id"),
-        *_columns(REFUND_ADJUSTMENT_FIELDS),
+        *_columns(payment.REFUND_ADJUSTMENT_FIELDS),
     ],
     ("refunds", "shipping_lines"): [
         *_ancestors("refund_id"),
-        *_columns(REFUND_SHIPPING_FIELDS),
+        *_columns(payment.REFUND_SHIPPING_FIELDS),
     ],
-    ("transactions",): [*_ancestors(), *_columns(TRANSACTION_FIELDS)],
+    ("transactions",): [*_ancestors(), *_columns(payment.TRANSACTION_FIELDS)],
     ("tags",): [
         *_ancestors(),
         columns.text("tag", "Order tag as entered in Shopify.", False),
@@ -526,7 +354,10 @@ NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
         *TAX_COLUMNS,
     ],
     ("refunds", "transactions"): [*_ancestors("refund_id", "transaction_id")],
-    ("refunds", "duties"): [*_ancestors("refund_id"), *_columns(REFUND_DUTY_FIELDS)],
+    ("refunds", "duties"): [
+        *_ancestors("refund_id"),
+        *_columns(payment.REFUND_DUTY_FIELDS),
+    ],
     **extras.NESTED_TABLES,
 }
 ROOT_TABLE = "orders"

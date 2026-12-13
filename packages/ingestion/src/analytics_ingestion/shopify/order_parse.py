@@ -8,6 +8,7 @@ from datetime import datetime
 
 from analytics_ingestion.shopify import order_commercial_fields as commercial
 from analytics_ingestion.shopify import order_extras_fields as extras
+from analytics_ingestion.shopify import order_payment_fields as payment
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -22,12 +23,6 @@ from analytics_ingestion.shopify.jsonvalue import (
 from analytics_ingestion.shopify.model import (
     LINE_FIELDS,
     ORDER_FIELDS,
-    REFUND_ADJUSTMENT_FIELDS,
-    REFUND_DUTY_FIELDS,
-    REFUND_FIELDS,
-    REFUND_LINE_FIELDS,
-    REFUND_SHIPPING_FIELDS,
-    TRANSACTION_FIELDS,
 )
 from analytics_ingestion.shopify.order_field import Field
 from analytics_ingestion.shopify.pipeline import Row
@@ -174,14 +169,16 @@ def _line_row(base: Row, data: JsonObject) -> Row:
 
 
 def _refund_row(base: Row, data: JsonObject, children: RefundChildren) -> Row:
-    row = _child(base, REFUND_FIELDS, data)
+    row = _child(base, payment.REFUND_FIELDS, data)
     base = _ids(row, "refund_id")
-    lines = [_child(base, REFUND_LINE_FIELDS, item) for item in children.lines]
+    lines = [_child(base, payment.REFUND_LINE_FIELDS, item) for item in children.lines]
     adjustments = [
-        _child(base, REFUND_ADJUSTMENT_FIELDS, item) for item in children.adjustments
+        _child(base, payment.REFUND_ADJUSTMENT_FIELDS, item)
+        for item in children.adjustments
     ]
     shipping = [
-        _child(base, REFUND_SHIPPING_FIELDS, item) for item in children.shipping_lines
+        _child(base, payment.REFUND_SHIPPING_FIELDS, item)
+        for item in children.shipping_lines
     ]
     transactions = [
         {
@@ -196,7 +193,7 @@ def _refund_row(base: Row, data: JsonObject, children: RefundChildren) -> Row:
     return {
         **row,
         "transactions": _sorted(transactions, "transaction_id"),
-        "duties": _positioned(base, REFUND_DUTY_FIELDS, duties),
+        "duties": _positioned(base, payment.REFUND_DUTY_FIELDS, duties),
         "lines": _sorted(lines, "refund_line_item_id"),
         "adjustments": _sorted(adjustments, "adjustment_id"),
         "shipping_lines": _sorted(shipping, "refund_shipping_line_id"),
@@ -243,7 +240,7 @@ def parse_order(
             refund_rows.append(_refund_row(base, refund, children))
         line_rows = [_line_row(base, line) for line in lines]
         transaction_rows = [
-            _child(base, TRANSACTION_FIELDS, item) for item in transactions
+            _child(base, payment.TRANSACTION_FIELDS, item) for item in transactions
         ]
         for rows, key in (
             (line_rows, "line_item_id"),
