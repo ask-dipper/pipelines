@@ -16,6 +16,7 @@ from collections.abc import Mapping
 
 from dlt.pipeline.exceptions import PipelineStepFailed
 
+from analytics_ingestion.client_pipes.cursor import protect_cursor
 from analytics_ingestion.client_pipes.failure import RunFailed, explain
 from analytics_ingestion.client_pipes.pipe import parse_pipe
 from analytics_ingestion.client_pipes.repository import read_pipe_file
@@ -52,7 +53,10 @@ def load_pipe(env: Mapping[str, str], name: str) -> Metadata:
         where.pipeline_name(dataset, ",".join(sorted(pipe.hosts))), dataset
     )
     try:
-        _ = pipeline.run(pipe_source(pipe, secrets))
+        source = pipe_source(pipe, secrets)
+        for resource in source.resources.values():
+            protect_cursor(pipeline, resource)
+        _ = pipeline.run(source)
     except PipelineStepFailed as error:
         raise LoadFailed(explain(error, pipe.private_values(secrets))) from None
     info = pipeline.last_trace.last_normalize_info if pipeline.last_trace else None
