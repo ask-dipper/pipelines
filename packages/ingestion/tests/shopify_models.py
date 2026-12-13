@@ -15,10 +15,10 @@ from analytics_ingestion.shopify import (
     discount_model,
     finance_model,
     inventory_model,
+    order_model,
     product_model,
     report_model,
 )
-from analytics_ingestion.shopify import model as order_model
 from analytics_ingestion.shopify.columns import Tables
 
 

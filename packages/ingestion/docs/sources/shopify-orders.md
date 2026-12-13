@@ -116,7 +116,7 @@ reach the selection's limit fails the load, since its rows would be wrong.
 
 | Module | Responsibility |
 | --- | --- |
-| `model` | Raw tables, columns and field readers |
+| `order_model` | Order and line fields, nested table paths and the full table map |
 | `order_field` | Builders that pair a field’s raw columns with its Shopify reader |
 | `order_commercial_fields` | Taxes, shipping, discounts and sales agreements |
 | `order_payment_fields` | Refunds, their child rows and payment transactions |

@@ -53,7 +53,7 @@ def _shopify(tables: object, only: Sequence[str] | None = None) -> Declared:
 
 
 def _orders_declared() -> Declared:
-    from analytics_ingestion.shopify import model as order_model
+    from analytics_ingestion.shopify import order_model
 
     return _shopify(order_model.TABLES)
 

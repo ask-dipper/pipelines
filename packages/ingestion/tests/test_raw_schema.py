@@ -173,6 +173,6 @@ def test_every_shopify_model_module_has_a_contract() -> None:
     modules = {
         f"{package.__name__}.{module.name}"
         for module in pkgutil.iter_modules(package.__path__)
-        if module.name == "model" or module.name.endswith("_model")
+        if module.name.endswith("_model")
     }
     assert modules == {contract.module for contract in CONTRACTS}

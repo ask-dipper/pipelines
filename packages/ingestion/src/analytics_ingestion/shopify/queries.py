@@ -1,6 +1,6 @@
 """Exact Admin GraphQL documents for the raw order source.
 
-These strings are the source contract: the row mapping in ``model`` reads
+These strings are the source contract: the readers in ``order_parse`` use
 exactly the fields they select.
 """
 
