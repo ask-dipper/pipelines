@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from analytics_client_config import SqlTable
+from analytics_client_config import SqlSnapshot, SqlWindowedTable
 from analytics_client_config.sources.bigquery import BigQueryConnection
 
 from analytics_ingestion.bigquery import source as module
@@ -15,8 +15,8 @@ from tests import duckdb_reads
 
 ACCOUNT: dict[str, object] = {"type": "service_account"}
 TABLES = {
-    "inventory_by_item": SqlTable(),
-    "orders": SqlTable("updated_at", ("order_id",)),
+    "inventory_by_item": SqlSnapshot(),
+    "orders": SqlWindowedTable("updated_at", ("order_id",)),
 }
 CONNECTION = BigQueryConnection(
     project="source-project",

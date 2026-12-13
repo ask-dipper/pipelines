@@ -10,7 +10,7 @@ from typing import cast
 
 import pytest
 import sqlalchemy as sa
-from analytics_client_config import SqlTable
+from analytics_client_config import SqlSnapshot, SqlWindowedTable
 from dlt.extract.source import DltSource
 
 from analytics_ingestion.bigquery.source import connect, engine_from_info
@@ -105,7 +105,7 @@ def test_the_manifest_lists_each_configured_table() -> None:
 
 
 def test_a_table_named_like_another_tables_keys_is_refused() -> None:
-    tables = {**CONNECTION.tables, "orders_keys": SqlTable()}
+    tables = {**CONNECTION.tables, "orders_keys": SqlSnapshot()}
     with pytest.raises(ValueError, match="keys"):
         _ = goodday(replace(CONNECTION, tables=tables))
 
@@ -144,7 +144,7 @@ def test_camel_case_key_and_window_columns_prune_by_their_loaded_names(
     )
     connection = replace(
         CONNECTION,
-        tables={"camelOrders": SqlTable("updatedAt", ("orderId",))},
+        tables={"camelOrders": SqlWindowedTable("updatedAt", ("orderId",))},
     )
     env = environment(tmp_path)
     _ = load(goodday(connection), env, (START, END), ["camelOrders"])
@@ -263,7 +263,7 @@ def test_a_snapshot_with_history_keeps_each_read_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     fake = FakeBigQuery(tmp_path).install(monkeypatch)
-    tables = {"inventory_by_item": SqlTable(keep_history=True)}
+    tables = {"inventory_by_item": SqlSnapshot(keep_history=True)}
     found = goodday(replace(CONNECTION, tables=tables))
     env = environment(tmp_path)
     later = END + timedelta(days=1)
@@ -316,7 +316,7 @@ def test_only_the_tables_asked_for_are_read(
 ) -> None:
     fake = FakeBigQuery(tmp_path).install(monkeypatch)
     # A table that does not exist fails only a load that asks for it.
-    tables = {**CONNECTION.tables, "missing": SqlTable()}
+    tables = {**CONNECTION.tables, "missing": SqlSnapshot()}
     found = goodday(replace(CONNECTION, tables=tables))
     fake.run("insert into inventory_by_item values (1, 1)")
 
@@ -331,7 +331,7 @@ def test_a_window_column_the_table_lacks_fails_the_load(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     _ = FakeBigQuery(tmp_path).install(monkeypatch)
-    tables = {"orders": SqlTable("changed_at", ("order_id",))}
+    tables = {"orders": SqlWindowedTable("changed_at", ("order_id",))}
     found = goodday(replace(CONNECTION, tables=tables))
 
     with pytest.raises(Exception, match="has no column changed_at"):

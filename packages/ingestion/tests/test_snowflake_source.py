@@ -11,7 +11,7 @@ from typing import cast
 
 import pytest
 import sqlalchemy as sa
-from analytics_client_config import SqlTable
+from analytics_client_config import SqlWindowedTable
 from cryptography.hazmat.primitives import serialization
 from dlt.extract.source import DltSource
 from dlt.sources.sql_database.schema_types import TypeEngineAny
@@ -225,7 +225,7 @@ def test_a_table_too_large_to_list_skips_its_keys(
     )
     tables = {
         **TABLES,
-        "all_events": SqlTable("time", ("event_id",), prune_deletes=False),
+        "all_events": SqlWindowedTable("time", ("event_id",), prune_deletes=False),
     }
     found = heap(replace(CONNECTION, tables=tables))
     env = environment(tmp_path)
