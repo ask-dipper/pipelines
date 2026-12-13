@@ -146,23 +146,85 @@ def add_run_contexts(config: dict[str, object]) -> None:
         )
 
 
+# Global Compose options that consume a separate argument. A profile or project
+# may itself be named "config". Never change values for an actual operation.
+_GLOBAL_VALUES = {
+    "--ansi",
+    "--env-file",
+    "--file",
+    "-f",
+    "--parallel",
+    "--profile",
+    "--progress",
+    "--project-directory",
+    "--project-name",
+    "-p",
+}
+
+
+def _preview(arguments: list[str]) -> bool:
+    args = iter(arguments)
+    for arg in args:
+        if arg in _GLOBAL_VALUES:
+            _ = next(args, None)
+        elif not arg.startswith("-"):
+            return arg in ("config", "convert")
+    return False
+
+
+def _mask_preview(value: object) -> None:
+    """Redact the resolved services and their copies under Compose's x-* fields."""
+    if isinstance(value, list):
+        for item in cast(list[object], value):
+            _mask_preview(item)
+    elif isinstance(value, dict):
+        obj = mapping(cast(object, value))
+        for key, child in obj.items():
+            if isinstance(child, str) and re.search(
+                r"(?:^|_)(?:PASSWORD(?:_HASH)?|TOKEN|SECRET|API_KEY|PRIVATE_KEY)$",
+                key,
+                re.IGNORECASE,
+            ):
+                obj[key] = "[redacted]"
+            else:
+                _mask_preview(child)
+
+
+def _environment_dump(arguments: list[str]) -> bool:
+    return any(
+        arg.partition("=")[0] in ("--environment", "--variables") for arg in arguments
+    )
+
+
 def main() -> int:
     # Arguments before -- are Compose global options; the rest is the command.
     split = sys.argv.index("--")
+    command = sys.argv[split + 1 :]
+    preview = _preview(command)
+    if preview and _environment_dump(command):
+        print("Cannot print the Compose interpolation environment.", file=sys.stderr)
+        return 2
     base = ["docker", "compose", *sys.argv[1:split]]
     result = subprocess.run(
         [*base, "--profile", "*", "config", "--format", "json"],
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
         text=True,
         check=False,
     )
     if result.returncode:
-        sys.stderr.write(result.stderr)
+        # Compose may quote a line from the environment file, including values.
+        print(
+            "Cannot resolve Compose. Check file syntax and required variables.",
+            file=sys.stderr,
+        )
         return result.returncode
     try:
         # Compose escapes literal dollars in canonical output for reuse as input.
         # Decode that pass before embedding values inside the new JSON context.
         config = mapping(cast(object, json.loads(result.stdout.replace("$$", "$"))))
+        if preview:
+            _mask_preview(config)
         add_run_contexts(config)
     except ValueError as error:
         print(f"Run configuration: {error}", file=sys.stderr)
@@ -182,7 +244,7 @@ def main() -> int:
                 sys.argv[sys.argv.index("--env-file") + 1],
                 "-f",
                 rendered.name,
-                *sys.argv[split + 1 :],
+                *command,
             ]
         )
 
