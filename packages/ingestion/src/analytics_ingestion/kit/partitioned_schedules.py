@@ -20,15 +20,13 @@ from analytics_ingestion.kit.dagster import (
     REFRESH_PRIORITY,
     ScheduleSpec,
     audit_schedule_tags,
-    busy,
     cadence_tags,
     cron,
     load_job,
-    refresh_cron,
     refresh_off,
+    refresh_schedule,
     tick,
 )
-from analytics_ingestion.kit.dagster import refresh_schedule as job_refresh_schedule
 from analytics_ingestion.kit.incremental import READ_FROM, read_on_from
 from analytics_ingestion.kit.plan import Plan, table_keys, windowed_keys
 from analytics_ingestion.kit.recovery import TickDays
@@ -60,113 +58,6 @@ def _narrow_selection(
 ) -> list[dg.AssetKey]:
     excluded = table_keys(source, (t for t in source.tables if t.name in exclude))
     return [k for k in windowed_keys(source).values() if k not in excluded.values()]
-
-
-def _narrow_requests(
-    context: dg.ScheduleEvaluationContext,
-    plan: Plan,
-    daily: dg.DailyPartitionsDefinition,
-    selection: list[dg.AssetKey],
-) -> Iterator[dg.RunRequest | dg.SkipReason]:
-    now = tick(context)
-    keys = daily.get_partition_keys(current_time=now)
-    if not keys:
-        yield dg.SkipReason("Before the source's first day")
-        return
-    days = TickDays(daily, keys, plan)
-    ranges = days.refresh_ranges(context.instance, selection, narrow=True)
-    for index, (first, last) in enumerate(ranges):
-        tags = {RANGE_START: first, RANGE_END: last, **REFRESH_PRIORITY}
-        if plan.incremental and selection:
-            began = daily.time_window_for_partition_key(first).start
-            since = read_on_from(
-                context.instance, selection, (first, began.astimezone(UTC))
-            )
-            if since is not None:
-                tags[READ_FROM] = since.isoformat()
-        repairs = index < len(ranges) - 1
-        yield dg.RunRequest(
-            run_key=f"{plan.job_name}:{now.isoformat()}{':repair' if repairs else ''}",
-            asset_selection=selection,
-            tags=tags,
-        )
-
-
-def _full_refresh_requests(
-    context: dg.ScheduleEvaluationContext,
-    source: WindowedSource,
-    plan: Plan,
-    daily: dg.DailyPartitionsDefinition | None,
-) -> Iterator[dg.RunRequest | dg.SkipReason]:
-    """The tick's usual run, and before it, when an older day still needs
-    reading, a run of the windowed tables from there."""
-    now = tick(context)
-    run_key = f"{plan.job_name}:{now.isoformat()}"
-    chosen = _non_weekly_selection(source, plan.slots.weekly)
-    if daily is None:
-        yield dg.RunRequest(
-            run_key=run_key, asset_selection=chosen, tags=REFRESH_PRIORITY
-        )
-        return
-    keys = daily.get_partition_keys(current_time=now)
-    if not keys:
-        yield dg.SkipReason("Before the source's first day")
-        return
-    windowed = _narrow_selection(source, plan.slots.weekly)
-    days = TickDays(daily, keys, plan)
-    ranges = days.refresh_ranges(context.instance, windowed, narrow=False)
-    for index, (first, last) in enumerate(ranges):
-        tags = {RANGE_START: first, RANGE_END: last, **REFRESH_PRIORITY}
-        if index < len(ranges) - 1:
-            yield dg.RunRequest(
-                run_key=f"{run_key}:repair", asset_selection=windowed, tags=tags
-            )
-        else:
-            yield dg.RunRequest(run_key=run_key, asset_selection=chosen, tags=tags)
-
-
-def refresh_schedule(
-    source: WindowedSource,
-    plan: Plan,
-    daily: dg.DailyPartitionsDefinition | None,
-    time_zone: str,
-) -> dg.ScheduleDefinition:
-    """``<job without _load>_refresh_schedule``, stopped at first. When
-    scheduled faster than daily on a windowed source, runs narrow today-only
-    refreshes of windowed tables (with automatic missed-day recovery and
-    optional ``READ_FROM``). Otherwise runs snapshots and windowed rereads."""
-    job = plan.job_name
-    cadence = plan.schedule or Refresh("daily")
-    narrow = daily is not None and cadence.refresh not in TIMED
-    slow = plan.slots.weekly | plan.slots.daily
-    narrow_selection = _narrow_selection(source, slow) if narrow else []
-
-    def evaluate(
-        context: dg.ScheduleEvaluationContext,
-    ) -> Iterator[dg.RunRequest | dg.SkipReason]:
-        if (skip := busy(context, job)) is not None:
-            yield skip
-            return
-        if narrow and not narrow_selection:
-            yield dg.SkipReason("The daily audit reads every table of this job")
-            return
-        if narrow:
-            assert daily is not None
-            yield from _narrow_requests(context, plan, daily, narrow_selection)
-            return
-        yield from _full_refresh_requests(context, source, plan, daily)
-
-    name = f"{job.removesuffix('_load')}_refresh_schedule"
-    return dg.ScheduleDefinition(
-        name=name,
-        job_name=job,
-        description=refresh_description(source, plan, narrow=narrow),
-        cron_schedule=refresh_cron(cadence, name),
-        execution_timezone=time_zone,
-        execution_fn=evaluate,
-        tags=cadence_tags(source.name, plan.schedule_setting),
-        default_status=dg.DefaultScheduleStatus.STOPPED,
-    )
 
 
 def daily_audit_schedule(
@@ -277,6 +168,18 @@ def weekly_audit_schedule(
     )
 
 
+def _incremental_tags(
+    instance: dg.DagsterInstance,
+    daily: dg.DailyPartitionsDefinition,
+    windowed: list[dg.AssetKey],
+    first: str,
+) -> dict[str, str]:
+    """Resume from the last read when every selected table has one."""
+    began = daily.time_window_for_partition_key(first).start
+    since = read_on_from(instance, windowed, (first, began.astimezone(UTC)))
+    return {} if since is None else {READ_FROM: since.isoformat()}
+
+
 def plan_schedules(
     source: WindowedSource,
     plan: Plan,
@@ -286,8 +189,51 @@ def plan_schedules(
     """The refresh and optional daily and weekly audit schedules for ``plan``."""
     if plan.schedule is None:
         return []
-    timers = [refresh_schedule(source, plan, daily, time_zone)]
-    if daily is not None and plan.schedule.refresh not in TIMED:
+    narrow = daily is not None and plan.schedule.refresh not in TIMED
+    excluded = plan.slots.weekly | plan.slots.daily if narrow else plan.slots.weekly
+    windowed = _narrow_selection(source, excluded)
+    chosen = windowed if narrow else _non_weekly_selection(source, plan.slots.weekly)
+
+    def requests(
+        context: dg.ScheduleEvaluationContext,
+    ) -> Iterator[dg.RunRequest | dg.SkipReason]:
+        if narrow and not windowed:
+            yield dg.SkipReason("The daily audit reads every table of this job")
+            return
+        now = tick(context)
+        run_key = f"{plan.job_name}:{now.isoformat()}"
+        if daily is None:
+            yield dg.RunRequest(
+                run_key=run_key, asset_selection=chosen, tags=REFRESH_PRIORITY
+            )
+            return
+        keys = daily.get_partition_keys(current_time=now)
+        if not keys:
+            yield dg.SkipReason("Before the source's first day")
+            return
+        days = TickDays(daily, keys, plan)
+        ranges = days.refresh_ranges(context.instance, windowed, narrow=narrow)
+        for index, (first, last) in enumerate(ranges):
+            tags = {RANGE_START: first, RANGE_END: last, **REFRESH_PRIORITY}
+            if narrow and plan.incremental:
+                tags.update(_incremental_tags(context.instance, daily, windowed, first))
+            # A repair reads only windowed tables. Snapshots travel with
+            # the usual run, which is always last.
+            repair = index < len(ranges) - 1
+            yield dg.RunRequest(
+                run_key=f"{run_key}:repair" if repair else run_key,
+                asset_selection=windowed if repair else chosen,
+                tags=tags,
+            )
+
+    spec = ScheduleSpec(
+        plan.job_name,
+        cadence_tags(source.name, plan.schedule_setting),
+        refresh_description(source, plan, narrow=narrow),
+    )
+    timers = [refresh_schedule(spec, plan.schedule, time_zone, requests)]
+    if narrow:
+        assert daily is not None
         timers.append(daily_audit_schedule(source, plan, daily, time_zone))
     if plan.slots.weekly or plan.slots.weekly_days:
         timers.append(weekly_audit_schedule(source, plan, daily, time_zone))
@@ -352,5 +298,5 @@ def table_definitions(
                 cadence_tags(source.name, block),
                 table_refresh_description(source, table.name),
             )
-            timers.append(job_refresh_schedule(spec, cadence, context.time_zone))
+            timers.append(refresh_schedule(spec, cadence, context.time_zone))
     return jobs, timers
