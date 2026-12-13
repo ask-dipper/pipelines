@@ -260,6 +260,19 @@ failure. Before upgrading, also check that the exact release images start
 and that both Dagster code locations load in an isolated stack. Keep the
 previous release images available for rollback where the upgrade notes allow it.
 
+### Upgrading PostgreSQL 16
+
+The metadata server, DuckLake catalog and bundled dump and restore tools
+use PostgreSQL 16.16. Before upgrading, pause schedules, drain active runs
+and take a verified backup of the metadata and any catalog together with
+its lake files. Review [16.15](https://www.postgresql.org/docs/release/16.15/)
+and [16.16](https://www.postgresql.org/docs/release/16.16/) for applicable
+replication, extension, restore and reindexing steps.
+
+Keep the existing PostgreSQL 16 volume. Rebuild the pinned images, recreate
+the services, and verify run history and a read from each catalog before
+resuming schedules. Test recovery in a separate project.
+
 ## CI checks
 
 `.github/workflows/check.yml` runs on GitHub's hosted `ubuntu-24.04` runner,
