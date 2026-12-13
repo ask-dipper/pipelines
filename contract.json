@@ -15261,7 +15261,8 @@
         "alg": "RSA-OAEP-256",
         "enc": "A256GCM"
       },
-      "max_payload_bytes": 49152
+      "max_payload_bytes": 49152,
+      "pipe_hosts": "required-for-client-pipes"
     },
     "files": {
       "bigquery": "bigquery_<connection>.json",

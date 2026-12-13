@@ -30,7 +30,7 @@ def read_secrets(env: Mapping[str, str], pipe: Pipe) -> dict[str, str]:
     that names none needs no file."""
     if not pipe.secret_names:
         return {}
-    return secret_values(pipe, read_settings(env, pipe.name))
+    return secret_values(pipe, read_settings(env, pipe.name, pipe_hosts=pipe.hosts))
 
 
 def _described(pipe: Pipe, values: Mapping[str, str]) -> list[DltResource]:

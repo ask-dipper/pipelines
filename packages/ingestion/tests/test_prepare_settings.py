@@ -6,8 +6,13 @@ from pathlib import Path
 import pytest
 from pydantic import TypeAdapter
 
+from analytics_ingestion.client_pipes.check import check_pipe
+from analytics_ingestion.client_pipes.load import load_pipe
+from analytics_ingestion.client_pipes.pipe import parse_pipe
+from analytics_ingestion.client_pipes.source import read_secrets
 from analytics_ingestion.kit.prepare_settings import main
 from analytics_ingestion.kit.runtime import read_settings
+from tests.pipe_fakes import PIPE, TOKEN, FakeApi, client_repo, commit
 
 
 def _read(folder: Path, key: Path, name: str) -> dict[str, object]:
@@ -35,6 +40,144 @@ def _folders(root: Path) -> tuple[Path, Path]:
     return before, after
 
 
+def _pipe_input(folder: Path) -> dict[str, str]:
+    _ = (folder / "helpdesk.json").write_text(json.dumps({"api_token": TOKEN}))
+    return {"ANALYTICS_SOURCE_SECRETS_ROOT": str(folder)}
+
+
+def test_encrypted_pipe_requires_approval_even_if_a_connector_has_the_same_name(
+    tmp_path: Path, recipient: Path
+) -> None:
+    before, after = _folders(tmp_path)
+    env = _pipe_input(before)
+    pipe = parse_pipe("helpdesk", PIPE)
+    assert read_secrets(env, pipe) == {"api_token": TOKEN}
+    main(["prepare", str(before), str(after), str(recipient)])
+    env["ANALYTICS_SOURCE_SECRETS_ROOT"] = str(after)
+    env["ANALYTICS_SOURCE_KEY_PATH"] = str(recipient)
+    with pytest.raises(ValueError, match="hosts") as error:
+        _ = read_secrets(env, pipe)
+    assert TOKEN not in str(error.value)
+
+
+def test_only_the_approved_pipe_version_can_use_the_key(
+    tmp_path: Path, recipient: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = FakeApi(rows=1).install(monkeypatch)
+    repo = client_repo(tmp_path)
+    old = commit(
+        repo,
+        {"pipes/helpdesk.yaml": PIPE.replace("api.example.com", "old.example.com")},
+    )
+    before, after = _folders(tmp_path)
+    _ = _pipe_input(before)
+    approval = tmp_path / "pipe-hosts.toml"
+    _ = approval.write_text('helpdesk = ["api.example.com"]')
+    main(
+        [
+            "prepare",
+            str(before),
+            str(after),
+            str(recipient),
+            "--pipe-hosts",
+            str(approval),
+        ]
+    )
+    env = {
+        "ANALYTICS_CLIENT_REPO": str(repo),
+        "ANALYTICS_ENVIRONMENT": "local",
+        "ANALYTICS_SOURCE_SECRETS_ROOT": str(after),
+        "ANALYTICS_SOURCE_KEY_PATH": str(recipient),
+        "ANALYTICS_INGESTION_STATE_ROOT": str(tmp_path / "state"),
+        "DUCKDB_PATH": str(tmp_path / "warehouse.duckdb"),
+    }
+    with pytest.raises(ValueError, match="hosts"):
+        _ = load_pipe(env, "helpdesk")
+    current = commit(repo, {"pipes/helpdesk.yaml": PIPE})
+    with pytest.raises(ValueError, match="hosts"):
+        _ = check_pipe(env, old, "helpdesk")
+    assert not api.requests
+    assert check_pipe(env, current, "helpdesk").commit == current
+    assert load_pipe(env, "helpdesk")["rows"] == 1
+    assert {r.headers["Authorization"] for r in api.requests} == {f"Bearer {TOKEN}"}
+
+
+def test_prepare_and_rotate_bind_a_pipe_to_the_confirmed_hosts(
+    tmp_path: Path, recipient: Path
+) -> None:
+    before, after = _folders(tmp_path)
+    _ = _pipe_input(before)
+    approval = tmp_path / "pipe-hosts.toml"
+    _ = approval.write_text('helpdesk = ["files.example.com", "api.example.com"]')
+    action = [
+        "prepare",
+        str(before),
+        str(after),
+        str(recipient),
+        "--pipe-hosts",
+        str(approval),
+    ]
+    main(action)
+    main(action)
+    pipe = parse_pipe(
+        "helpdesk",
+        PIPE.replace("api.example.com]", "api.example.com, files.example.com]"),
+    )
+    rotated = tmp_path / "rotated"
+    rotated.mkdir(mode=0o700)
+    new = tmp_path / "new.pem"
+    main(["create-key", str(new)])
+    rotate = ["prepare", str(after), str(rotated), str(new), str(recipient)]
+    main(rotate)
+    for folder, key in ((after, recipient), (rotated, new)):
+        env = {
+            "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
+            "ANALYTICS_SOURCE_KEY_PATH": str(key),
+        }
+        assert read_secrets(env, pipe) == {"api_token": TOKEN}
+        with pytest.raises(ValueError, match="hosts"):
+            _ = read_settings(env, "helpdesk")
+        for changed in (PIPE, PIPE.replace("api.example.com", "other.example.com")):
+            with pytest.raises(ValueError, match="hosts") as error:
+                _ = read_secrets(env, parse_pipe("helpdesk", changed))
+            assert TOKEN not in str(error.value)
+    _ = approval.write_text('helpdesk = ["other.example.com"]')
+    with pytest.raises(SystemExit, match="hosts"):
+        main([*rotate, "--pipe-hosts", str(approval)])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'wrong = ["api.example.com"]',
+        'helpdesk = ["*.example.com"]',
+        "helpdesk = []",
+        'helpdesk = ["api.example.com"]\nhelpdesk = ["other.example.com"]',
+        TOKEN,
+    ],
+)
+def test_malformed_pipe_approval_leaves_the_marker_unpublished(
+    text: str, tmp_path: Path, recipient: Path
+) -> None:
+    before, after = _folders(tmp_path)
+    _ = _pipe_input(before)
+    approval = tmp_path / "pipe-hosts.toml"
+    _ = approval.write_text(text)
+    with pytest.raises(SystemExit, match="host") as error:
+        main(
+            [
+                "prepare",
+                str(before),
+                str(after),
+                str(recipient),
+                "--pipe-hosts",
+                str(approval),
+            ]
+        )
+    assert TOKEN not in str(error.value)
+    assert not (after / "source-settings.pub").exists()
+
+
 def test_prepares_empty_directory_and_never_replaces_a_key(
     tmp_path: Path, recipient: Path
 ) -> None:
@@ -55,7 +198,13 @@ def test_preserves_originals_verifies_and_rotates(
 ) -> None:
     before, after = _folders(tmp_path)
     original = before / "bigquery_vendor.json"
-    data = {"service_account": {"private_key": "fixture-value", "nested": [1, "é"]}}
+    data = {
+        "service_account": {
+            "private_key": "fixture-value",
+            "nested": [1, "é", None],
+            "extra": None,
+        }
+    }
     text = json.dumps(data)
     _ = original.write_text(text)
     notes = before / ".dipper"

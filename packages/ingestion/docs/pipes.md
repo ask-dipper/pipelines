@@ -23,7 +23,10 @@ resources:
   secret, a sign-in header, or a setting anywhere else is refused.
 - **Hosts.** `base_url` uses HTTPS and one of `hosts`, no other value may hold
   an address, and every request, redirect or next page to another host or
-  over plain HTTP is refused before it is sent.
+  over plain HTTP is refused before it is sent. With encrypted settings the
+  exact set of hosts must also match the approval inside the key, including
+  when checking an earlier commit. [Confirm existing pipe hosts](../../../docs/encrypted-source-settings.md#confirm-custom-pipe-hosts)
+  on the first migration. A host change requires a new key approval.
 - **Checking a draft.** With `ANALYTICS_CLIENT_REPO` set, the startable job
   `source_check` takes a commit or branch (`ref`) and the pipe's `name`, and
   loads at most 1,000 rows per resource within 10 minutes into

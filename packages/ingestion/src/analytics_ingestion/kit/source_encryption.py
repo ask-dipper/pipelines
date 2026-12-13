@@ -31,15 +31,17 @@ def encryption_contract() -> dict[str, object]:
         "rsa_bits": list(KEY_BITS),
         "protected": HEADER,
         "max_payload_bytes": MAX_PAYLOAD,
+        "pipe_hosts": "required-for-client-pipes",
     }
 
 
 class Payload(BaseModel):
-    """The filename is authenticated with the settings to prevent file swaps."""
+    """Authenticate the name and, for a custom pipe, its confirmed destinations."""
 
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
     file: str
     settings: dict[str, object] = Field(repr=False)
+    pipe_hosts: list[str] | None = Field(default=None, min_length=1, repr=False)
 
 
 def private_key(path: Path, folder: Path) -> RSAKey:
@@ -65,7 +67,7 @@ def private_key(path: Path, folder: Path) -> RSAKey:
         ) from None
 
 
-def _open(file: str, compact: str, key: RSAKey) -> dict[str, object]:
+def _open(file: str, compact: str, key: RSAKey) -> Payload:
     try:
         message = jwe.decrypt_compact(compact, key, algorithms=ALGORITHMS)
         if (
@@ -77,7 +79,7 @@ def _open(file: str, compact: str, key: RSAKey) -> dict[str, object]:
         payload = Payload.model_validate_json(message.plaintext)
         if payload.file != file:
             raise ValueError
-        return payload.settings
+        return payload
     except (JoseError, InvalidTag, ValueError, TypeError, KeyError, OverflowError):
         raise ValueError(f"{file}: cannot authenticate encrypted settings") from None
 
@@ -93,7 +95,7 @@ def _object(path: Path) -> dict[str, object]:
         raise ValueError(f"{path} must contain a JSON object") from None
 
 
-def read_file(path: Path, key_path: str) -> dict[str, object]:
+def read_file(path: Path, key_path: str) -> Payload:
     """An encrypted directory never accepts cleartext, even with a missing key."""
     value = _object(path)
     public = path.parent / PUBLIC_KEY
@@ -101,7 +103,7 @@ def read_file(path: Path, key_path: str) -> dict[str, object]:
         if "$jwe" in value or public.exists() or public.is_symlink():
             raise ValueError(f"{path.name}: encrypted settings require {KEY_PATH}")
         # Operators may also mount plain JSON directly from their secret manager.
-        return value
+        return Payload(file=path.name, settings=value)
     if "$jwe" not in value:
         raise ValueError(f"{path.name}: encrypted settings required")
     key = private_key(Path(key_path), path.parent)
@@ -125,7 +127,7 @@ def check_marker(public: Path, key: RSAKey) -> None:
         raise ValueError(f"{PUBLIC_KEY} must match {KEY_PATH}") from None
 
 
-def unseal(file: str, value: dict[str, object], key: RSAKey) -> dict[str, object]:
+def unseal(file: str, value: dict[str, object], key: RSAKey) -> Payload:
     """Read exactly one encrypted object, including during offline verification."""
     compact = value.get("$jwe")
     if len(value) != 1 or not isinstance(compact, str):
@@ -133,6 +135,6 @@ def unseal(file: str, value: dict[str, object], key: RSAKey) -> dict[str, object
     return _open(file, compact, key)
 
 
-def read_staged(path: Path, key: RSAKey) -> dict[str, object]:
+def read_staged(path: Path, key: RSAKey) -> Payload:
     """Verify a complete file before the offline tool publishes its marker."""
     return unseal(path.name, _object(path), key)

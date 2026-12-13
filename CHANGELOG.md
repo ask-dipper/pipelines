@@ -14,6 +14,11 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Breaking: encrypted custom pipe credentials require the confirmed hosts
+  for both checks and loads. Upgrade step: [prepare a separate copy with
+  each pipe's approved hosts](docs/encrypted-source-settings.md#confirm-custom-pipe-hosts)
+  and pin the matching writer and contract. Library keys keep their format.
+
 - Google Ads, Meta Ads, TikTok Ads, Klaviyo and VeraCore mask echoed
   credentials in their error messages. Upgrade step: none.
 - Pipe previews mask credentials echoed in sample values. Upgrade step: none.
