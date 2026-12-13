@@ -166,6 +166,20 @@ def read_days(
     return WindowRead(read(days), ceiling)
 
 
+def day_source(
+    name: str,
+    tables: tuple[Table, ...],
+    read: Callable[[Mapping[str, str], tuple[date, date]], DltSource],
+    time_zone: str,
+) -> WindowedSource:
+    """Adapt a reader of inclusive calendar days to the UTC window interface."""
+
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
+        return read_days(lambda days: read(env, days), start, end, time_zone)
+
+    return WindowedSource(name, tables, window)
+
+
 def _coverage_metadata(opened: DltSource | WindowRead, end: datetime) -> Metadata:
     if not isinstance(opened, WindowRead):
         return {}
