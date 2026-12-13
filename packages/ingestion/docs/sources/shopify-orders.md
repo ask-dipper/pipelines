@@ -116,7 +116,8 @@ reach the selection's limit fails the load, since its rows would be wrong.
 
 | Module | Responsibility |
 | --- | --- |
-| `model` | Table and column declarations, and source order to rows |
+| `model` | Raw tables, columns and field readers |
+| `order_parse` | `parse_order` checks completeness and assembles the order and its nested rows |
 | `retail_location` | The order's retail location columns |
 | `queries` | Pinned 2026-10 selections and page sizes |
 | `order_extras`, `order_extras_fields`, `fulfillment_fields`, `field_specs` | Each page's fulfillment, metafield and attribution reads, and their columns |
