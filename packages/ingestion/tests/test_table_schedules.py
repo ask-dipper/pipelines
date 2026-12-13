@@ -107,7 +107,9 @@ def test_prune_weekly_routes_pruning_snapshots_to_weekly_audit(
 ) -> None:
     """A ``prunes`` rule puts any ``Table.prunes`` snapshot onto the weekly
     audit without listing its name statically (#341)."""
-    pruner = Table("events_keys", ("id",), None, "Pruner.", prunes="events")
+    pruner = Table(
+        "events_keys", TABLES[0].primary_key, None, "Pruner.", prunes="events"
+    )
     recorder = Recorder((TABLES[0], pruner))
     source = WindowedSource(NAME, recorder.tables, recorder.read)
     slots = table_slots(source, (Reads(prunes, "weekly"),))

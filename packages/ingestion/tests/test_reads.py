@@ -38,7 +38,9 @@ from tests.test_partitioned import (
     ticked,
 )
 
-KEYS = Table("events_keys", ("id",), None, "Every event's key.", prunes="events")
+KEYS = Table(
+    "events_keys", TABLES[0].primary_key, None, "Every event's key.", prunes="events"
+)
 SOURCE = WindowedSource(NAME, (*TABLES, SNAPSHOT, KEYS), Recorder().read)
 
 
