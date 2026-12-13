@@ -142,6 +142,7 @@ def test_a_drop_deletes_one_tabs_table_and_forgets_its_asset(
 
 
 @pytest.mark.parametrize("reload_products", ["none", "current", "before_fix"])
+@pytest.mark.usefixtures("schema_renames")
 def test_drop_after_migration_deletes_a_table_that_never_reloaded(
     tmp_path: Path,
     throttled_adapter: ThrottledAdapter,

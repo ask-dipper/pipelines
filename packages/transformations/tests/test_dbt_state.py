@@ -8,6 +8,7 @@ from pathlib import Path
 import dagster as dg
 import duckdb
 import pytest
+from analytics_client_config.run_tags import AFTER_LOADS
 
 from analytics_transformations import dbt_state
 from analytics_transformations.dbt_runs import (
@@ -480,9 +481,7 @@ def test_a_dataset_without_a_load_log_rebuilds_its_tables(tmp_path: Path) -> Non
     assert _marked_tables(database) == {FROM_NOTHING}
 
 
-@pytest.mark.parametrize(
-    ("tags", "left"), [({dbt_build.AFTER_LOADS: "a_load"}, 2), ({}, 0)]
-)
+@pytest.mark.parametrize(("tags", "left"), [({AFTER_LOADS: "a_load"}, 2), ({}, 0)])
 def test_only_a_run_with_the_sensors_tag_leaves_tables(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tags: dict[str, str], left: int
 ) -> None:

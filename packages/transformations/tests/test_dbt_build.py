@@ -458,6 +458,7 @@ def test_build_leaves_out_toolkit_staging_whose_raw_file_is_missing(
     assert not [view for view in found if "klaviyo" in view]
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_build_fails_fast_when_legacy_schema_is_unmigrated(tmp_path: Path) -> None:
     _write_loaded(tmp_path / "warehouse.duckdb")
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as con:
@@ -467,6 +468,7 @@ def test_build_fails_fast_when_legacy_schema_is_unmigrated(tmp_path: Path) -> No
         _ = module.build(dbt_env(tmp_path))
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_build_fails_fast_when_local_connection_file_is_unmigrated(
     tmp_path: Path,
 ) -> None:

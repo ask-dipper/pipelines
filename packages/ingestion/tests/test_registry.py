@@ -15,11 +15,11 @@ from analytics_client_config import (
     Windowed,
     parse,
 )
+from analytics_client_config.run_tags import DATASET
 from analytics_client_config.sources import SourceRegistry, windowed_source
 from dlt.extract.source import DltSource
 
 from analytics_ingestion.defs.sources import build_definitions
-from analytics_ingestion.kit.dagster import DATASET
 from analytics_ingestion.kit.settings_file import SettingsFile
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.registry import (

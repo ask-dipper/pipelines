@@ -4,21 +4,19 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
 import dagster as dg
 import dlt
 import pytest
-from analytics_client_config import (
-    MIGRATION_STATUS_VARIABLE,
-    SourceRegistry,
-    migrations,
-    parse,
+from analytics_client_config import MIGRATION_STATUS_VARIABLE, parse
+from analytics_client_config.run_tags import (
+    EXCLUSIVE_RESOURCE,
+    FINGERPRINT_TAG,
+    STARTABLE,
+    WORK_LANE,
 )
-from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
-from analytics_client_config.sources import windowed_source
 
 from analytics_ingestion.client import client_config
 from analytics_ingestion.declared_columns import DECLARED
@@ -116,6 +114,7 @@ def _added(result: dg.ExecuteInProcessResult) -> dict[str, list[str]]:
     return cast(dict[str, list[str]], report(result)["added"])
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_one_run_migrates_then_adds_declared_columns(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -165,21 +164,15 @@ def test_a_source_never_loaded_gets_nothing(
     assert not target(env, "shopify_orders").duckdb_path.exists()
 
 
-def test_new_connection_connector_without_upgrade_steps_has_no_fingerprint(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    example = replace(
-        windowed_source("example", "daily", "First day."), takes_connections=True
-    )
-    registry = SourceRegistry.from_declarations([example])
-    monkeypatch.setattr(migrations, "DEFAULT_REGISTRY", registry)
+def test_inferred_connection_without_a_rename_has_no_upgrade() -> None:
     config = parse(
         "version: 1\nclient: example\nreporting_time_zone: UTC\nwarehouse: ducklake\n"
-        "sources:\n  example:\n    store: {history_start: 2025-01-01}\n",
-        registry=registry,
+        "sources:\n  google_sheets:\n    store:\n"
+        "      tables: {items: {spreadsheet_id: s, tab_id: 0}}\n"
     )
-    (source,) = config.sources.enabled
-    assert module.fingerprint(config, source) is None
+    assert module.fingerprint(config, "google_sheets.store") is None
+    assert not module.build_definitions(config).jobs
+    assert not module.build_definitions(config).sensors
 
 
 def test_a_connection_gets_its_source_s_declared_columns(
@@ -203,7 +196,7 @@ def test_a_connection_gets_its_source_s_declared_columns(
         tick = sensor.evaluate_tick(dg.build_sensor_context(instance=instance))
     [request] = tick.run_requests or []
     assert request.tags[EXCLUSIVE_RESOURCE] == "veracore-a"
-    assert request.tags[module.FINGERPRINT_TAG].startswith("veracore.a:")
+    assert request.tags[FINGERPRINT_TAG].startswith("veracore.a:")
 
 
 def test_run_refuses_unlisted_and_stepless_sources(
@@ -225,6 +218,7 @@ def test_run_refuses_unlisted_and_stepless_sources(
     }
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_an_untagged_run_takes_its_sources_tag_or_waits_for_its_load(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -249,6 +243,7 @@ def test_an_untagged_run_takes_its_sources_tag_or_waits_for_its_load(
     assert "retail_location_id" in _orders_columns(database)
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_a_migration_conflict_fails_without_retry_and_adds_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -269,14 +264,14 @@ def test_a_run_queued_for_other_work_changes_nothing(
     env = _environment(tmp_path, monkeypatch)
     database = _older_orders(env)
     tags = _resource(env, "shopify_orders")
-    stale = {**tags, module.FINGERPRINT_TAG: "shopify_orders:stale"}
+    stale = {**tags, FINGERPRINT_TAG: "shopify_orders:stale"}
     current = module.fingerprint(client_config(), "shopify_orders")
 
     message = _failure(_execute("shopify_orders", stale))
 
     assert "changed since this run was asked for" in message
     assert "retail_location_id" not in _orders_columns(database)
-    asked = {**tags, module.FINGERPRINT_TAG: f"shopify_orders:{current}"}
+    asked = {**tags, FINGERPRINT_TAG: f"shopify_orders:{current}"}
     assert _execute("shopify_orders", asked).success
 
 
@@ -295,7 +290,7 @@ FPS = {"shopify_orders": "aaa", "klaviyo": "bbb"}
 
 def _requested(decision: module.Decision) -> dict[str, str | None]:
     return {
-        request.tags[module.FINGERPRINT_TAG].split(":")[0]: request.run_key
+        request.tags[FINGERPRINT_TAG].split(":")[0]: request.run_key
         for request in decision.requests
     }
 
@@ -368,6 +363,7 @@ def test_a_fingerprint_changes_with_a_declared_column() -> None:
     assert module.columns_fingerprint(dict(DECLARED["shopify_orders"])) == before
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_a_fingerprint_changes_with_a_declared_rename(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -416,14 +412,13 @@ def test_a_first_tick_asks_with_the_source_s_resource_tag(
         )
 
     requests = {
-        r.tags[module.FINGERPRINT_TAG].split(":")[0]: r
-        for r in result.run_requests or []
+        r.tags[FINGERPRINT_TAG].split(":")[0]: r for r in result.run_requests or []
     }
     assert set(requests) == {"shopify_orders", "klaviyo"}
     orders = requests["shopify_orders"]
     assert orders.tags[EXCLUSIVE_RESOURCE] == orders_load.tags[EXCLUSIVE_RESOURCE]
     for source, request in requests.items():
-        assert request.tags[module.FINGERPRINT_TAG] == (
+        assert request.tags[FINGERPRINT_TAG] == (
             f"{source}:{module.fingerprint(config, source)}"
         )
     # Nothing ran yet, so a restart asks again under the same keys.
@@ -468,6 +463,7 @@ def test_definitions_omit_job_and_sensor_without_a_step(
     assert list(loaded.sensors or []) == []
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_sensor_tick_publishes_pending_status(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

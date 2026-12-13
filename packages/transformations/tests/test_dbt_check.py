@@ -378,6 +378,7 @@ def test_check_fails_when_skips_leave_zero_nodes_to_build(tmp_path: Path) -> Non
     assert isinstance(models, dg.JsonMetadataValue) and models.data
 
 
+@pytest.mark.usefixtures("schema_renames")
 def test_check_fails_fast_on_unmigrated_legacy_schema(tmp_path: Path) -> None:
     repo = toolkit_repository(tmp_path)
     _write_loaded(tmp_path / "warehouse.duckdb")

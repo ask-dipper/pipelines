@@ -16,11 +16,7 @@ from analytics_client_config.schema import (
     schedule_schema,
     text_schema,
 )
-from analytics_client_config.sources import (
-    LEGACY_CONNECTION_SCHEMA,
-    SAMPLE_WINDOW,
-    SourceDeclaration,
-)
+from analytics_client_config.sources import SAMPLE_WINDOW, SourceDeclaration
 from analytics_client_config.tables import SqlTable, sql_table
 
 # An identifier as written unquoted, which Snowflake reads uppercase.
@@ -86,7 +82,6 @@ SOURCE = SourceDeclaration(
     schema=_schema,
     takes_connections=True,
     windowed=True,
-    legacy_raw_schemas=(LEGACY_CONNECTION_SCHEMA,),
     sample={
         "heap": {
             "database": "HEAP_SHARE",

@@ -17,8 +17,6 @@ from pathlib import Path
 from typing import Literal, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import yaml
-
 from analytics_client_config.connections import connections
 from analytics_client_config.environments import ENVIRONMENTS, RUNTIME_ENVIRONMENTS
 from analytics_client_config.lanes import CADENCES, FASTEST, Cadence, Lane
@@ -30,7 +28,6 @@ from analytics_client_config.legacy_state import (
     write_pending_status,
 )
 from analytics_client_config.migrations import (
-    MIGRATION_UNIFY_RAW_SCHEMAS,
     SchemaRename,
     migration_fingerprint,
     raw_dataset_name,
@@ -70,10 +67,22 @@ from analytics_client_config.tables import (
     SqlTable,
     SqlWindowedTable,
 )
+from analytics_client_config.yaml_loader import read_yaml
 
 CONFIG_VARIABLE = "ANALYTICS_CLIENT_CONFIG"
 DEFAULT_PATH = Path("/etc/analytics/client.yaml")
 VERSION = 1
+ROOT_SETTINGS = (
+    "version",
+    "client",
+    "reporting_time_zone",
+    "warehouse",
+    "sources",
+    "alerts",
+    "dbt",
+    "ducklake",
+    "pipes",
+)
 
 Warehouse = Literal["ducklake", "snowflake"]
 WAREHOUSES: tuple[Warehouse, ...] = ("ducklake", "snowflake")
@@ -88,15 +97,6 @@ LANES = DEFAULT_REGISTRY.lanes
 HISTORY_TRIM_SOURCES = DEFAULT_REGISTRY.history_trim_sources
 WEEKLY_AUDIT_SOURCES = DEFAULT_REGISTRY.weekly_audit_sources
 SAMPLE_SOURCES = DEFAULT_REGISTRY.samples
-
-
-class _ConfigLoader(yaml.SafeLoader):
-    """Leave dates as text so field readers name malformed dates in errors."""
-
-
-_ConfigLoader.add_constructor(
-    "tag:yaml.org,2002:timestamp", _ConfigLoader.construct_scalar
-)
 
 
 @dataclass(frozen=True)
@@ -174,7 +174,12 @@ def _sources(reader: Reader, registry: SourceRegistry) -> Sources:
     for name, declaration in registry.declarations.items():
         if declaration.takes_connections:
             found = connections(
-                reader.child(name), declaration.read, declaration.flat_settings
+                reader.child(name),
+                declaration.read,
+                cast(
+                    Mapping[str, object],
+                    registry.blocks[declaration.block_path]["properties"],
+                ),
             )
             if declaration.check_connections is not None:
                 declaration.check_connections(reader.child(name), found)
@@ -193,46 +198,15 @@ def parse(
     registry: SourceRegistry = DEFAULT_REGISTRY,
 ) -> ClientConfig:
     """Parse configuration text; ``origin`` names it in errors."""
-    return _parse(text, origin, None, registry)
-
-
-def accepted_settings(
-    text: str, *, registry: SourceRegistry = DEFAULT_REGISTRY
-) -> dict[str, tuple[str, ...]]:
-    """The settings each mapping of this valid client.yaml accepts, by the
-    mapping's path; the file itself is ``""``. It lists what the parser
-    allows there, whether or not the file sets it."""
-    accepted: dict[str, tuple[str, ...]] = {}
-    _ = _parse(text, "client.yaml", accepted, registry)
-    return accepted
-
-
-def _parse(
-    text: str,
-    origin: str,
-    accepted: dict[str, tuple[str, ...]] | None,
-    registry: SourceRegistry,
-) -> ClientConfig:
-    try:
-        document = cast(object, yaml.load(text, Loader=_ConfigLoader))
-    except yaml.YAMLError:
-        raise ConfigError(f"{origin}: file is not valid YAML") from None
-    root = Reader(origin, "", document, accepted)
-    root.only(
-        "version",
-        "client",
-        "reporting_time_zone",
-        "warehouse",
-        "sources",
-        "alerts",
-        "dbt",
-        "ducklake",
-        "pipes",
-    )
-    if root.raw("version") != VERSION:
+    root = Reader(origin, "", read_yaml(text, origin))
+    root.only(*ROOT_SETTINGS)
+    version = root.raw("version")
+    if type(version) is not int or version != VERSION:
         raise root.error(f"must be {VERSION}", "version")
     zone = root.text("reporting_time_zone")
     try:
+        if zone != "UTC" and ("/" not in zone or zone.startswith(("posix/", "right/"))):
+            raise ValueError
         _ = ZoneInfo(zone)
     except (ZoneInfoNotFoundError, ValueError):
         raise root.error("must be an IANA time zone", "reporting_time_zone") from None
@@ -292,7 +266,6 @@ __all__ = [
     "HISTORY_TRIM_SOURCES",
     "LANES",
     "MIGRATION_STATUS_VARIABLE",
-    "MIGRATION_UNIFY_RAW_SCHEMAS",
     "RUNTIME_ENVIRONMENTS",
     "SAMPLE_SOURCES",
     "SOURCE_NAMES",
@@ -322,7 +295,6 @@ __all__ = [
     "SqlWindowedTable",
     "Warehouse",
     "Windowed",
-    "accepted_settings",
     "allowed_audit_slots",
     "config_path",
     "load",

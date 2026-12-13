@@ -15,10 +15,7 @@ from analytics_client_config.schema import (
     schedule_schema,
     text_schema,
 )
-from analytics_client_config.sources import (
-    LEGACY_CONNECTION_SCHEMA,
-    SourceDeclaration,
-)
+from analytics_client_config.sources import SourceDeclaration
 
 _RANGE = r"[A-Z]{1,3}:[A-Z]{1,3}"
 _SPREADSHEET = r"[A-Za-z0-9_-]+"
@@ -194,8 +191,6 @@ SOURCE = SourceDeclaration(
     schema=_schema,
     check_connections=distinct_table_names,
     takes_connections=True,
-    legacy_raw_schemas=(LEGACY_CONNECTION_SCHEMA,),
-    flat_settings=("tables", "schedule"),
     sample={
         "catalog": {
             "tables": {

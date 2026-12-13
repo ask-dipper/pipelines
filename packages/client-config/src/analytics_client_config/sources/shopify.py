@@ -1,6 +1,6 @@
 """Shopify connector source declarations for client.yaml."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date
 from typing import cast
 
@@ -14,7 +14,6 @@ from analytics_client_config.schema import (
     text_schema,
 )
 from analytics_client_config.sources import (
-    MIGRATION_UNIFY_RAW_SCHEMAS,
     SAMPLE_WINDOW,
     SourceDeclaration,
     refreshed_source,
@@ -47,13 +46,15 @@ _METAFIELD: Schema = {
 
 
 def _metafields(reader: Reader) -> frozenset[tuple[str, str]]:
-    value: object = reader.raw("approved_metafields") or []
+    value = reader.raw("approved_metafields")
+    if value is None:
+        return frozenset()
     if not isinstance(value, list):
         raise reader.error("must be a list", "approved_metafields")
     pairs: set[tuple[str, str]] = set()
     for index, item in enumerate(cast(list[object], value)):
         path = ".".join(filter(None, (reader.path, "approved_metafields")))
-        entry = Reader(reader.origin, f"{path}[{index}]", item, reader.accepted)
+        entry = Reader(reader.origin, f"{path}[{index}]", item)
         entry.only("namespace", "key")
         namespace, key = entry.text("namespace"), entry.text("key")
         if "*" in namespace or "*" in key:
@@ -138,28 +139,18 @@ INVENTORY_HISTORY = report_source(
 )
 
 
-def _legacy[T](declaration: SourceDeclaration[T]) -> SourceDeclaration[T]:
-    return replace(
-        declaration,
-        legacy_raw_schemas=((MIGRATION_UNIFY_RAW_SCHEMAS, f"{declaration.name}_raw"),),
-    )
-
-
-SOURCES: tuple[SourceDeclaration[object], ...] = tuple(
-    _legacy(source)
-    for source in (
-        ORDERS,
-        CUSTOMERS,
-        PRODUCTS,
-        INVENTORY,
-        DISCOUNTS,
-        SESSIONS,
-        LANDING_PAGES,
-        COSTS,
-        GIFT_CARDS,
-        STORE_CREDIT_SUMMARIES,
-        STORE_CREDIT_TRANSACTIONS,
-        SUBSCRIPTIONS,
-        INVENTORY_HISTORY,
-    )
+SOURCES: tuple[SourceDeclaration[object], ...] = (
+    ORDERS,
+    CUSTOMERS,
+    PRODUCTS,
+    INVENTORY,
+    DISCOUNTS,
+    SESSIONS,
+    LANDING_PAGES,
+    COSTS,
+    GIFT_CARDS,
+    STORE_CREDIT_SUMMARIES,
+    STORE_CREDIT_TRANSACTIONS,
+    SUBSCRIPTIONS,
+    INVENTORY_HISTORY,
 )

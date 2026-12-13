@@ -15,11 +15,12 @@ from analytics_client_config import (
     DEFAULT_REGISTRY,
     FASTEST,
     LANES,
+    SAMPLE_SOURCES,
+    SOURCE_NAMES,
     ConfigError,
     parse,
 )
 from tests.test_config import MINIMAL
-from tests.test_contract import EXAMPLE, settings
 from tests.test_windowed_sources import WINDOWED
 
 BLOCKS = DEFAULT_REGISTRY.blocks
@@ -54,13 +55,6 @@ EXTENSIV = {
 CONNECTIONS = CONNECTION_SOURCES
 
 
-class _TextDates(yaml.SafeLoader):
-    """Leaves dates as text, as client.yaml's own reader does."""
-
-
-_TextDates.add_constructor("tag:yaml.org,2002:timestamp", _TextDates.construct_scalar)
-
-
 def _file(path: str, block: Block) -> str:
     """client.yaml holding ``block`` at ``path``."""
     if path == "pipes.<pipe>":
@@ -90,26 +84,23 @@ def _valid(path: str, block: Block) -> bool:
 
 
 def test_every_source_has_a_block_schema() -> None:
-    names = {
-        path
-        for path in settings()
-        if path.startswith("sources.") and path.count(".") == 1
-    }
+    names = {f"sources.{name}" for name in SOURCE_NAMES}
     names |= {f"sources.{source}.<connection>" for source in CONNECTIONS}
     names |= {"pipes.<pipe>"}
     assert set(BLOCKS) == names - {f"sources.{source}" for source in CONNECTIONS}
 
 
 def test_each_schema_names_the_settings_the_parser_accepts() -> None:
-    accepted = settings()
     for path, schema in BLOCKS.items():
         properties = cast(dict[str, object], schema["properties"])
-        assert set(properties) == set(accepted[path]), path
+        with pytest.raises(ConfigError, match="is not a setting") as error:
+            _ = parse(_file(path, {"unknown_setting": True}))
+        allowed = str(error.value).split("expected one of ")[-1].split(", ")
+        assert set(properties) == set(allowed), path
 
 
 def test_the_example_blocks_are_valid() -> None:
-    document = cast(dict[str, dict[str, Block]], yaml.load(EXAMPLE, Loader=_TextDates))
-    for name, block in document["sources"].items():
+    for name, block in cast(Mapping[str, Block], SAMPLE_SOURCES).items():
         if name in CONNECTIONS:
             for connection in cast(dict[str, Block], block).values():
                 assert _valid(f"sources.{name}.<connection>", connection)

@@ -7,6 +7,13 @@ from dataclasses import dataclass
 
 from analytics_client_config.reader import Reader
 
+PLATFORM_SETTINGS = {
+    "alerts": ("slack",),
+    "alerts.slack": ("dagster_url",),
+    "dbt": ("build_after_loads",),
+    "ducklake": ("time_travel_days",),
+}
+
 _URL = re.compile(r"https?://[^\s]+")
 
 
@@ -46,16 +53,16 @@ DEFAULT_TIME_TRAVEL_DAYS = 7
 
 
 def alerts(reader: Reader) -> Alerts:
-    reader.only("slack")
+    reader.only(*PLATFORM_SETTINGS["alerts"])
     if not reader.has("slack"):
         return Alerts(None)
     slack = reader.child("slack")
-    slack.only("dagster_url")
+    slack.only(*PLATFORM_SETTINGS["alerts.slack"])
     return Alerts(SlackAlerts(slack.optional_text("dagster_url", _URL)))
 
 
 def dbt(reader: Reader) -> Dbt:
-    reader.only("build_after_loads")
+    reader.only(*PLATFORM_SETTINGS["dbt"])
     return Dbt(reader.boolean("build_after_loads", default=False))
 
 
@@ -63,7 +70,7 @@ def ducklake(parent: Reader, warehouse: str) -> DuckLakeSettings | None:
     """The ``ducklake`` block of ``parent``: its default on a DuckLake, and
     None on another warehouse, which may not set it."""
     reader = parent.child("ducklake")
-    reader.only("time_travel_days")
+    reader.only(*PLATFORM_SETTINGS["ducklake"])
     days = reader.integer("time_travel_days", DEFAULT_TIME_TRAVEL_DAYS, minimum=1)
     if warehouse == "ducklake":
         return DuckLakeSettings(days)

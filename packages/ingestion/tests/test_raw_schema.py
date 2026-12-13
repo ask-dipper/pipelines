@@ -15,7 +15,7 @@ after a deliberate change with:
 
 ``fixtures/raw_schema_names.json`` lists, for each source, the raw schema it
 writes, then every schema an earlier release wrote. Regenerating keeps the
-earlier names, and each must be a legacy schema the source declares
+earlier names. Each supported name needs a declared migration
 (ADR 0073), so a release can't rename a raw schema and leave the data a
 client already loaded behind under the old name.
 """
@@ -48,7 +48,7 @@ from tests.shopify_models import CONTRACTS
 SNAPSHOTS = Path(__file__).parent / "fixtures" / "raw_schema"
 # Each declared source's snapshot, for scripts/raw_columns.py.
 SNAPSHOT_INDEX = Path(__file__).parent / "fixtures" / "raw_schema_sources.json"
-# Each source's raw schema, then every schema an earlier release wrote.
+# Each source's raw schema, then the earlier names still supported.
 SCHEMA_NAMES = Path(__file__).parent / "fixtures" / "raw_schema_names.json"
 # A connection source names its schema after the connection; one stands for all.
 CONNECTION = "example"
@@ -116,7 +116,31 @@ def test_the_index_names_each_sources_snapshot() -> None:
     )
 
 
-def test_every_raw_schema_a_release_wrote_is_current_or_migrated() -> None:
+# ADR 0075 keeps the release record append-only. Only these exact source/name
+# pairs were retired with the pre-2.1 migration (#448).
+PRE_2_1 = {
+    "bigquery.example": "raw_example",
+    "google_sheets.example": "raw_example",
+    "loop_returns": "loop_return_headers_raw",
+    "shopify_costs": "shopify_costs_raw",
+    "shopify_customers": "shopify_customers_raw",
+    "shopify_discounts": "shopify_discounts_raw",
+    "shopify_gift_cards": "shopify_gift_cards_raw",
+    "shopify_inventory": "shopify_inventory_raw",
+    "shopify_inventory_history": "shopify_inventory_history_raw",
+    "shopify_landing_pages": "shopify_landing_pages_raw",
+    "shopify_orders": "shopify_orders_raw",
+    "shopify_products": "shopify_products_raw",
+    "shopify_sessions": "shopify_sessions_raw",
+    "shopify_store_credit_summaries": "shopify_store_credit_summaries_raw",
+    "shopify_store_credit_transactions": "shopify_store_credit_transactions_raw",
+    "shopify_subscriptions": "shopify_subscriptions_raw",
+    "snowflake.example": "raw_example",
+    "veracore.example": "raw_example",
+}
+
+
+def test_every_supported_raw_schema_is_current_or_migrated() -> None:
     sources = sorted(
         f"{source}.{CONNECTION}" if source in CONNECTION_SOURCES else source
         for source in SOURCE_NAMES
@@ -134,12 +158,16 @@ def test_every_raw_schema_a_release_wrote_is_current_or_migrated() -> None:
     assert {source: names[0] for source, names in recorded.items()} == {
         source: raw_dataset_name(source) for source in sources
     }, "A raw schema's name changed: rerun with UPDATE_RAW_SCHEMA_SNAPSHOT=1"
-    left_behind = {
-        source: sorted(set(names[1:]) - migrated)
-        for source, names in recorded.items()
-        if set(names[1:])
-        - (migrated := {rename.old_schema for rename in renames_for_source(source)})
-    }
+    left_behind: dict[str, list[str]] = {}
+    for source, names in recorded.items():
+        earlier = set(names[1:])
+        if source in PRE_2_1:
+            # Reusing a retired name would invalidate its exemption.
+            assert PRE_2_1[source] in earlier, source
+            earlier.remove(PRE_2_1[source])
+        migrated = {rename.old_schema for rename in renames_for_source(source)}
+        if missing := earlier - migrated:
+            left_behind[source] = sorted(missing)
     assert not left_behind, (
         "An earlier release wrote these raw schemas and nothing migrates them: "
         f"{left_behind}. Declare each in the source's legacy_raw_schemas "

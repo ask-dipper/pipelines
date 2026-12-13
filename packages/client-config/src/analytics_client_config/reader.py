@@ -15,19 +15,16 @@ class ConfigError(ValueError):
 
 
 class Reader:
-    """Reads one mapping and remembers its path for error messages. With
-    ``accepted``, it also records the settings each mapping allows."""
+    """Reads one mapping and remembers its path for error messages."""
 
     def __init__(
         self,
         origin: str,
         path: str,
         value: object,
-        accepted: dict[str, tuple[str, ...]] | None = None,
     ) -> None:
         self.origin = origin
         self.path = path
-        self.accepted = accepted
         if value is None:
             value = {}
         if not isinstance(value, dict):
@@ -49,10 +46,6 @@ class Reader:
         return ConfigError(f"{self.origin}: {where} {message}")
 
     def only(self, *allowed: str) -> None:
-        if self.accepted is not None:
-            known = self.accepted.get(self.path, ())
-            new = tuple(key for key in allowed if key not in known)
-            self.accepted[self.path] = known + new
         for key in self.values:
             if key not in allowed:
                 raise self.error(
@@ -71,7 +64,6 @@ class Reader:
             self.origin,
             ".".join(filter(None, (self.path, key))),
             self.raw(key),
-            self.accepted,
         )
 
     def text(self, key: str, pattern: re.Pattern[str] | None = None) -> str:

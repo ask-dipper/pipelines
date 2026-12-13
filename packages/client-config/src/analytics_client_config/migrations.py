@@ -12,17 +12,13 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from analytics_client_config.sources import (
-    DEFAULT_REGISTRY,
-    MIGRATION_UNIFY_RAW_SCHEMAS,
-)
+from analytics_client_config.sources import DEFAULT_REGISTRY
 
 if TYPE_CHECKING:
     from analytics_client_config import ClientConfig
     from analytics_client_config.sources import SourceRegistry
 
 __all__ = [
-    "MIGRATION_UNIFY_RAW_SCHEMAS",
     "SchemaRename",
     "migration_fingerprint",
     "raw_dataset_name",

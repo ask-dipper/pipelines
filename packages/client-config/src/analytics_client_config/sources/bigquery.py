@@ -16,11 +16,7 @@ from analytics_client_config.schema import (
     tables_schema,
     text_schema,
 )
-from analytics_client_config.sources import (
-    LEGACY_CONNECTION_SCHEMA,
-    SAMPLE_WINDOW,
-    SourceDeclaration,
-)
+from analytics_client_config.sources import SAMPLE_WINDOW, SourceDeclaration
 from analytics_client_config.tables import SqlTable, sql_table
 
 # Bare, as the parser names them in errors; the JSON Schema anchors them.
@@ -99,7 +95,6 @@ SOURCE = SourceDeclaration(
     takes_connections=True,
     windowed=True,
     weekly_audit=True,
-    legacy_raw_schemas=(LEGACY_CONNECTION_SCHEMA,),
     sample={
         "goodday": {
             "project": "source-project",

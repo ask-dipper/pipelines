@@ -8,14 +8,13 @@ from pathlib import Path
 import dagster as dg
 import pytest
 from analytics_client_config import raw_dataset_name
-from analytics_client_config.run_tags import STARTABLE
+from analytics_client_config.run_tags import DATASET, STARTABLE
 
 from analytics_ingestion.defs.google_sheets_tabs import JOB_NAME as SHEET_TABS
 from analytics_ingestion.defs.raw_look import JOB_NAME as RAW_LOOK
 from analytics_ingestion.defs.source_drop import JOB_NAME as SOURCE_DROP
 from analytics_ingestion.defs.source_history_trim import JOB_NAME as SOURCE_HISTORY_TRIM
 from analytics_ingestion.defs.source_table_drop import JOB_NAME as SOURCE_TABLE_DROP
-from analytics_ingestion.kit.dagster import DATASET
 from tests.test_contract import CONNECTIONS
 from tests.test_source_contract import load
 

@@ -18,6 +18,7 @@ from analytics_client_config import (
     CONNECTORS,
     SAMPLE_SOURCES,
     SOURCE_NAMES,
+    ConfigError,
     Refresh,
     SourceDeclaration,
     SourceRegistry,
@@ -182,3 +183,26 @@ def test_a_source_with_its_own_settings_type_needs_no_shared_edit() -> None:
     )
     assert config.sources.get(erp) == _Erp("acme", Refresh("daily"))
     assert registry.blocks["sources.erp"]["required"] == ["company"]
+
+
+def test_custom_windowed_parser_cannot_claim_history_trim() -> None:
+    source = analytics_client_config.DEFAULT_REGISTRY.declarations["loop_returns"]
+    with pytest.raises(ValueError, match="history_trim requires parse_windowed"):
+        _ = replace(source, history_trim=True)
+
+
+@pytest.mark.parametrize(
+    ("source", "key"),
+    [
+        ("bigquery", "project"),
+        ("snowflake", "database"),
+        ("veracore", "history_start"),
+        ("google_sheets", "tables"),
+        ("extensiv", "history_start"),
+    ],
+)
+def test_connection_requires_a_name(source: str, key: str) -> None:
+    with pytest.raises(
+        ConfigError, match=f"connection name, such as sources.{source}.<name>.{key}"
+    ):
+        _ = parse(MINIMAL + f"sources:\n  {source}:\n    {key}: value")

@@ -7,9 +7,7 @@ from pathlib import Path
 import dagster as dg
 import pytest
 from analytics_client_config import ClientConfig, Refresh
-
-from analytics_ingestion.bigquery.source_declaration import SOURCE as BIGQUERY
-from analytics_ingestion.kit.dagster import (
+from analytics_client_config.run_tags import (
     CADENCE_SETTING,
     DAILY_AUDIT_ROLE,
     REFRESH_ROLE,
@@ -17,6 +15,8 @@ from analytics_ingestion.kit.dagster import (
     TIME_SETTING,
     WEEKLY_AUDIT_ROLE,
 )
+
+from analytics_ingestion.bigquery.source_declaration import SOURCE as BIGQUERY
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.reads import Reads, Slots, prunes, table_slots

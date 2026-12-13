@@ -3,11 +3,7 @@
 from analytics_client_config.lanes import Lane
 from analytics_client_config.options import parse_windowed
 from analytics_client_config.schema import windowed_schema
-from analytics_client_config.sources import (
-    LEGACY_CONNECTION_SCHEMA,
-    SAMPLE_WINDOW,
-    SourceDeclaration,
-)
+from analytics_client_config.sources import SAMPLE_WINDOW, SourceDeclaration
 
 # A refresh faster than daily reads only the day's orders, warehouse orders,
 # packages and cancellations, five or so requests; offers, stock and the
@@ -26,8 +22,6 @@ SOURCE = SourceDeclaration(
         "receipts, in the reporting time zone.",
     ),
     takes_connections=True,
-    legacy_raw_schemas=(LEGACY_CONNECTION_SCHEMA,),
-    flat_settings=("history_start", "schedule"),
     windowed=True,
     sample={"oms": SAMPLE_WINDOW},
 )

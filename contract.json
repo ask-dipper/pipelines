@@ -11640,12 +11640,37 @@
         "at",
         "audits"
       ],
+      "sources.bigquery.<connection>.schedule.audits": [
+        "daily",
+        "weekly"
+      ],
+      "sources.bigquery.<connection>.schedule.audits.daily": [
+        "at"
+      ],
+      "sources.bigquery.<connection>.schedule.audits.weekly": [
+        "at"
+      ],
       "sources.bigquery.<connection>.tables.<table>": [
         "window_column",
         "primary_key",
         "prune_deletes",
         "keep_history",
         "schedule"
+      ],
+      "sources.bigquery.<connection>.tables.<table>.schedule": [
+        "refresh",
+        "at",
+        "audits"
+      ],
+      "sources.bigquery.<connection>.tables.<table>.schedule.audits": [
+        "daily",
+        "weekly"
+      ],
+      "sources.bigquery.<connection>.tables.<table>.schedule.audits.daily": [
+        "at"
+      ],
+      "sources.bigquery.<connection>.tables.<table>.schedule.audits.weekly": [
+        "at"
       ],
       "sources.extensiv.<connection>": [
         "customer_id",
@@ -11708,13 +11733,17 @@
       "sources.google_sheets.<connection>.tables.<table>": [
         "spreadsheet_id",
         "tab_id",
-        "daily_snapshots",
-        "schedule",
         "header_aliases",
         "header_row",
         "data_start_row",
         "column_range",
-        "exclude_columns"
+        "exclude_columns",
+        "daily_snapshots",
+        "schedule"
+      ],
+      "sources.google_sheets.<connection>.tables.<table>.schedule": [
+        "refresh",
+        "at"
       ],
       "sources.gorgias": [
         "history_start",
@@ -11747,6 +11776,9 @@
       "sources.impact_radius.schedule.audits.daily": [
         "at"
       ],
+      "sources.impact_radius.schedule.audits.weekly": [
+        "at"
+      ],
       "sources.klaviyo": [
         "history_start",
         "schedule"
@@ -11759,6 +11791,9 @@
       "sources.klaviyo.schedule.audits": [
         "daily",
         "weekly"
+      ],
+      "sources.klaviyo.schedule.audits.daily": [
+        "at"
       ],
       "sources.klaviyo.schedule.audits.weekly": [
         "at"
@@ -11787,6 +11822,12 @@
         "refresh",
         "at",
         "audits"
+      ],
+      "sources.meta_ads_breakdowns.schedule.audits": [
+        "weekly"
+      ],
+      "sources.meta_ads_breakdowns.schedule.audits.weekly": [
+        "at"
       ],
       "sources.meta_ads_hourly": [
         "history_start",
@@ -11832,6 +11873,9 @@
         "weekly"
       ],
       "sources.meta_ads_objects.schedule.audits.daily": [
+        "at"
+      ],
+      "sources.meta_ads_objects.schedule.audits.weekly": [
         "at"
       ],
       "sources.northbeam": [
@@ -11895,6 +11939,12 @@
         "at",
         "audits"
       ],
+      "sources.roster.schedule.audits": [
+        "daily"
+      ],
+      "sources.roster.schedule.audits.daily": [
+        "at"
+      ],
       "sources.shopify_costs": [
         "history_start",
         "schedule"
@@ -11932,6 +11982,9 @@
       "sources.shopify_customers.schedule.audits.daily": [
         "at"
       ],
+      "sources.shopify_customers.schedule.audits.weekly": [
+        "at"
+      ],
       "sources.shopify_discounts": [
         "history_start",
         "schedule"
@@ -11946,6 +11999,9 @@
         "weekly"
       ],
       "sources.shopify_discounts.schedule.audits.daily": [
+        "at"
+      ],
+      "sources.shopify_discounts.schedule.audits.weekly": [
         "at"
       ],
       "sources.shopify_gift_cards": [
@@ -12003,6 +12059,9 @@
         "weekly"
       ],
       "sources.shopify_orders.schedule.audits.daily": [
+        "at"
+      ],
+      "sources.shopify_orders.schedule.audits.weekly": [
         "at"
       ],
       "sources.shopify_products": [
@@ -12100,6 +12159,12 @@
         "refresh",
         "at",
         "audits"
+      ],
+      "sources.veracore.<connection>.schedule.audits": [
+        "daily"
+      ],
+      "sources.veracore.<connection>.schedule.audits.daily": [
+        "at"
       ]
     },
     "blocks": {

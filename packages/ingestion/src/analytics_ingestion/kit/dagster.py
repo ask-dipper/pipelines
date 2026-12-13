@@ -26,15 +26,22 @@ import zlib
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
-from typing import Literal
 
 import dagster as dg
 from analytics_client_config import LANES, AuditSlot, Cadence, Refresh
 from analytics_client_config.lanes import in_lane
 from analytics_client_config.run_tags import (
+    CADENCE_SETTING,
+    CADENCES_ALLOWED,
+    DAILY_AUDIT_ROLE,
+    DATASET,
     EXCLUSIVE_RESOURCE,
     LOADS_RAW,
+    REFRESH_ROLE,
+    SCHEDULE_ROLE,
     STARTABLE,
+    TIME_SETTING,
+    WEEKLY_AUDIT_ROLE,
     WORK_LANE,
 )
 from dagster._core.definitions.run_request import InstigatorType
@@ -55,25 +62,6 @@ from analytics_ingestion.kit.source_encryption import KEY_PATH, PUBLIC_KEY
 
 # Run monitoring stops a run that outlives its bounded reads and load.
 DEFAULT_MAX_RUNTIME = timedelta(hours=1)
-# Names the dataset a startable load's rows land in, so a tool such as Dipper
-# can say where a source's data goes. A name only, never where the warehouse is
-# or how to sign in to it.
-DATASET = "analytics/dataset"
-# Tags on a schedule whose cadence client.yaml sets, so a tool such as Dipper
-# can change it: the setting's path, and the cadences the source's lane allows,
-# fastest first and separated by spaces.
-CADENCE_SETTING = "analytics/cadence-setting"
-CADENCES_ALLOWED = "analytics/cadences"
-# Role a schedule plays for its job (ADR 0077): live refresh vs queued daily
-# or weekly audit.
-SCHEDULE_ROLE = "analytics/schedule-role"
-ScheduleRole = Literal["refresh", "daily_audit", "weekly_audit"]
-REFRESH_ROLE: ScheduleRole = "refresh"
-DAILY_AUDIT_ROLE: ScheduleRole = "daily_audit"
-WEEKLY_AUDIT_ROLE: ScheduleRole = "weekly_audit"
-# The path of the setting that names a daily or weekly run's time of day, on
-# both refresh and audit schedules (ADR 0063, ADR 0077).
-TIME_SETTING = "analytics/time-setting"
 # The hour, in the reporting time zone, of each kind of daily or weekly run:
 # background runs early, and refreshes once the sources have settled the day
 # before.

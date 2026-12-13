@@ -83,7 +83,6 @@ SOURCE = SourceDeclaration(
     schema=_schema,
     takes_connections=True,
     windowed=True,
-    flat_settings=_SETTINGS,
     sample={
         "east": {
             "customer_id": "12",
