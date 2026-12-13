@@ -9,7 +9,9 @@ A source is orchestrator-agnostic. Its module returns a
 `kit.windowed.WindowedSource`: a manifest of `Table`s and
 `read(env, start, end)`, dlt resources for that window, usually one
 `rest_api` config. Anyone runs it with `kit.windowed.load(source, env,
-(start, end), tables)`. The source imports no Dagster, keeps no cursor,
+(start, end), tables)`. Both bounds must have a time zone. The loader
+converts them to UTC before comparing them, calling `read` and recording
+the window. The source imports no Dagster, keeps no cursor,
 lookback or reconciliation, and takes client settings as arguments;
 `tests/test_source_boundary.py` checks every package under
 `analytics_ingestion` for Dagster imports, so a new source is covered

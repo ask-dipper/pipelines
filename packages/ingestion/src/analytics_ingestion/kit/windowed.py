@@ -1,7 +1,7 @@
 """The orchestrator-agnostic interface of a source (ADR 0058).
 
 A source is a ``WindowedSource``: a manifest of the tables it can load and
-one entry point, ``load(source, env, start, end, tables)``. Nothing here
+one entry point, ``load(source, env, (start, end), tables)``. Nothing here
 knows about Dagster or any other scheduler; whoever calls ``load`` decides
 which tables, which window and when.
 
@@ -229,6 +229,19 @@ def read_facts(metadata: Metadata) -> Metadata:
     return facts
 
 
+def _utc_window(
+    source: str, window: tuple[datetime, datetime]
+) -> tuple[datetime, datetime]:
+    """Compare instants, even when a clock change repeats a local hour."""
+    start, end = window
+    if start.utcoffset() is None or end.utcoffset() is None:
+        raise ValueError(f"{source}: window bounds must be timezone-aware")
+    start, end = start.astimezone(UTC), end.astimezone(UTC)
+    if start >= end:
+        raise ValueError(f"Window {start.isoformat()} .. {end.isoformat()} is empty")
+    return start, end
+
+
 def load(
     source: WindowedSource,
     env: Mapping[str, str],
@@ -237,9 +250,7 @@ def load(
 ) -> Metadata:
     """Load ``tables`` (all by default) for ``window``, ``[start, end)``;
     the load's metadata: the window, rows per table and dlt load ids."""
-    start, end = window
-    if start >= end:
-        raise ValueError(f"Window {start.isoformat()} .. {end.isoformat()} is empty")
+    start, end = _utc_window(source.name, window)
     names = [table.name for table in source.tables] if tables is None else tables
     chosen = [source.table(name).name for name in names]
     config = (

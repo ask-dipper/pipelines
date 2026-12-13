@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import dlt
 import pytest
@@ -14,7 +15,13 @@ from dlt.extract.source import DltSource
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.schema import DECLARED_ONLY, column
-from analytics_ingestion.kit.windowed import Table, WindowedSource, load, pipeline
+from analytics_ingestion.kit.windowed import (
+    Table,
+    WindowedSource,
+    WindowRead,
+    load,
+    pipeline,
+)
 
 START = datetime(2026, 7, 1, tzinfo=UTC)
 END = datetime(2026, 7, 2, tzinfo=UTC)
@@ -141,3 +148,31 @@ def test_pruning_requires_the_keys_of_a_windowed_table(
     keys = Table("keys", ("other",), None, "Current keys.", prunes=target)
     with pytest.raises(ValueError, match=message):
         _ = replace(fake_source(), tables=(keys, *TABLES))
+
+
+@pytest.mark.parametrize(
+    "window",
+    [(START.replace(tzinfo=None), END), (START, END.replace(tzinfo=None))],
+)
+def test_load_rejects_naive_bounds_before_opening_a_pipeline(
+    window: tuple[datetime, datetime],
+) -> None:
+    with pytest.raises(ValueError, match="fake.*timezone-aware"):
+        _ = load(fake_source(), {}, window)
+
+
+def test_load_reads_and_records_the_repeated_hour_in_utc(tmp_path: Path) -> None:
+    first = datetime(2026, 11, 1, 1, 30, tzinfo=ZoneInfo("America/New_York"))
+    second = first.replace(fold=1)
+    source = fake_source()
+
+    def read(
+        env: Mapping[str, str], start: datetime, end: datetime
+    ) -> DltSource | WindowRead:
+        assert start.tzinfo is UTC and end.tzinfo is UTC
+        return source.read(env, start, end)
+
+    report = load(replace(source, read=read), local(tmp_path), (first, second))
+
+    assert report["window_start"] == "2026-11-01T05:30:00+00:00"
+    assert report["window_end"] == "2026-11-01T06:30:00+00:00"
