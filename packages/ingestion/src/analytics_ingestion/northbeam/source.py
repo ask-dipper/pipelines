@@ -34,8 +34,9 @@ An export runs on Northbeam's side: the source creates it, polls its result
 every ``POLL_SECONDS`` for up to ``EXPORT_TIMEOUT_SECONDS``, then streams
 each CSV file it links to, without the API key. Values stay text as
 Northbeam writes them (``2004.4100000000003``, empty for none) and staging
-gives each its type. The header must be exactly ``CSV_FIELDS``, which the
-metric labels the export asks for name, so a changed export fails the load.
+gives each its type. The header must hold exactly the ``CSV_FIELDS``
+columns, in any order, which the metric labels the export asks for name, so
+a changed export fails the load.
 """
 
 import csv
