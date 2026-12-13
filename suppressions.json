@@ -15,6 +15,5 @@
   "packages/transformations/tests/conftest.py": 4,
   "packages/transformations/tests/dbt_selection.py": 2,
   "packages/transformations/tests/test_dbt_selection.py": 2,
-  "packages/transformations/tests/test_shopify_commercial_staging.py": 2,
-  "scripts/test_ci_docs.py": 1
+  "packages/transformations/tests/test_shopify_commercial_staging.py": 2
 }
