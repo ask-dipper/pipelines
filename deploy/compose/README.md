@@ -20,7 +20,26 @@ The `local` target reads the ignored `deploy/compose/.env.local` when it exists
 and otherwise the fixture-only `.env.local.example`; the `ci` target always uses
 the example. The `development` target reads the ignored
 `deploy/compose/.env.development` and stops if it is missing. Set
-`ANALYTICS_ENV_FILE` to choose another file.
+`ANALYTICS_ENV_FILE` to choose another file for `local` or `development`.
+CI rejects overrides pointing anywhere except its checked-in fixture.
+
+### Keep the environment file private
+
+Before upgrading, check the owner and permissions of each environment file.
+Only the two checked-in examples are public. Run `scripts/platform` as the
+owner of a regular file with mode `0600`, or `0400` for read-only use.
+Use a trusted directory on encrypted storage. Avoid symbolic links and
+hard links. The dispatcher checks metadata before starting or stopping a
+service and leaves the original file unchanged on failure.
+
+Create a new file with `umask 077`. For an existing file, verify ownership
+and that the file has no links before running `chmod 600` on it. If others
+could have read it, review access and rotate affected credentials. Point
+`ANALYTICS_ENV_FILE` at the private file directly. Use a separate file per
+target.
+
+### Name the stack
+
 Each checkout gets its own local stack, named `analytics-<checkout folder>`
 (for example `analytics-pipelines`), so worktrees do not share volumes or a
 network. Set `ANALYTICS_PROJECT` to choose another name, and
@@ -510,7 +529,8 @@ new files inherit its group; it does not grant group read access by itself.
 Use `test -r` inside the ingestion container to verify the mounted file is readable
 without opening it. Do not grant access to other users or mount the folder writable.
 
-Copy `.env.local.example` to the ignored `deploy/compose/.env.local` and add
+With `umask 077`, copy `.env.local.example` to the ignored
+`deploy/compose/.env.local` and add
 the folder; the `local` target reads that file automatically. List the sources
 to run under `sources` in the client's `client.yaml`
 (`examples/sample-client/client.yaml` unless `CLIENT_DIR` names another
@@ -679,7 +699,7 @@ have not.
   time, so runs never download them. `smoke` checks that they load.
 
 ```sh
-cp deploy/compose/.env.development.example deploy/compose/.env.development
+(umask 077; cp deploy/compose/.env.development.example deploy/compose/.env.development)
 # Fill it in, then:
 ./scripts/platform development up
 DBT_NAMESPACE=dev ./scripts/platform development dbt build

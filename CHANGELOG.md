@@ -17,6 +17,9 @@ first whether an upgrade needs any step.
 - Pipe previews mask credentials echoed in sample values. Upgrade step: none.
 - Pipe checks and loads remove echoed credentials before shortening error
   messages, including JSON escapes. Upgrade step: none.
+- Breaking: the platform requires a private environment file. Upgrade step:
+  [check its owner, mode and links](deploy/compose/README.md#keep-the-environment-file-private)
+  before running any command. Use the checked-in local fixture for CI.
 - Compose mounts the source settings private key only in ingestion and its
   runs. Upgrade step: for an [encrypted settings folder](docs/encrypted-source-settings.md)
   set `SOURCE_SETTINGS_KEY_HOST_PATH` to the separate private file and recreate
