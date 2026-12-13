@@ -26,7 +26,7 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_int,
     required_str,
 )
-from analytics_ingestion.shopify.queries import (
+from analytics_ingestion.shopify.order_queries import (
     EXTRA_FULFILLMENT_PAGE,
     EXTRA_LINES,
     EXTRAS_PER_REQUEST,

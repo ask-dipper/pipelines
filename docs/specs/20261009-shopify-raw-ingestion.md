@@ -128,7 +128,7 @@ Payment credentials/details, gateway receipt payloads, full fulfillment and
 physical-return objects remain outside this contract.
 
 ### Revision 2: order detail and economics
-The [query selections](../../packages/ingestion/src/analytics_ingestion/shopify/queries.py) and [raw schema snapshot](../../packages/ingestion/tests/fixtures/raw_schema/shopify_orders.json) define the current shape. New columns may be null in older observations. Partial GraphQL responses fail extraction; a source null stays null.
+The [query selections](../../packages/ingestion/src/analytics_ingestion/shopify/order_queries.py) and [raw schema snapshot](../../packages/ingestion/tests/fixtures/raw_schema/shopify_orders.json) define the current shape. New columns may be null in older observations. Partial GraphQL responses fail extraction; a source null stays null.
 
 Every child carries `shop_id`, `order_id` and its intermediate ancestor IDs.
 Money bags retain shop/presentment amounts and currencies at decimal `(38, 9)`.

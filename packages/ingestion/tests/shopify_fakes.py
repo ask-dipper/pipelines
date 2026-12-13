@@ -17,8 +17,7 @@ from analytics_ingestion.shopify.jsonvalue import (
     load_object,
     objects,
 )
-from analytics_ingestion.shopify.queries import (
-    API_VERSION,
+from analytics_ingestion.shopify.order_queries import (
     ID_PAGE_SIZE,
     LINE_ITEM_PAGE,
     ORDER_CHILD_FIELDS,
@@ -29,6 +28,7 @@ from analytics_ingestion.shopify.queries import (
     REFUND_CHILD_FIELDS,
     REFUND_CHILD_PAGE,
 )
+from analytics_ingestion.shopify.queries import API_VERSION
 from tests.extras_fakes import EMPTY, route_extras
 from tests.shopify_search import matches
 

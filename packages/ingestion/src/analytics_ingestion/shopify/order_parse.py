@@ -25,8 +25,8 @@ from analytics_ingestion.shopify.order_model import (
     LINE_FIELDS,
     ORDER_FIELDS,
 )
+from analytics_ingestion.shopify.order_queries import REFUND_LIMIT
 from analytics_ingestion.shopify.pipeline import Row
-from analytics_ingestion.shopify.queries import REFUND_LIMIT
 
 
 def _read_fields(fields: Sequence[Field], data: JsonObject) -> Row:
