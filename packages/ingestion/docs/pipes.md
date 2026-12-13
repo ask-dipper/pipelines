@@ -120,13 +120,21 @@ Before changing images, pause scheduled loads for the affected pipe. Keep
 a protected backup of the warehouse and the pipe's state together. Rehearse
 on an isolated copy, including a repeated page at the last cursor value.
 
-If the old cursor used entire rows or floating-point keys, choose a stable
-identifier that is unique for each record, including across pages. Set both
+Keep the pipe definition and key types unchanged during that rehearsal.
+Compare the exact `primary_key` with the last published definition that
+loaded successfully. A stored schema identifies key columns but cannot
+show whether `id` was written as `[id]` or how a composite key was
+ordered. Either change can repeat a row, even on the old image.
+
+If you cannot verify the original key, need to change it, or used entire
+rows or floating-point keys, choose a stable identifier that is unique
+for each record, including across pages. Set both
 `primary_key` and `write_disposition: merge` on the resource. For example,
 use `primary_key: id` when the API's ID uniquely identifies a ticket. Adding
 a key while still appending can repeat records already loaded.
 
-The first load refuses an ambiguous append before writing its rows. If
+The first load refuses a missing key, a different set of key columns or an
+unsupported key type on a legacy append with saved hashes. If
 there is no reliable key, keep that pipe paused and plan a verified rebuild
 from its history. Do not discard the cursor or switch to replace to clear
 the error. A draft check uses fresh state and cannot verify the old cursor.
