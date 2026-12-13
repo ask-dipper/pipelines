@@ -5,7 +5,7 @@ from pathlib import Path
 import dagster as dg
 import pytest
 from analytics_client_config import FASTEST, LANES, TIMED, WEEKLY_AUDIT_SOURCES
-from analytics_client_config.lanes import allowed
+from analytics_client_config.lanes import in_lane
 
 from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
@@ -33,8 +33,8 @@ def _listing(source: str) -> str:
 
 def _check_refresh_schedules(refreshes: list[dg.ScheduleDefinition]) -> None:
     expected = {
-        f"sources.{_listing(source)}.schedule.refresh": " ".join(allowed(source))
-        for source in LANES
+        f"sources.{_listing(source)}.schedule.refresh": " ".join(in_lane(lane))
+        for source, lane in LANES.items()
     }
     found: dict[str, str] = {}
     for schedule in refreshes:
