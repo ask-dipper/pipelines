@@ -29,8 +29,11 @@ resources:
   loads at most 1,000 rows per resource within 10 minutes into
   `check_<name>`, replacing an earlier check. Its run metadata holds the
   commit, hosts and each table's rows, columns and types and up to 5 sample
-  rows; errors never quote a secret. Sample rows are raw and may hold personal
-  data.
+  rows. The report masks pipe credentials in sample values and errors,
+  including the encoded username and password sent together for HTTP Basic.
+  Samples may still hold personal data. Protect access to both the report
+  and the warehouse. Masking a preview does not change the source data
+  loaded into the scratch or raw dataset.
   The startable job `source_check_drop` takes the pipe's `name` and drops
   `check_<name>` and everything in it, refusing while a `source_check` of that
   name is queued or running

@@ -1,5 +1,6 @@
 """A pipe's Python resources: the rules, the child process and the check."""
 
+import base64
 import io
 import json
 from collections.abc import Callable
@@ -230,6 +231,21 @@ def test_a_response_goes_back_to_the_code_with_the_key_replaced(
     report = check_pipe(env, ref, "helpdesk")
 
     assert report.tables[0].sample[0]["echo"] == "***"
+
+
+def test_the_sender_does_not_show_a_sign_in_or_pass_it_to_the_pipe() -> None:
+    text = PIPE.replace(
+        "  base_url:",
+        "  auth: {type: http_basic, username: fixture, password: "
+        "{setting: client_secret}}\n  base_url:",
+    )
+    sender = sender_for(
+        parse_pipe("helpdesk", text, CODE), {"client_secret": SECRET}, Limits()
+    )
+    encoded = base64.b64encode(f"fixture:{SECRET}".encode()).decode()
+
+    assert SECRET not in repr(sender)
+    assert sender.clean(f"Basic {encoded}") == "Basic ***"
 
 
 def test_a_binary_response_goes_back_with_the_key_replaced(

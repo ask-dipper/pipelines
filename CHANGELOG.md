@@ -14,6 +14,7 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Pipe previews mask credentials echoed in sample values. Upgrade step: none.
 - Pipe checks and loads remove echoed credentials before shortening error
   messages, including JSON escapes. Upgrade step: none.
 - Compose mounts the source settings private key only in ingestion and its

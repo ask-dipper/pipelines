@@ -54,7 +54,7 @@ def load_pipe(env: Mapping[str, str], name: str) -> Metadata:
     try:
         _ = pipeline.run(pipe_source(pipe, secrets))
     except PipelineStepFailed as error:
-        raise LoadFailed(explain(error, list(secrets.values()))) from None
+        raise LoadFailed(explain(error, pipe.private_values(secrets))) from None
     info = pipeline.last_trace.last_normalize_info if pipeline.last_trace else None
     counts = info.row_counts if info else {}
     tables = {
