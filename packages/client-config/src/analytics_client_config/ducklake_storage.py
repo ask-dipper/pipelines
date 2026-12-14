@@ -13,6 +13,15 @@ DATA_PATH = "DUCKLAKE_DATA_PATH"
 SETTINGS_PATH = "DUCKLAKE_S3_SETTINGS_PATH"
 # Every connection addresses the bucket this way, so one endpoint serves any provider.
 URL_STYLE: Literal["path"] = "path"
+# DuckLake Parquet data and delete files are immutable UUID-named objects, so
+# pooled HTTP connections, HTTP metadata, Parquet footers, and cached external
+# ranges can be reused across queries without per-read remote validation.
+BUCKET_READ_SETTINGS: tuple[tuple[str, str], ...] = (
+    ("httpfs_connection_caching", "true"),
+    ("enable_http_metadata_cache", "true"),
+    ("parquet_metadata_cache", "true"),
+    ("validate_external_file_cache", "'NO_VALIDATION'"),
+)
 SETTINGS_FIELDS = ("endpoint_url", "region", "access_key_id", "secret_access_key")
 BUCKET_ROOT = re.compile(
     r"s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)+"

@@ -40,3 +40,28 @@ def test_unreachable_endpoint_stays_out_of_dlt_errors(tmp_path: Path) -> None:
     assert "Object storage request failed" in trace
     for value in [*settings.values(), settings["endpoint_url"].partition("://")[2]]:
         assert value not in trace
+
+
+def test_bucket_destination_enables_remote_caches(tmp_path: Path) -> None:
+    settings = {
+        "endpoint_url": "http://127.0.0.1:9000",
+        "region": "us-east-1",
+        "access_key_id": "fixture-id",
+        "secret_access_key": "fixture-key",
+    }
+    file = tmp_path / "settings.json"
+    _ = file.write_text(json.dumps(settings))
+    credentials = DuckLakeCredentials(
+        ducklake_name="lake",
+        catalog=f"duckdb:///{tmp_path / 'catalog.db'}",
+        storage=dlt_storage(Bucket("s3://fixture/test/", file)),
+    )
+    destination = BucketDestination(credentials=credentials)
+    with dlt.dataset(destination, "raw").sql_client as client:
+        rows = client.execute_sql(
+            "select current_setting('httpfs_connection_caching'),"
+            " current_setting('enable_http_metadata_cache'),"
+            " current_setting('parquet_metadata_cache'),"
+            " current_setting('validate_external_file_cache')"
+        )
+    assert rows == [(True, True, True, "NO_VALIDATION")]

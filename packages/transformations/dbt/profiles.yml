@@ -29,6 +29,7 @@ analytics:
       # fails at once (ADR 0064). The loaders set the same values, in
       # packages/ingestion/src/analytics_ingestion/kit/runtime.py.
       settings:
+        preserve_insertion_order: false
         ducklake_max_retry_count: 100
         ducklake_retry_wait_ms: 100
         ducklake_retry_backoff: 1.05
