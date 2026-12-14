@@ -23,6 +23,7 @@ from analytics_transformations.dbt_state import (
     changed_unit_tests,
     depends_on,
     descendants,
+    failure_tables,
     moved,
     reads_connections,
     selector,
@@ -157,6 +158,11 @@ def _affected(manifest: object, kept: KeptBuild, skipped: Unloaded) -> set[str]:
     }
     readers = calling(manifest, UNION_CONNECTIONS, *QUERIES, *dynamic)
     changing |= moved(manifest, kept) | set(kept.skipped)
+    changing |= {
+        id_
+        for id_, table in failure_tables(manifest).items()
+        if kept.failure_tables.get(id_) != table
+    }
     changing |= {
         id_ for id_, node in found.items() if _path_seed(node) or _varies(node, readers)
     }

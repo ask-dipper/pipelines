@@ -79,7 +79,8 @@ class KeptBuild:
     the nodes each node read and its tags, and each macro's SQL. ``loads``
     is the load mark that build read for each source, ``day`` the date
     in the reporting time zone when it read them, and ``unit_tests`` what
-    each of its unit tests said (ADR 0086)."""
+    each of its unit tests said (ADR 0086). Only a build in the same namespace
+    compares where data tests write their failures (ADR 0093)."""
 
     folder: Path
     skipped: tuple[str, ...]
@@ -89,6 +90,7 @@ class KeptBuild:
     loads: Mapping[str, str] = field(default_factory=dict[str, str])
     day: str = ""
     unit_tests: Mapping[str, object] = field(default_factory=dict[str, object])
+    failure_tables: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 def _folder(env: Mapping[str, str], namespace: str) -> Path | None:
@@ -203,7 +205,15 @@ def last_build(
     day = str(built.get("day") or "")
     unit_tests = _unit_tests(manifest)
     return KeptBuild(
-        into, skipped, invocation, uncompared, macros, loads, day, unit_tests
+        into,
+        skipped,
+        invocation,
+        uncompared,
+        macros,
+        loads,
+        day,
+        unit_tests,
+        failure_tables(manifest),
     )
 
 
@@ -250,16 +260,21 @@ def selector(node: object) -> str:
 
 
 def _uncompared(manifest: object) -> dict[str, list[str]]:
-    """dbt skips dependencies and tags. Generic tests also skip the output
-    relation for stored failures, even when the test moves to a new schema."""
-    found: dict[str, list[str]] = {}
-    for id_, node in _nodes(manifest).items():
-        values = [*depends_on(node, "nodes"), *(f"tag:{tag}" for tag in _tags(node))]
-        entry = mapping(node)
-        if entry.get("resource_type") == "test" and entry.get("relation_name"):
-            values.append(f"failures:{entry['relation_name']}")
-        found[id_] = values
-    return found
+    """What dbt's ``state:modified`` does not compare of each node: the nodes
+    it reads and its tags, which its SQL can read."""
+    return {
+        id_: [*depends_on(node, "nodes"), *(f"tag:{tag}" for tag in _tags(node))]
+        for id_, node in _nodes(manifest).items()
+    }
+
+
+def failure_tables(manifest: object) -> dict[str, str]:
+    """Generic tests omit their failure relation from dbt's state comparison."""
+    return {
+        id_: text(mapping(node)["relation_name"])
+        for id_, node in _nodes(manifest).items()
+        if id_.startswith("test.") and mapping(node).get("relation_name")
+    }
 
 
 def _tags(node: object) -> list[str]:
@@ -269,7 +284,7 @@ def _tags(node: object) -> list[str]:
 def moved(manifest: object, kept: KeptBuild) -> set[str]:
     """The nodes whose ``ref`` or ``source`` now resolves to another node than
     in ``kept``, as when a draft removes a model that shadowed a package's,
-    or whose tags or test failure destination changed."""
+    or whose tags changed: dbt's ``state:modified`` compares neither."""
     now = _uncompared(manifest)
     before = kept.uncompared
     return {id_ for id_, found in now.items() if before.get(id_, found) != found}

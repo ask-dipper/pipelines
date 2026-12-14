@@ -153,7 +153,8 @@ def test_a_generic_test_whose_failure_table_moves_runs_again() -> None:
     kept = dbt_state.KeptBuild(
         Path("state"),
         (),
-        uncompared={test: ["model.p.fct_a", "failures:audit.unique_id"]},
+        uncompared={test: ["model.p.fct_a"]},
+        failure_tables={test: "audit.unique_id"},
         loads=LOADS,
     )
     now = Unloaded(present_tables=TABLES, loads=LOADS)
@@ -163,6 +164,9 @@ def test_a_generic_test_whose_failure_table_moves_runs_again() -> None:
         manifest["nodes"] = {**mapping(manifest["nodes"]), test: updated}
         chosen = dbt_after_loads.unchanged(manifest, kept, now).narrowing.select
         assert ("fqn:p.unique_id" in chosen) == (schema == "new_audit")
+        # A draft always has its own namespace for failures.
+        draft = dbt_state.draft_changes(manifest, kept, now, ["model.p.fct_o"])
+        assert "fqn:p.unique_id+" not in draft.select
 
 
 def test_a_dataset_with_no_load_log_counts_as_changed() -> None:
