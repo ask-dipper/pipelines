@@ -6,9 +6,11 @@ from itertools import takewhile
 import dagster as dg
 import pytest
 from analytics_client_config.reader import Reader
-from analytics_client_config.schedules import schedule
+from analytics_client_config.schedules import AuditSlot, schedule
+from dagster._core.storage.tags import SCHEDULE_NAME_TAG
 from dagster._utils.schedules import schedule_execution_time_iterator
 
+from analytics_ingestion.kit.calendar_ticks import audit_schedule_name
 from analytics_ingestion.kit.dagster import ScheduleSpec, cadence_tags, refresh_schedule
 from tests.dagster_runs import tick
 
@@ -242,3 +244,23 @@ def test_sunday_windows_still_reach_the_real_chatham_start_on_the_gap_day() -> N
     due = list(takewhile(lambda t: t.timestamp() <= expected.timestamp(), ticks))
     assert due[-1].astimezone(UTC) == expected
     assert tick(timer, due[-1]).requests
+
+
+@pytest.mark.parametrize("slot", ["daily", "weekly"])
+def test_an_audit_run_of_the_input_does_not_satisfy_the_dependency(
+    slot: AuditSlot,
+) -> None:
+    timer = _timer({"after": ["items_load"]})
+    with dg.instance_for_test() as instance:
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name="items_load",
+                run_id="audit",
+                status=dg.DagsterRunStatus.SUCCESS,
+                tags={SCHEDULE_NAME_TAG: audit_schedule_name("items_load", slot)},
+            )
+        )
+        with dg.build_schedule_context(
+            instance=instance, scheduled_execution_time=datetime.now(UTC)
+        ) as context:
+            assert not timer.evaluate_tick(context).run_requests

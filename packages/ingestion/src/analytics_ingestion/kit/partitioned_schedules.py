@@ -13,7 +13,7 @@ from dagster._core.definitions.unresolved_asset_job_definition import (
     UnresolvedAssetJobDefinition,
 )
 
-from analytics_ingestion.kit.calendar_ticks import Timer
+from analytics_ingestion.kit.calendar_ticks import Timer, audit_schedule_name
 from analytics_ingestion.kit.dagster import (
     BACKGROUND_PRIORITY,
     NIGHTLY_HOUR,
@@ -76,7 +76,7 @@ def daily_audit_schedule(
     chosen = _non_weekly_selection(source, plan.slots.weekly)
     audited = _narrow_selection(source, plan.slots.weekly)
 
-    name = f"{job.removesuffix('_load')}_daily_audit_schedule"
+    name = audit_schedule_name(job, "daily")
     audit = cadence.audits.daily
     timer = Timer(
         cron("daily", name, REFRESH_HOUR, at=audit.at if audit else None),
@@ -142,7 +142,7 @@ def weekly_audit_schedule(
         **BACKGROUND_PRIORITY,
     }
 
-    name = f"{job.removesuffix('_load')}_weekly_audit_schedule"
+    name = audit_schedule_name(job, "weekly")
     audit = cadence.audits.weekly
     timer = Timer(
         cron("weekly", name, NIGHTLY_HOUR, at=audit.at if audit else None),
