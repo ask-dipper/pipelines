@@ -1,15 +1,31 @@
 """Evaluate the same Dagster schedules the daemon runs, without a chat process."""
 
 from datetime import UTC, datetime, timedelta
+from itertools import takewhile
 
 import dagster as dg
 import pytest
 from analytics_client_config.reader import Reader
-from analytics_client_config.run_tags import DEPENDENCY_DAY
+from analytics_client_config.run_tags import (
+    DAILY_AUDIT_ROLE,
+    DEPENDENCY_DAY,
+    SCHEDULE_ROLE,
+)
 from analytics_client_config.schedules import schedule
-from dagster._core.storage.tags import SCHEDULED_EXECUTION_TIME_TAG
+from dagster._core.storage.tags import (
+    RUN_KEY_TAG,
+    SCHEDULE_NAME_TAG,
+    SCHEDULED_EXECUTION_TIME_TAG,
+)
+from dagster._utils.schedules import schedule_execution_time_iterator
 
-from analytics_ingestion.kit.dagster import ScheduleSpec, cadence_tags, refresh_schedule
+from analytics_ingestion.kit.calendar_ticks import check_dependencies
+from analytics_ingestion.kit.dagster import (
+    ScheduleSpec,
+    cadence_tags,
+    load_job,
+    refresh_schedule,
+)
 from tests.dagster_runs import tick
 
 
@@ -153,9 +169,121 @@ def test_multiple_windows_do_not_invent_starts_or_duplicate_coincident_ones() ->
     assert not tick(timer, datetime(2026, 12, 25, 12, 0, tzinfo=UTC)).requests
 
 
-def test_dependencies_cannot_cycle() -> None:
-    from analytics_ingestion.kit.calendar_ticks import check_dependencies
+def test_dry_run_bypasses_pause_without_consuming_the_automatic_start() -> None:
+    timer = _timer({"after": ["items_load"], "pauseUntil": "2099-01-01T00:00:00Z"})
+    at = datetime(2026, 12, 25, 10, tzinfo=UTC)
+    with dg.instance_for_test() as instance:
 
+        def requests(log_key: list[str] | None) -> list[dg.RunRequest]:
+            # Only the daemon supplies a tick ID as the log key.
+            with dg.ScheduleEvaluationContext(
+                instance.get_ref(), at, log_key, "repo", timer.name
+            ) as context:
+                return list(timer.evaluate_tick(context).run_requests or [])
+
+        assert not requests(["repo", timer.name, "111"])
+        [manual] = requests(None)
+        assert DEPENDENCY_DAY not in (manual.tags or {})
+        assert not requests(["repo", timer.name, "112"])
+
+
+def test_late_evening_fold_is_reachable_in_the_dagster_iterator() -> None:
+    timer = _timer({"zone": "America/Santiago", "rules": [{"start": "23:30"}]})
+    start = datetime(2026, 4, 4, 20, tzinfo=UTC)
+    ticks = schedule_execution_time_iterator(
+        start.timestamp(), timer.cron_schedule, timer.execution_timezone
+    )
+    end = datetime(2026, 4, 5, 12, tzinfo=UTC)
+    starts = [
+        at.astimezone(UTC)
+        for at in takewhile(lambda when: when < end, ticks)
+        if tick(timer, at).requests
+    ]
+    assert starts == [datetime(2026, 4, 5, 3, 30, tzinfo=UTC)]
+
+
+@pytest.mark.parametrize("repair", [False, True])
+def test_interrupted_dependency_tick_reissues_requests_only_for_that_instant(
+    repair: bool,
+) -> None:
+    timer = _timer({"after": ["items_load"]})
+    at = datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
+    with dg.instance_for_test() as instance:
+
+        def requests(when: datetime) -> list[dg.RunRequest]:
+            with dg.build_schedule_context(
+                instance=instance, scheduled_execution_time=when
+            ) as context:
+                return list(timer.evaluate_tick(context).run_requests or [])
+
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name="items_load",
+                run_id="items",
+                status=dg.DagsterRunStatus.SUCCESS,
+            )
+        )
+        [request] = requests(at)
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name="orders_load",
+                run_id="created",
+                status=dg.DagsterRunStatus.SUCCESS
+                if repair
+                else dg.DagsterRunStatus.NOT_STARTED,
+                tags={
+                    **(request.tags or {}),
+                    RUN_KEY_TAG: f"{request.run_key}:repair"
+                    if repair
+                    else str(request.run_key),
+                    SCHEDULE_NAME_TAG: timer.name,
+                    SCHEDULED_EXECUTION_TIME_TAG: at.isoformat(),
+                },
+            )
+        )
+        # The daemon reconciles existing keys itself, but only after evaluation.
+        [recovered] = requests(at)
+        assert recovered.run_key == request.run_key
+        assert not requests(at + timedelta(minutes=1))
+
+
+def test_source_name_containing_audit_schedule_counts_as_a_regular_input() -> None:
+    timer = _timer({"after": ["pipe_audit_schedule_load"]})
+    with dg.instance_for_test() as instance:
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name="pipe_audit_schedule_load",
+                run_id="parent",
+                status=dg.DagsterRunStatus.SUCCESS,
+                tags={SCHEDULE_NAME_TAG: "pipe_audit_schedule_refresh_schedule"},
+            )
+        )
+        with dg.build_schedule_context(
+            instance=instance, scheduled_execution_time=datetime.now(UTC)
+        ) as context:
+            assert timer.evaluate_tick(context).run_requests
+
+
+def test_audits_can_follow_their_own_regular_load_but_need_a_real_input() -> None:
+    timer = _timer({"after": ["orders_load"]})
+    audit = dg.ScheduleDefinition(
+        job_name=timer.job_name,
+        name="orders_daily_audit_schedule",
+        cron_schedule=timer.cron_schedule,
+        tags={**timer.tags, SCHEDULE_ROLE: DAILY_AUDIT_ROLE},
+    )
+
+    @dg.asset(description="Fixture orders.")
+    def orders() -> None:
+        return None
+
+    job = load_job("orders_load", [orders], {})
+    check_dependencies(dg.Definitions(assets=[orders], schedules=[audit], jobs=[job]))
+    with pytest.raises(ValueError, match="Unknown upstream"):
+        check_dependencies(dg.Definitions(schedules=[audit]))
+
+
+def test_dependencies_cannot_cycle() -> None:
     one = _timer({"after": ["items_load"]})
     second = refresh_schedule(
         ScheduleSpec("items_load", cadence_tags("shopify_orders"), "Items"),

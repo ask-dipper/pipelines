@@ -49,8 +49,9 @@ from dagster._core.definitions.unresolved_asset_job_definition import (
     UnresolvedAssetJobDefinition,
 )
 from dagster._core.scheduler.instigation import InstigatorStatus
+from dagster._core.storage.tags import SCHEDULE_NAME_TAG, SCHEDULED_EXECUTION_TIME_TAG
 
-from analytics_ingestion.kit.calendar_ticks import Timer
+from analytics_ingestion.kit.calendar_ticks import Timer, dry_run
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import (
     SECRETS_ROOT_VARIABLE,
@@ -207,7 +208,7 @@ def refresh_schedule(
     def evaluate(
         context: dg.ScheduleEvaluationContext,
     ) -> Iterator[dg.RunRequest | dg.SkipReason]:
-        if skip := timer.skip(context, name) or busy(context, job):
+        if skip := timer.skip(context, name) or busy(context, job, name):
             yield skip
             return
         if requests is not None:
@@ -268,12 +269,24 @@ REFRESH_PRIORITY = {"dagster/priority": "10"}
 BACKGROUND_PRIORITY = {"dagster/priority": "-5"}
 
 
-def busy(context: dg.ScheduleEvaluationContext, job: str) -> dg.SkipReason | None:
+def busy(
+    context: dg.ScheduleEvaluationContext, job: str, schedule: str | None = None
+) -> dg.SkipReason | None:
     """Why a tick starts no run of ``job``: one is queued, running or
     canceling. None when none is."""
-    if context.instance.get_run_records(
-        filters=dg.RunsFilter(job_name=job, statuses=ACTIVE), limit=1
-    ):
+    filters = dg.RunsFilter(job_name=job, statuses=ACTIVE)
+    at = context.scheduled_execution_time
+    for record in context.instance.get_run_records(filters=filters):
+        tags = record.dagster_run.tags
+        if (
+            schedule
+            and at
+            and not dry_run(context)
+            and tags.get(SCHEDULE_NAME_TAG) == schedule
+            and tags.get(SCHEDULED_EXECUTION_TIME_TAG) == at.astimezone(UTC).isoformat()
+        ):
+            # A restart can leave this very tick's run awaiting submission.
+            continue
         return dg.SkipReason(f"A {job} run is queued, running or canceling")
     return None
 

@@ -169,14 +169,19 @@ schedule:
   windows skip nonexistent local times and run repeated times only at the
   later instant. `except` skips local dates after the shift. `pauseUntil`
   is a quoted UTC instant. A hold skips starts without stopping the
-  schedule, canceling work, or replaying ticks at the end.
+  schedule, canceling work, or replaying ticks at the end. A manual run
+  from a schedule's dry run keeps the table selection but bypasses automatic
+  timing, pauses, exclusions and dependencies. A busy refresh still skips.
+  A manual run doesn't use that schedule's daily dependency start.
 - Instead of time rules, `after: [orders_load, items_load]` waits for
   each named load's latest regular run to succeed that local day. The
   scheduler checks every minute and still waits for the source's minimum
   interval if yesterday's start was close to midnight. Audits, repairs
-  and backfills do not count. A retry cannot repeat a dispatch tagged `analytics/dependency-day`
-  with the same schedule name and date. Unknown inputs and cycles fail
-  definition load.
+  and backfills do not count. An audit can wait for its own regular refresh.
+  The `analytics/dependency-day` tag identifies the schedule and local date.
+  Dagster can finish submitting an interrupted tick, but retrying an input
+  cannot start the schedule again that day. Unknown inputs and cycles
+  between regular loads fail definition load.
 - The `analytics/calendar` schedule tag is `{}` for a preset. Otherwise
   it gives the preset cron, reporting zone and validated calendar as
   `cron`, `zone` and `value`. See `client_yaml.calendar` in `contract.json`.
