@@ -111,6 +111,7 @@ def test_the_example_blocks_are_valid() -> None:
 GOOD: list[tuple[str, Block]] = [
     ("sources.okendo", None),
     ("sources.okendo", {"schedule": {"refresh": "daily"}}),
+    ("sources.okendo", {"schedule": {"refresh": "daily", "calendar": {"rules": []}}}),
     (
         "sources.loop_returns",
         {"shop_id": "gid://shopify/Shop/1", "history_start": "2024-01-01"},
@@ -192,6 +193,21 @@ GOOD: list[tuple[str, Block]] = [
 ]
 
 BAD: list[tuple[str, Block]] = [
+    ("sources.okendo", {"schedule": {"refresh": "daily", "calendar": {}}}),
+    (
+        "pipes.<pipe>",
+        {"schedule": {"refresh": "daily", "calendar": {"pausUntil": INSTANT}}},
+    ),
+    (
+        "sources.shopify_orders",
+        {
+            "history_start": "2024-01-01",
+            "schedule": {
+                "refresh": "hourly",
+                "audits": {"daily": {"calendar": {"rules": [{"start": "24:60"}]}}},
+            },
+        },
+    ),
     ("sources.klaviyo", {"history_start": "2024-01-01", "api_key": "x"}),
     ("sources.okendo", {"history_start": "2024-01-01"}),
     ("sources.okendo", {"schedule": {"refresh": "hourly"}}),

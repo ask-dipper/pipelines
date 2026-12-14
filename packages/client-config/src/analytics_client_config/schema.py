@@ -36,14 +36,11 @@ def object_schema(
     return schema
 
 
-_CALENDAR: Schema = {
-    "type": "object",
-    "description": "Windows, exclusions or a hold: client_yaml.calendar.",
-}
+_CALENDAR: Schema = {"$ref": "#/$defs/calendar"}
 
 
 def calendar_schema() -> Schema:
-    """Shared by refreshes and audits; publish once, not per source."""
+    """Shared by refreshes and audits, including those on individual tables."""
     clock: Schema = {"type": "string", "pattern": f"^{AT.pattern}$"}
     window = object_schema(
         {
@@ -68,7 +65,7 @@ def calendar_schema() -> Schema:
         ("start",),
         empty=False,
     )
-    return object_schema(
+    schema = object_schema(
         {
             "rules": {"type": "array", "maxItems": 32, "items": window},
             "zone": {"type": "string"},
@@ -90,6 +87,8 @@ def calendar_schema() -> Schema:
         },
         empty=False,
     )
+    schema["minProperties"] = 1
+    return schema
 
 
 def _audit_slot_schema(slot: AuditSlot) -> Schema:

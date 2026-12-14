@@ -7,6 +7,7 @@ a tick instead of relying on a process to switch the schedule back on.
 
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from graphlib import CycleError, TopologicalSorter
@@ -86,6 +87,10 @@ def dry_run(context: dg.ScheduleEvaluationContext) -> bool:
     return bool(at and key and key[-1] == at.strftime("%Y%m%d_%H%M%S"))
 
 
+def _repair(run: dg.DagsterRun) -> bool:
+    return run.tags.get(RUN_KEY_TAG, "").endswith(":repair")
+
+
 def _succeeded(instance: dg.DagsterInstance, job: str, local: datetime) -> bool:
     midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
     filters = dg.RunsFilter(job_name=job, updated_after=midnight.astimezone(UTC))
@@ -96,7 +101,7 @@ def _succeeded(instance: dg.DagsterInstance, job: str, local: datetime) -> bool:
             ("_daily_audit_schedule", "_weekly_audit_schedule")
         ):
             continue
-        if ":repair" in run.tags.get(RUN_KEY_TAG, ""):
+        if _repair(run):
             continue
         if run.status != dg.DagsterRunStatus.SUCCESS:
             return False
@@ -127,11 +132,18 @@ class Timer:
             return self.base
         if self.calendar.after:
             return "* * * * *"
-        times = [
-            line
-            for cron in _crons(self.calendar) or [self.base]
-            for line in _clock_ticks(cron, self.zone)
-        ]
+        crons = _crons(self.calendar) or [self.base]
+        # When a zone skips midnight Dagster can merge a nonexistent 00:55
+        # before a real 01:00. Its hourly iterator walks instants in order.
+        # Keep the minute candidates and let skip() check the exact windows.
+        if (
+            self.zone != "UTC"
+            and len(crons) > 1
+            and any("0" in cron.split()[1].split(",") for cron in crons)
+        ):
+            minutes = {int(m) for cron in crons for m in cron.split()[0].split(",")}
+            return f"{_field(minutes)} * * * *"
+        times = [line for cron in crons for line in _clock_ticks(cron, self.zone)]
         return times[0] if len(times) == 1 else times
 
     @property
@@ -187,6 +199,18 @@ class Timer:
         )
         return None if matches else dg.SkipReason("Outside the configured windows")
 
+    def needs_repair(self, context: dg.ScheduleEvaluationContext, name: str) -> bool:
+        """Only automatic ticks issue separate repairs, once per dispatch."""
+        if dry_run(context):
+            return False
+        if not self.calendar or not self.calendar.after:
+            return True
+        tags = self._dependency_tags(self._local(context), name)
+        return not any(
+            _repair(run) and run.status != dg.DagsterRunStatus.NOT_STARTED
+            for run in context.instance.get_runs(filters=dg.RunsFilter(tags=tags))
+        )
+
     def _waiting(
         self, instance: dg.DagsterInstance, name: str, local: datetime
     ) -> dg.SkipReason | None:
@@ -194,21 +218,19 @@ class Timer:
         # Yesterday's inputs could have finished just before midnight. A new
         # date permits a new dispatch but never shortens the source's interval.
         today = self._dependency_tags(local, name)[DEPENDENCY_DAY]
-        previous = self._dependency_tags(local - timedelta(days=1), name)[
-            DEPENDENCY_DAY
+        runs = instance.get_runs(filters=dg.RunsFilter(tags={DEPENDENCY_DAY: today}))
+        if runs:
+            return _resume(instance, runs, local)
+        previous = [
+            self._dependency_tags(local - timedelta(days=days), name)[DEPENDENCY_DAY]
+            for days in (1, 2)
         ]
-        filters = dg.RunsFilter(tags={DEPENDENCY_DAY: [today, previous]})
+        filters = dg.RunsFilter(tags={DEPENDENCY_DAY: previous})
         for record in instance.get_run_records(filters=filters, limit=1):
             tags = record.dagster_run.tags
             at = tags.get(SCHEDULED_EXECUTION_TIME_TAG)
-            if tags[DEPENDENCY_DAY] == today:
-                # The daemon reconciles an interrupted tick by run key only
-                # after evaluation. It needs all requests for this same tick.
-                if at == local.astimezone(UTC).isoformat():
-                    return None
-                return dg.SkipReason("Already dispatched for this local day")
             last = datetime.fromisoformat(at) if at else record.create_timestamp
-            if local - last.astimezone(local.tzinfo) < timedelta(
+            if local.astimezone(UTC) - last.astimezone(UTC) < timedelta(
                 minutes=self.calendar.minimum_minutes
             ):
                 return dg.SkipReason(
@@ -225,7 +247,31 @@ class Timer:
         if not self.calendar or not self.calendar.after or dry_run(context):
             return run
         tags = self._dependency_tags(self._local(context), name)
-        return run.with_replaced_attrs(tags={**(run.tags or {}), **tags})
+        suffix = ":repair" if (run.run_key or "").endswith(":repair") else ""
+        return run.with_replaced_attrs(
+            run_key=tags[DEPENDENCY_DAY] + suffix, tags={**(run.tags or {}), **tags}
+        )
+
+
+def _resume(
+    instance: dg.DagsterInstance, runs: Sequence[dg.DagsterRun], local: datetime
+) -> dg.SkipReason | None:
+    # The daemon may discard all but the latest due tick after a restart.
+    # It looks up existing requests by schedule, scheduled instant and run
+    # key. Associate only never-submitted requests with the recovering tick:
+    # the daemon then queues the original run ID, selection and partition range.
+    if any(
+        not _repair(r) and r.status != dg.DagsterRunStatus.NOT_STARTED for r in runs
+    ):
+        return dg.SkipReason("Already dispatched for this local day")
+    at = local.astimezone(UTC).isoformat()
+    for run in runs:
+        if (
+            run.status == dg.DagsterRunStatus.NOT_STARTED
+            and run.tags.get(SCHEDULED_EXECUTION_TIME_TAG) != at
+        ):
+            instance.add_run_tags(run.run_id, {SCHEDULED_EXECUTION_TIME_TAG: at})
+    return None
 
 
 def _parents(timer: dg.ScheduleDefinition) -> list[str]:

@@ -110,7 +110,8 @@
           "pattern": "^[a-zA-Z0-9_]+$"
         }
       }
-    }
+    },
+    "minProperties": 1
   },
   "lanes": {
     "bigquery": "hourly",
@@ -895,8 +896,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -918,6 +918,105 @@
               ]
             }
           }
+        }
+      },
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
         }
       }
     },
@@ -968,8 +1067,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -985,8 +1083,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 },
@@ -1000,8 +1097,7 @@
                       "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -1108,8 +1204,7 @@
                     "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
                   },
                   "calendar": {
-                    "type": "object",
-                    "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                    "$ref": "#/$defs/calendar"
                   },
                   "audits": {
                     "type": "object",
@@ -1125,8 +1220,7 @@
                             "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                           },
                           "calendar": {
-                            "type": "object",
-                            "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                            "$ref": "#/$defs/calendar"
                           }
                         }
                       },
@@ -1140,8 +1234,7 @@
                             "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                           },
                           "calendar": {
-                            "type": "object",
-                            "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                            "$ref": "#/$defs/calendar"
                           }
                         }
                       }
@@ -1274,7 +1367,106 @@
         "location",
         "history_start",
         "tables"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.extensiv.<connection>": {
       "type": "object",
@@ -1317,8 +1509,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -1331,7 +1522,106 @@
         "facility_id",
         "time_zone",
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.fairing": {
       "type": "object",
@@ -1359,8 +1649,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -1370,7 +1659,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.ga4": {
       "type": "object",
@@ -1398,8 +1786,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -1409,7 +1796,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.google_ads": {
       "type": "object",
@@ -1438,8 +1924,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -1455,8 +1940,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -1513,7 +1997,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.google_search_console": {
       "type": "object",
@@ -1541,8 +2124,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -1552,7 +2134,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.google_sheets.<connection>": {
       "type": "object",
@@ -1579,8 +2260,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -1684,8 +2364,7 @@
                     "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
                   },
                   "calendar": {
-                    "type": "object",
-                    "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                    "$ref": "#/$defs/calendar"
                   }
                 },
                 "required": [
@@ -1718,7 +2397,106 @@
       },
       "required": [
         "tables"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.gorgias": {
       "type": "object",
@@ -1747,8 +2525,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -1764,8 +2541,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -1822,7 +2598,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.impact_radius": {
       "type": "object",
@@ -1851,8 +2726,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -1868,8 +2742,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 },
@@ -1883,8 +2756,7 @@
                       "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -1941,7 +2813,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.klaviyo": {
       "type": "object",
@@ -1970,8 +2941,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -1987,8 +2957,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 },
@@ -2002,8 +2971,7 @@
                       "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -2060,7 +3028,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.loop_returns": {
       "type": "object",
@@ -2094,8 +3161,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -2111,8 +3177,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -2170,7 +3235,106 @@
       "required": [
         "shop_id",
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.meta_ads_breakdowns": {
       "type": "object",
@@ -2198,8 +3362,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -2215,8 +3378,7 @@
                       "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -2230,7 +3392,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.meta_ads_hourly": {
       "type": "object",
@@ -2259,8 +3520,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -2276,8 +3536,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -2334,7 +3593,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.meta_ads_insights": {
       "type": "object",
@@ -2363,8 +3721,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -2380,8 +3737,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -2438,7 +3794,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.meta_ads_objects": {
       "type": "object",
@@ -2467,8 +3922,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -2484,8 +3938,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 },
@@ -2499,8 +3952,7 @@
                       "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -2557,7 +4009,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.northbeam": {
       "type": "object",
@@ -2585,8 +4136,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -2602,8 +4152,7 @@
                       "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -2617,7 +4166,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.okendo": {
       "type": [
@@ -2643,13 +4291,111 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
             "refresh"
           ]
+        }
+      },
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
         }
       }
     },
@@ -2679,8 +4425,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -2696,8 +4441,7 @@
                       "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -2711,7 +4455,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.rivo": {
       "type": "object",
@@ -2739,8 +4582,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -2756,8 +4598,7 @@
                       "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -2771,7 +4612,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.roster": {
       "type": "object",
@@ -2800,8 +4740,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -2817,8 +4756,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -2875,7 +4813,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.shopify_costs": {
       "type": "object",
@@ -2904,8 +4941,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -2921,8 +4957,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -2979,7 +5014,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.shopify_customers": {
       "type": "object",
@@ -3008,8 +5142,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -3025,8 +5158,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 },
@@ -3040,8 +5172,7 @@
                       "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -3126,7 +5257,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.shopify_discounts": {
       "type": "object",
@@ -3155,8 +5385,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -3172,8 +5401,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 },
@@ -3187,8 +5415,7 @@
                       "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -3245,7 +5472,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.shopify_gift_cards": {
       "type": "object",
@@ -3273,8 +5599,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -3284,7 +5609,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.shopify_inventory": {
       "type": [
@@ -3311,8 +5735,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -3334,6 +5757,105 @@
               ]
             }
           }
+        }
+      },
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
         }
       }
     },
@@ -3364,8 +5886,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -3381,8 +5902,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -3444,7 +5964,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.shopify_landing_pages": {
       "type": "object",
@@ -3472,8 +6091,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -3488,7 +6106,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.shopify_orders": {
       "type": "object",
@@ -3520,8 +6237,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -3537,8 +6253,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 },
@@ -3552,8 +6267,7 @@
                       "description": "The time of day the Sunday weekly audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -3618,7 +6332,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.shopify_products": {
       "type": [
@@ -3645,8 +6458,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -3668,6 +6480,105 @@
               ]
             }
           }
+        }
+      },
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
         }
       }
     },
@@ -3700,8 +6611,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -3717,8 +6627,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -3782,7 +6691,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.shopify_store_credit_summaries": {
       "type": "object",
@@ -3810,8 +6818,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -3821,7 +6828,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.shopify_store_credit_transactions": {
       "type": "object",
@@ -3850,8 +6956,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -3867,8 +6972,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -3925,7 +7029,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.shopify_subscriptions": {
       "type": "object",
@@ -3953,8 +7156,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -3964,7 +7166,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.snowflake.<connection>": {
       "type": "object",
@@ -4007,8 +7308,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             }
           },
           "required": [
@@ -4079,7 +7379,106 @@
         "warehouse",
         "history_start",
         "tables"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.tiktok_ads": {
       "type": "object",
@@ -4108,8 +7507,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -4125,8 +7523,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -4183,7 +7580,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     },
     "sources.veracore.<connection>": {
       "type": "object",
@@ -4215,8 +7711,7 @@
               "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             },
             "calendar": {
-              "type": "object",
-              "description": "Windows, exclusions or a hold: client_yaml.calendar."
+              "$ref": "#/$defs/calendar"
             },
             "audits": {
               "type": "object",
@@ -4232,8 +7727,7 @@
                       "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
                     },
                     "calendar": {
-                      "type": "object",
-                      "description": "Windows, exclusions or a hold: client_yaml.calendar."
+                      "$ref": "#/$defs/calendar"
                     }
                   }
                 }
@@ -4293,7 +7787,106 @@
       },
       "required": [
         "history_start"
-      ]
+      ],
+      "$defs": {
+        "calendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                      },
+                      {
+                        "const": "24:00"
+                      }
+                    ]
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "monthDay": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      {
+                        "const": "firstWeekday"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            },
+            "zone": {
+              "type": "string"
+            },
+            "pauseUntil": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "offsetMinutes": {
+              "type": "integer",
+              "minimum": -10080,
+              "maximum": 10080
+            },
+            "except": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 366,
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "after": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
     }
   }
 }

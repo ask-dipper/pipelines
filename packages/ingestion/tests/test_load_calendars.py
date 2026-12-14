@@ -202,9 +202,65 @@ def test_late_evening_fold_is_reachable_in_the_dagster_iterator() -> None:
     assert starts == [datetime(2026, 4, 5, 3, 30, tzinfo=UTC)]
 
 
-@pytest.mark.parametrize("repair", [False, True])
-def test_interrupted_dependency_tick_reissues_requests_only_for_that_instant(
-    repair: bool,
+def test_midnight_gap_never_delays_or_hides_the_next_valid_starts() -> None:
+    payload = {
+        "refresh": "hourly",
+        "calendar": {
+            "zone": "America/Santiago",
+            "rules": [{"start": "00:55"}, {"start": "01:00"}, {"start": "01:20"}],
+        },
+    }
+    refresh = schedule(Reader("test", "schedule", payload), "sub_hourly")
+    spec = ScheduleSpec("orders_load", cadence_tags("shopify_orders"), "Orders")
+    timer = refresh_schedule(spec, refresh, "UTC")
+    start = datetime(2026, 9, 6, 3, 50, tzinfo=UTC)
+    end = datetime(2026, 9, 6, 5, 0, tzinfo=UTC)
+    ticks = schedule_execution_time_iterator(
+        start.timestamp(), timer.cron_schedule, timer.execution_timezone
+    )
+    due = list(takewhile(lambda at: at.timestamp() < end.timestamp(), ticks))
+    instants = [at.astimezone(UTC) for at in due]
+    assert instants == sorted(instants)
+    assert [at.astimezone(UTC) for at in due if tick(timer, at).requests] == [
+        datetime(2026, 9, 6, 4, minute, tzinfo=UTC) for minute in (0, 20)
+    ]
+
+
+def test_dependency_spacing_measures_elapsed_time_across_the_spring_gap() -> None:
+    payload = {
+        "refresh": "daily",
+        "calendar": {"zone": "America/New_York", "after": ["items_load"]},
+    }
+    refresh = schedule(Reader("test", "schedule", payload), "daily")
+    timer = refresh_schedule(
+        ScheduleSpec("orders_load", cadence_tags("shopify_orders"), "Orders"),
+        refresh,
+        "UTC",
+    )
+    with dg.instance_for_test() as instance:
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name="orders_load",
+                run_id="previous",
+                status=dg.DagsterRunStatus.SUCCESS,
+                tags={
+                    DEPENDENCY_DAY: f"{timer.name}:2026-03-07",
+                    SCHEDULED_EXECUTION_TIME_TAG: "2026-03-08T04:30:00+00:00",
+                },
+            )
+        )
+        with dg.build_schedule_context(
+            instance=instance,
+            scheduled_execution_time=datetime(2026, 3, 9, 3, 30, tzinfo=UTC),
+        ) as context:
+            result = timer.evaluate_tick(context)
+            assert "minimum interval" in (result.skip_message or "")
+
+
+@pytest.mark.parametrize("repair_only", [False, True])
+@pytest.mark.parametrize("delay", [0, 5])
+def test_interrupted_dependency_tick_recovers_once(
+    repair_only: bool, delay: int
 ) -> None:
     timer = _timer({"after": ["items_load"]})
     at = datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
@@ -219,32 +275,55 @@ def test_interrupted_dependency_tick_reissues_requests_only_for_that_instant(
         _ = instance.add_run(
             dg.DagsterRun(
                 job_name="items_load",
-                run_id="items",
+                run_id="input",
                 status=dg.DagsterRunStatus.SUCCESS,
             )
         )
-        [request] = requests(at)
+        [first] = requests(at)
+        key = f"{first.run_key}:repair" if repair_only else str(first.run_key)
+        original = {
+            **(first.tags or {}),
+            RUN_KEY_TAG: key,
+            SCHEDULE_NAME_TAG: timer.name,
+            SCHEDULED_EXECUTION_TIME_TAG: at.isoformat(),
+        }
         _ = instance.add_run(
             dg.DagsterRun(
                 job_name="orders_load",
-                run_id="created",
+                run_id="interrupted",
                 status=dg.DagsterRunStatus.SUCCESS
-                if repair
+                if repair_only
                 else dg.DagsterRunStatus.NOT_STARTED,
-                tags={
-                    **(request.tags or {}),
-                    RUN_KEY_TAG: f"{request.run_key}:repair"
-                    if repair
-                    else str(request.run_key),
-                    SCHEDULE_NAME_TAG: timer.name,
-                    SCHEDULED_EXECUTION_TIME_TAG: at.isoformat(),
-                },
+                tags=original,
             )
         )
-        # The daemon reconciles existing keys itself, but only after evaluation.
-        [recovered] = requests(at)
-        assert recovered.run_key == request.run_key
-        assert not requests(at + timedelta(minutes=1))
+        # A restarted daemon only evaluates the latest due minute.
+        later = at + timedelta(minutes=delay)
+        [regular] = requests(later)
+        assert regular.run_key == first.run_key
+        assert not str(regular.run_key).endswith(":repair")
+        tags = {
+            **(regular.tags or {}),
+            SCHEDULE_NAME_TAG: timer.name,
+            SCHEDULED_EXECUTION_TIME_TAG: later.isoformat(),
+            RUN_KEY_TAG: str(regular.run_key),
+        }
+        existing = instance.get_runs(filters=dg.RunsFilter(tags=tags))
+        if repair_only:
+            assert not existing
+            _ = instance.add_run(
+                dg.DagsterRun(
+                    job_name="orders_load",
+                    run_id="current",
+                    status=dg.DagsterRunStatus.SUCCESS,
+                    tags=tags,
+                )
+            )
+        else:
+            # The daemon's lookup by schedule, timestamp and key reuses the orphan.
+            assert [run.run_id for run in existing] == ["interrupted"]
+            _ = instance.report_run_failed(existing[0])
+        assert not requests(later + timedelta(minutes=1))
 
 
 def test_source_name_containing_audit_schedule_counts_as_a_regular_input() -> None:

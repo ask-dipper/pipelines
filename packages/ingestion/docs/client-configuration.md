@@ -172,7 +172,9 @@ schedule:
   schedule, canceling work, or replaying ticks at the end. A manual run
   from a schedule's dry run keeps the table selection but bypasses automatic
   timing, pauses, exclusions and dependencies. A busy refresh still skips.
-  A manual run doesn't use that schedule's daily dependency start.
+  A manual refresh starts the current window and leaves separate repairs
+  to the scheduler. A manual audit can run with its refresh off. Neither
+  changes a switch or uses that schedule's daily dependency start.
 - Instead of time rules, `after: [orders_load, items_load]` waits for
   each named load's latest regular run to succeed that local day. The
   scheduler checks every minute and still waits for the source's minimum

@@ -215,7 +215,9 @@ def refresh_schedule(
             for request in requests(context):
                 if isinstance(request, dg.SkipReason):
                     yield request
-                else:
+                elif not (request.run_key or "").endswith(
+                    ":repair"
+                ) or timer.needs_repair(context, name):
                     yield timer.request(context, name, request)
             return
         at = tick(context)
@@ -297,6 +299,9 @@ def refresh_off(
     """Why an audit tick starts no run of ``job``: nobody turned on the job's
     refresh schedule. None when it is on. An audit defaults to running
     (ADR 0088). A refresh starts stopped, so it is on only with a stored state."""
+    # A manual audit doesn't enable either automatic schedule.
+    if dry_run(context):
+        return None
     name = _refresh_name(job)
     on = context.instance.all_instigator_state(
         instigator_type=InstigatorType.SCHEDULE,
