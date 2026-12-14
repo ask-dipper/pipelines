@@ -131,8 +131,29 @@ def interrupt_schema_save(src: str, dst: str) -> None:
 
 
 def interrupt_cleanup(path: Path) -> None:
-    (path / "load_package_state.json").unlink()
+    next(path.rglob("load_package_state.json")).unlink()
     os._exit(73)
+
+
+def crash_empty(root: Path, entry: str) -> None:
+    opened = duckdb(root)
+    _ = opened.extract(
+        dlt.resource([], name="orders", primary_key="id", write_disposition="merge")
+    )
+
+    def deleting(path: str, **_: object) -> None:
+        package = Path(path)
+        assert package.parent.name == "extracted"
+        assert not any((package / "new_jobs").iterdir())
+        if entry == "schema.json":
+            (package / entry).unlink()
+        else:
+            (package / entry).rmdir()
+        os._exit(73)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(shutil, "rmtree", deleting)
+        _ = opened.normalize()
 
 
 def crash(root: Path, stage: str) -> None:
@@ -186,6 +207,64 @@ def interrupt(root: Path, stage: str) -> Pipeline:
     )
     assert worker.returncode == 73
     return duckdb(root)
+
+
+@pytest.mark.parametrize("entry", ["schema.json", "new_jobs"])
+def test_interrupted_empty_merge_allows_next_window(tmp_path: Path, entry: str) -> None:
+    opened = duckdb(tmp_path)
+    write(opened, SEED)
+    publish(opened, "fixture", NOON)
+    before = contents(opened)
+    reopened = interrupt(tmp_path, entry)
+    assert reopened.list_extracted_load_packages()
+    assert not reopened.list_normalized_load_packages()
+    _ = open_writes(reopened)
+    assert not reopened.has_pending_data
+    assert contents(reopened) == before
+    assert coverage(reopened) == {"fixture": NOON}
+    write(reopened, A)
+    assert contents(reopened)[0] == [(1, Decimal("2.50")), (2, Decimal("7.25"))]
+    assert not inventory(reopened)
+
+
+@pytest.mark.parametrize("pending", ["jobs", "truncate"])
+def test_missing_schema_keeps_pending_work(tmp_path: Path, pending: str) -> None:
+    opened = duckdb(tmp_path)
+    write(opened, SEED)
+    rows = A if pending == "jobs" else []
+    _ = opened.extract(
+        dlt.resource(rows, name="orders", primary_key="id", write_disposition="merge")
+    )
+    (load_id,) = opened.list_extracted_load_packages()
+    extract = Path(opened.working_dir) / "normalize" / "extracted" / load_id
+    (extract / "schema.json").unlink()
+    before = inventory(opened)
+    if pending == "jobs":
+        assert before["extracted"][0] > 0
+    else:
+        assert not before
+        _ = (extract / "load_package_state.json").write_text(
+            '{"truncated_tables":[{"name":"orders"}]}'
+        )
+    with pytest.raises(ValueError, match="Cannot verify empty"):
+        _ = open_writes(opened)
+    assert extract.is_dir()
+    assert inventory(opened) == before
+
+
+def test_interrupted_scratch_cleanup_preserves_unknown_files(tmp_path: Path) -> None:
+    write(duckdb(tmp_path), SEED)
+    interrupted = interrupt(tmp_path, "scratch")
+    payload = inventory(interrupted)
+    assert payload["scratch"][1] > 0
+    reopened = interrupt(tmp_path, "retiring")
+    assert inventory(reopened) == payload
+    # A partial layout outside a verified cleanup is not safe to discard.
+    unknown = Path(reopened.working_dir) / "normalize" / ("c" * 16) / "123.01"
+    (unknown / "new_jobs").mkdir(parents=True)
+    _ = open_writes(reopened)
+    assert not inventory(reopened)
+    assert unknown.is_dir()
 
 
 @pytest.mark.parametrize(
@@ -280,4 +359,7 @@ def test_interrupted_packages_are_not_progress(tmp_path: Path, stage: str) -> No
 
 
 if __name__ == "__main__":
-    crash(Path(sys.argv[1]), sys.argv[2])
+    if sys.argv[2] in ("schema.json", "new_jobs"):
+        crash_empty(Path(sys.argv[1]), sys.argv[2])
+    else:
+        crash(Path(sys.argv[1]), sys.argv[2])

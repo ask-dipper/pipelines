@@ -142,6 +142,11 @@ metadata. Byte sizes vary with generated IDs.
 | During extract deletion, then again during cleanup | 2 / 231 extracted and 3 / 597 normalized at both stops | Seed only | No payload; A committed |
 | After commit, before acknowledgement | 4 / 2,396 loaded | Seed and A merged | No payload; A committed |
 
+Separate stops while deleting an empty merge (zero job files) leave the seed
+intact and allow the next nonempty window. Stopping during cleanup of
+unpublished scratch leaves two job files until the next reopening, then none.
+Unverified files and nonempty extracts missing their schema stay on disk.
+
 Coverage stays at the seed cutoff in every case until the caller confirms
 A. Replaying A, then overlapping B twice, leaves orders 1, 2 and 3 with
 amounts 2.50, 6.50 and 1.20, children a, c and d and replacement snapshot

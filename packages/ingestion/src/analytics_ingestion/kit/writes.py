@@ -17,11 +17,13 @@ Callers serialize each pipeline: runs with one exclusive-resource tag, the
 steps of a run with ``kit.dagster.load_job``.
 """
 
+import json
 import os
 import re
 import shutil
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import cast
 
 from dlt.common.configuration import resolve_configuration
 from dlt.common.configuration.resolve import inject_section
@@ -29,6 +31,8 @@ from dlt.common.configuration.specs import ConfigSectionContext
 from dlt.common.pipeline import LoadInfo
 from dlt.load.configuration import LoaderConfiguration
 from dlt.pipeline.pipeline import Pipeline
+
+from analytics_ingestion.kit.parse import json_object
 
 
 class Writes:
@@ -101,6 +105,43 @@ def _finish_normalization(pipeline: Pipeline) -> None:
             _ = extracted.rename(retired)
         shutil.rmtree(retired)
 
+    # dlt also removes a jobless merge directly, with no normalized copy.
+    for load_id in pipeline.list_extracted_load_packages():
+        _finish_empty_deletion(root, load_id)
+
+
+def _finish_empty_deletion(root: Path, load_id: str) -> None:
+    """Leave readable packages to dlt. Only finish deleting a jobless remnant."""
+    package = root / "normalize" / "extracted" / load_id
+    jobs = package / "new_jobs"
+    load = root / "load"
+    if (package / "schema.json").is_file() and jobs.is_dir():
+        return
+    if (
+        not re.fullmatch(r"[0-9]+\.[0-9]+", load_id)
+        or package.resolve() != package
+        or not _extract_layout(package, partial=True)
+        or (jobs.exists() and not _empty_dir(jobs))
+        or any((load / stage / load_id).exists() for stage in ("new", "loaded"))
+        or not _empty_state(package / "load_package_state.json")
+    ):
+        raise ValueError("Cannot verify empty dlt package; extract retained")
+    # Deleting any further subset still passes the same check on restart.
+    shutil.rmtree(package)
+
+
+def _empty_state(path: Path) -> bool:
+    """Only dlt's initial metadata, not e.g. a drop or truncate command."""
+    if not path.exists():
+        return True
+    state = json_object(cast(object, json.loads(path.read_bytes())))
+    return state is not None and state.keys() == {
+        "_state_version",
+        "_state_engine_version",
+        "_version_hash",
+        "created_at",
+    }
+
 
 def _published(pipeline: Pipeline, package: Path) -> bool:
     """Require the published, not-yet-loaded output of normalization."""
@@ -129,25 +170,41 @@ def _discard_unpublished_extracts(root: Path) -> None:
     """
     if root.is_symlink() or not root.is_dir():
         return
-    for scratch in root.iterdir():
-        if not re.fullmatch("[0-9a-f]{16}", scratch.name):
+    for scratch in list(root.iterdir()):
+        name = scratch.name.removeprefix(".retired-")
+        if not re.fullmatch("[0-9a-f]{16}", name):
             continue
-        if scratch.is_symlink() or not scratch.is_dir():
+        retired = root / f".retired-{name}"
+        if not _scratch_layout(scratch, partial=scratch == retired):
             continue
-        entries = list(scratch.iterdir())
-        # FileStorage.save_atomic stages schema.json beside the packages.
-        # A hex file alone is not evidence of an extract.
-        temps = [
-            item
-            for item in entries
-            if re.fullmatch("[0-9a-f]{16}", item.name)
-            and not item.is_symlink()
-            and item.is_file()
-        ]
-        if temps and (len(temps) != 1 or len(entries) == 1):
-            continue
-        if all(_unpublished(item) for item in entries if item not in temps):
-            shutil.rmtree(scratch)
+        if scratch != retired:
+            if retired.exists() or retired.is_symlink():
+                continue
+            _ = scratch.rename(retired)
+        shutil.rmtree(retired)
+
+
+def _scratch_layout(scratch: Path, *, partial: bool) -> bool:
+    if scratch.is_symlink() or not scratch.is_dir():
+        return False
+    entries = list(scratch.iterdir())
+    # FileStorage.save_atomic stages schema.json beside the packages.
+    # A hex file alone is not evidence of an extract before retirement.
+    temps = [
+        item
+        for item in entries
+        if re.fullmatch("[0-9a-f]{16}", item.name)
+        and not item.is_symlink()
+        and item.is_file()
+    ]
+    if len(temps) > 1 or (temps and len(entries) == 1 and not partial):
+        return False
+    return all(
+        re.fullmatch(r"[0-9]+\.[0-9]+", item.name)
+        and _extract_layout(item, partial=partial)
+        for item in entries
+        if item not in temps
+    )
 
 
 _EMPTY_DIRS = {
@@ -161,13 +218,6 @@ _EMPTY_DIRS = {
 
 def _empty_dir(path: Path) -> bool:
     return path.is_dir() and not any(path.iterdir())
-
-
-def _unpublished(package: Path) -> bool:
-    """Never infer scratch ownership from a partial package."""
-    return bool(re.fullmatch(r"[0-9]+\.[0-9]+", package.name)) and _extract_layout(
-        package, partial=False
-    )
 
 
 def _extract_layout(package: Path, *, partial: bool) -> bool:
