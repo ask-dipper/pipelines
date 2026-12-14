@@ -26,6 +26,28 @@ COPY ${PROJECT_DIR}/pyproject.toml ${PROJECT_DIR}/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev \
     --no-install-project --no-install-package analytics-client-config
 
+# Checks and runs use the same signed extensions for the locked DuckDB ABI.
+# Bake them in once: neither offline tests nor a run downloads code.
+FROM dependencies AS duckdb-extensions
+RUN /opt/venv/bin/python - <<'PY'
+import os
+from importlib.util import find_spec
+from pathlib import Path
+
+folder = Path('/opt/duckdb-extensions')
+folder.mkdir()
+if find_spec('duckdb'):
+    import duckdb
+    with duckdb.connect(config={'extension_directory': str(folder)}) as conn:
+        for name in ('ducklake', 'postgres', 'httpfs'):
+            conn.install_extension(name)
+        if os.environ['PROJECT_DIR'] == 'packages/transformations':
+            conn.execute('INSTALL cache_httpfs FROM community')
+            version = conn.execute("SELECT extension_version FROM duckdb_extensions() WHERE extension_name = 'cache_httpfs'").fetchone()
+            if version != ('0.14.3',):
+                raise RuntimeError(f'Expected cache_httpfs 0.14.3, got {version}')
+PY
+
 FROM dependencies AS lineage
 # Independent CLI environment for the Colibri lineage tool, locked on its own.
 COPY packages/transformations/lineage/ /opt/lineage-project/
@@ -59,11 +81,7 @@ COPY examples/sample-client/ /workspace/examples/sample-client/
 RUN useradd --uid 10001 --create-home analytics && chown -R analytics /workspace
 ENV PATH="/opt/venv/bin:${PATH}"
 USER analytics
-# The checks run offline, and some load a DuckLake with a file catalog, so the
-# ducklake extension is installed here as in the runtime image.
-RUN if python -c 'import duckdb' 2>/dev/null; then \
-      python -c "import duckdb; c = duckdb.connect(); [c.install_extension(e) for e in ('ducklake', 'postgres', 'httpfs')]"; \
-    fi
+COPY --from=duckdb-extensions --chown=analytics /opt/duckdb-extensions/ /home/analytics/.duckdb/extensions/
 # Exercise the same dlt JSON backend as in the runtime image.
 ENV DLT_USE_JSON=simplejson
 ENTRYPOINT ["sh", "/workspace/scripts/check-python.sh"]
@@ -95,12 +113,7 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     DBT_LOG_PATH=/var/lib/analytics/artifacts/dbt-logs
 WORKDIR /opt/dagster
 USER analytics
-# DuckLake needs DuckDB's ducklake and postgres extensions. Install them for
-# this image's DuckDB into the analytics user's home, so runs never download
-# them. Images without DuckDB (the control plane) skip this.
-RUN if python -c 'import duckdb' 2>/dev/null; then \
-      python -c "import duckdb; c = duckdb.connect(); [c.install_extension(e) for e in ('ducklake', 'postgres', 'httpfs')]"; \
-    fi
+COPY --from=duckdb-extensions --chown=analytics /opt/duckdb-extensions/ /home/analytics/.duckdb/extensions/
 # dlt installs orjson on CPython. Keep it out of the source data path.
 ENV DLT_USE_JSON=simplejson
 ENTRYPOINT ["/usr/local/bin/container-entrypoint"]

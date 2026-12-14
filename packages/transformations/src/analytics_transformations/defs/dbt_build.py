@@ -12,13 +12,14 @@ The runs of a history load, a backfill whose runs each load a few days, ask for
 no build while it runs; it asks for one when it ends, however it ended, if
 any of its loads succeeded (ADR 0064). Each build is ``dbt build`` on the
 client's project, through ``analytics-dbt``, so
-it builds the toolkit's staging the client enables, the client's own marts and
-every test in one run (ADR 0037, ADR 0044). A build without a ``ref`` leaves
+it builds the enabled staging, the client's own marts and their tests
+in one run (ADR 0037, ADR 0044). A build without a ``ref`` leaves
 in place each DuckDB view that needs no re-creating since the namespace's last
 successful build (``dbt_state``, ADR 0079). A build the sensor starts also
 leaves in place each table that reads no raw dataset with a load since that
-build, and the first one of a day builds every table (ADR 0086). Toolkit
-staging whose raw tables have not loaded yet, such as a source turned on
+build and runs affected data tests. The first build of a day builds every
+table and runs every data test (ADR 0086, ADR 0093). Toolkit staging whose
+raw tables have not loaded yet, such as a source turned on
 before its first load, is left out with a warning, and the step's
 ``skipped_raw_tables`` and ``skipped_models`` metadata list it; a client's
 own model built on it still fails the build. A failed build names every
@@ -408,8 +409,9 @@ def build_definitions(build_after_loads: bool) -> dg.Definitions:
         graph_def=dg.GraphDefinition(name=JOB_NAME, node_defs=[build_dbt_project]),
         description=(
             "Build the client's dbt project: the toolkit staging its sources "
-            "enable, its own models and every test. Safe to start at any time; "
-            "a run waits for a build already running. With a mounted client "
+            "enable, its own models and their tests. A manual run checks all "
+            "data; later automatic builds that day check affected inputs. "
+            "A run waits for a build already running. With a mounted client "
             "repository it reads the latest committed project unless a ref is set."
         ),
         executor_def=dg.in_process_executor,

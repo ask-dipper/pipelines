@@ -13,6 +13,8 @@ is the whole project.
 Amended by [0086](0086-build-only-the-tables-a-load-affects.md): a build the
 sensor starts also leaves in place the tables no load affects, selecting by
 the loaded sources, which this record rejected.
+[0093](0093-check-only-affected-data-after-loads.md) narrows data tests
+of views left in place on later automatic builds that day.
 
 ## Context
 

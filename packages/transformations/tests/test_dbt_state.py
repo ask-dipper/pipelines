@@ -360,16 +360,25 @@ def test_a_build_the_sensor_starts_leaves_tables_with_no_new_load(
 
 
 def test_a_new_load_rebuilds_only_the_tables_that_read_its_dataset(
-    tmp_path: Path,
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     database, env = _with_tables(tmp_path)
+    # Neither parent of this test rebuilds, but the kept view sees new rows.
+    cross = (
+        "select 1 from {{ ref('constant') }} cross join "
+        "{{ ref('stg_shopify_orders__order_tags') }} where false\n"
+    )
+    _ = commit_file(tmp_path / "client", "transform/tests/tags_count.sql", cross)
     _ = dbt_build.build(env, by_sensor=True)
+    _ = capsys.readouterr()
     _mark_tables(database)
     _add_order(database)
     _load(database, "2")
 
     second = dbt_build.build(env, by_sensor=True)
+    assert "PASS tags_count" in capsys.readouterr().out
     third = dbt_build.build(env, by_sensor=True)
+    assert "PASS tags_count" not in capsys.readouterr().out
 
     assert second.kept_tables == 1
     assert _marked_tables(database) == {FROM_NOTHING}

@@ -13,7 +13,8 @@ per namespace (ADR 0079). Two runs read them:
   is created, so there every build re-creates every view.
 - A build the sensor starts after loads also leaves in place each table none
   of whose raw datasets has a new load since then, on any warehouse, when
-  the kept build is of the same day (``dbt_after_loads``, ADR 0086).
+  the kept build is of the same day, and runs the affected data tests
+  (``dbt_after_loads``, ADR 0086, ADR 0093).
 - A check of a draft builds only the nodes the draft changes, what depends on
   them, and the toolkit staging that build left out, reading everything else
   from the namespace the build wrote.
@@ -62,7 +63,7 @@ CHANGED = "state:modified+"
 CHECKED_TYPES = ("model", "seed", "snapshot", "test", "unit_test", "function")
 # The nodes a build writes a relation or function for, unless ephemeral.
 RELATION_TYPES = ("model", "seed", "snapshot", "function")
-# What a build after loads selects whole, beside models.
+# Resource types selected beside models before narrowing tests after loads.
 NODE_TYPES = ("seed", "snapshot", "test", "unit_test", "function")
 TOOLKIT_PACKAGE = "analytics_toolkit"
 UNION_CONNECTIONS = f"macro.{TOOLKIT_PACKAGE}.union_connections"

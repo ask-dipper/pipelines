@@ -9,9 +9,10 @@ which holds the build for a history load's runs until it ends, then builds
 once, by [0079](0079-build-only-what-changed-since-the-last-build.md),
 which leaves unchanged views in place after loads, by
 [0080](0080-count-a-run-as-a-load-by-its-tag.md), which counts only runs
-tagged as loads, and by
+tagged as loads, by
 [0086](0086-build-only-the-tables-a-load-affects.md), which builds only the
-tables a load affects.
+tables a load affects, and by
+[0093](0093-check-only-affected-data-after-loads.md), which narrows data tests.
 Accepted by the owner on 2026-11-21.
 Amends the scheduling guidance in
 [0037](0037-build-marts-in-place-in-the-serving-warehouse.md).

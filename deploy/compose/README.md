@@ -417,7 +417,7 @@ continue to run in their isolated containers.
 | postgres | Dagster metadata | Back up and restore PostgreSQL before relying on remote operation |
 | artifacts | Dagster artifacts and compute logs | Retain or back up required run evidence |
 | ingestion-state | dlt pipeline working state; local raw DuckDB files, one per source | Define destination restoration and interrupted-load recovery per source. Local transformations mount it read-only (ADR 0029) |
-| working | Ingestion/dbt writable DuckDB database | Rebuild from declared source checkpoints and transformations |
+| working | Local DuckDB database or the bucket-backed dbt read cache | Rebuild the database from source checkpoints and transformations. Never back up or restore the cache. |
 | docs | dbt documentation page for the docs site | Rerun the `dbt_docs` job |
 | docs-state | Caddy's state | Caddy recreates it on start |
 | lake | DuckLake Parquet data files in directory mode | Back up with the `postgres` volume, which holds the catalog. For bucket mode, back up the catalog and all referenced bucket objects together |
@@ -719,7 +719,24 @@ have not.
   `ingestion`, `transformations` and their runs, because the catalog records it. For a new bucket-backed lake, set
   `DUCKLAKE_DATA_PATH=s3://bucket/client/prefix/` and mount its writer file.
 - The images install DuckDB's `ducklake`, `postgres` and `httpfs` extensions at build
-  time, so runs never download them. `smoke` checks that they load.
+  time, so runs never download them. The transformations image also installs
+  the signed community extension `cache_httpfs` 0.14.3. `smoke` checks that
+  they load.
+
+With a bucket, dbt caches immutable DuckLake Parquet blocks under
+`/var/lib/analytics/working/ducklake-cache` on the stack's `working` volume.
+That folder contains **client data**. Do not share it between stacks or
+back it up. The catalog and bucket, not the cache, determine which files
+and deletes a query sees. A missing or unwritable cache leaves dbt reading
+the bucket directly. Directory lakes and ingestion do not use this cache.
+
+The cache targets 8 GiB across identities and reserves at least 5% of the
+filesystem for other uses. These are free-space thresholds, not a filesystem
+quota. At connection time, dbt removes blocks not touched for a day; with
+no runs, they stay on disk. For immediate removal, or before reusing a volume
+for another client or restoring a lake, stop dbt runs and clear **only**
+`ducklake-cache` on that volume. The next build repopulates it.
+See [ADR 0094](../../docs/adrs/0094-reuse-ducklake-parquet-blocks-between-dbt-runs.md).
 
 ```sh
 (umask 077; cp deploy/compose/.env.development.example deploy/compose/.env.development)
