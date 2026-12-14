@@ -57,6 +57,9 @@ WEEKLY_AUDIT_ROLE: ScheduleRole = "weekly_audit"
 # The path of the setting that names a daily or weekly run's time of day, on
 # both refresh and audit schedules (ADR 0063, ADR 0077).
 TIME_SETTING = "analytics/time-setting"
+# Base rule and the applied calendar, for schedule discovery and verification.
+CALENDAR = "analytics/calendar"
+DEPENDENCY_DAY = "analytics/dependency-day"
 # The loads the dbt build sensor saw.
 AFTER_LOADS = "analytics/after-loads"
 # The migration plan requested by the raw upgrade sensor.

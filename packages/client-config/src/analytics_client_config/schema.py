@@ -2,8 +2,9 @@
 
 from typing import cast
 
+from analytics_client_config.calendars import AT
 from analytics_client_config.lanes import PIPE_LANE, Cadence, in_lane
-from analytics_client_config.schedules import AT, TIMED, AuditSlot, Rules
+from analytics_client_config.schedules import TIMED, AuditSlot, Rules
 
 type Schema = dict[str, object]
 
@@ -35,6 +36,62 @@ def object_schema(
     return schema
 
 
+_CALENDAR: Schema = {
+    "type": "object",
+    "description": "Windows, exclusions or a hold: client_yaml.calendar.",
+}
+
+
+def calendar_schema() -> Schema:
+    """Shared by refreshes and audits; publish once, not per source."""
+    clock: Schema = {"type": "string", "pattern": f"^{AT.pattern}$"}
+    window = object_schema(
+        {
+            "start": clock,
+            "end": {"anyOf": [clock, {"const": "24:00"}]},
+            "everyMinutes": {"type": "integer", "minimum": 1, "maximum": 1440},
+            "weekdays": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 7,
+                "uniqueItems": True,
+                "items": {"type": "integer", "minimum": 1, "maximum": 7},
+            },
+            "monthDay": {
+                "oneOf": [
+                    {"type": "integer", "minimum": 1, "maximum": 31},
+                    {"const": "firstWeekday"},
+                ]
+            },
+            "enabled": {"type": "boolean"},
+        },
+        ("start",),
+        empty=False,
+    )
+    return object_schema(
+        {
+            "rules": {"type": "array", "maxItems": 32, "items": window},
+            "zone": {"type": "string"},
+            "pauseUntil": {"type": "string", "format": "date-time"},
+            "offsetMinutes": {"type": "integer", "minimum": -10080, "maximum": 10080},
+            "except": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 366,
+                "items": {"type": "string", "pattern": DAY_PATTERN},
+            },
+            "after": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 32,
+                "uniqueItems": True,
+                "items": {"type": "string", "pattern": "^[a-zA-Z0-9_]+$"},
+            },
+        },
+        empty=False,
+    )
+
+
 def _audit_slot_schema(slot: AuditSlot) -> Schema:
     when = "daily audit" if slot == "daily" else "Sunday weekly audit"
     at = text_schema(
@@ -42,7 +99,7 @@ def _audit_slot_schema(slot: AuditSlot) -> Schema:
         f"The time of day the {when} starts, in the reporting time zone, "
         'on the 24-hour clock, such as "04:00". Unset, the toolkit picks it.',
     )
-    return object_schema({"at": at}, empty=False)
+    return object_schema({"at": at, "calendar": _CALENDAR}, empty=False)
 
 
 def timed_schema(
@@ -60,7 +117,11 @@ def timed_schema(
         "The time of day a daily or weekly run starts, in the reporting time "
         'zone, on the 24-hour clock, such as "00:00". Unset, the toolkit picks it.',
     )
-    properties: dict[str, Schema] = {"refresh": refresh_prop, "at": at}
+    properties: dict[str, Schema] = {
+        "refresh": refresh_prop,
+        "at": at,
+        "calendar": _CALENDAR,
+    }
     if audits:
         properties["audits"] = object_schema(
             {slot: _audit_slot_schema(slot) for slot in audits}, empty=False

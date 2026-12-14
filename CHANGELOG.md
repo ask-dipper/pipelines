@@ -14,6 +14,11 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Load schedules now support custom windows, local exceptions, pauses and
+  starts after other loads succeed. The optional `calendar` setting applies
+  to a refresh or an individual audit. Existing names, switches and timing
+  remain unchanged. Upgrade step: none.
+
 ## 7.0.0
 
 - Breaking: `raw_upgrade` no longer migrates pre-2.1 raw schemas or their

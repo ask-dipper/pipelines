@@ -27,7 +27,7 @@ from analytics_client_config import (
     WAREHOUSES,
 )
 from analytics_client_config.platform import PLATFORM_SETTINGS
-from analytics_client_config.schema import Schema
+from analytics_client_config.schema import Schema, calendar_schema
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
 
@@ -79,6 +79,7 @@ def test_the_contract_record_matches_the_code() -> None:
         "path": {"variable": CONFIG_VARIABLE, "default": str(DEFAULT_PATH)},
         "warehouses": list(WAREHOUSES),
         "cadences": list(CADENCES),
+        "calendar": calendar_schema(),
         "lanes": dict(sorted(LANES.items())),
         "connectors": dict(sorted(CONNECTORS.items())),
         "settings": settings(),

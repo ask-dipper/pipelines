@@ -4,11 +4,10 @@ pipes, ``raw_look``).
 ``load_job`` makes a startable, serialized job of assets; ``require_files``
 fails definition load unless a source's settings file (and, remotely, the
 warehouse credential file) is readable. ``refresh_schedule`` gives a job one
-schedule, ``<job without _load>_refresh_schedule``, at the cadence
-``schedule.refresh`` names, in the client's reporting time zone and stopped at
-first. A tick skips while a run of the job is queued, running or canceling.
-An audit schedule starts running and skips while its job's refresh schedule
-is off (``refresh_off``, ADR 0088), so the refresh is a source's one switch.
+schedule, ``<job without _load>_refresh_schedule``, stopped at first.
+A tick skips while a run of the job is queued, running or canceling.
+Audits start enabled and wait while their refresh is off (``refresh_off``,
+ADR 0088). A separately stopped audit stays off when the refresh resumes.
 
 Each schedule carries ``analytics/schedule-role`` (ADR 0077) so operators and
 tools such as Dipper can distinguish a live refresh from its companion daily or
@@ -20,7 +19,8 @@ schedules carry ``analytics/time-setting`` naming ``audits.<slot>.at``.
 The toolkit names no source's times (ADR 0040). client.yaml names the refresh
 cadence, no faster than the source's lane, and for a daily or weekly run may
 name the time of day it starts; ``cron`` turns them into a cron expression.
-Every cadence follows the client's reporting time zone, the calendar dbt uses."""
+An optional calendar replaces that timing or skips individual ticks. Its
+time zone defaults to the reporting time zone and never changes dbt's dates."""
 
 import zlib
 from collections.abc import Callable, Iterator, Mapping
@@ -50,6 +50,7 @@ from dagster._core.definitions.unresolved_asset_job_definition import (
 )
 from dagster._core.scheduler.instigation import InstigatorStatus
 
+from analytics_ingestion.kit.calendar_ticks import Timer
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import (
     SECRETS_ROOT_VARIABLE,
@@ -192,34 +193,42 @@ def refresh_schedule(
     time_zone: str,
     requests: RefreshRequests | None = None,
 ) -> dg.ScheduleDefinition:
-    """``<job without _load>_refresh_schedule`` at ``schedule.refresh``,
+    """``<job without _load>_refresh_schedule`` at the preset or custom times,
     stopped at first and carrying ``spec.tags``, which name its client.yaml
     setting. A tick skips while a run of ``spec.job`` is queued, running or
     canceling. Otherwise it runs the whole job once, or delegates to
     ``requests`` for partition and asset selection."""
     job = spec.job
+    name = _refresh_name(job)
+    timer = Timer(
+        cron(schedule.refresh, name, at=schedule.at), time_zone, schedule.calendar
+    )
 
     def evaluate(
         context: dg.ScheduleEvaluationContext,
     ) -> Iterator[dg.RunRequest | dg.SkipReason]:
-        if (skip := busy(context, job)) is not None:
+        if skip := timer.skip(context, name) or busy(context, job):
             yield skip
             return
         if requests is not None:
-            yield from requests(context)
+            for request in requests(context):
+                if isinstance(request, dg.SkipReason):
+                    yield request
+                else:
+                    yield timer.request(context, name, request)
             return
         at = tick(context)
-        yield dg.RunRequest(run_key=f"{job}:{at.isoformat()}", tags=REFRESH_PRIORITY)
+        run = dg.RunRequest(run_key=f"{job}:{at.isoformat()}", tags=REFRESH_PRIORITY)
+        yield timer.request(context, name, run)
 
-    name = _refresh_name(job)
     return dg.ScheduleDefinition(
         name=name,
         job_name=job,
         description=spec.description,
-        cron_schedule=cron(schedule.refresh, name, at=schedule.at),
-        execution_timezone=time_zone,
+        cron_schedule=timer.cron,
+        execution_timezone=timer.zone,
         execution_fn=evaluate,
-        tags=dict(spec.tags),
+        tags={**spec.tags, **timer.tags},
         default_status=dg.DefaultScheduleStatus.STOPPED,
     )
 
@@ -273,9 +282,8 @@ def refresh_off(
     context: dg.ScheduleEvaluationContext, job: str
 ) -> dg.SkipReason | None:
     """Why an audit tick starts no run of ``job``: nobody turned on the job's
-    refresh schedule. None when it is on. An audit schedule starts running
-    (ADR 0088), so turning the refresh on or off is the one switch a source
-    has; a refresh starts stopped, so it is on only with a stored state."""
+    refresh schedule. None when it is on. An audit defaults to running
+    (ADR 0088). A refresh starts stopped, so it is on only with a stored state."""
     name = _refresh_name(job)
     on = context.instance.all_instigator_state(
         instigator_type=InstigatorType.SCHEDULE,

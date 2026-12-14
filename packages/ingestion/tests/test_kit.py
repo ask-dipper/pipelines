@@ -328,6 +328,7 @@ def test_a_schedule_runs_the_job_at_the_client_cadence() -> None:
     assert daily.execution_timezone == "UTC"
     assert daily.default_status == dg.DefaultScheduleStatus.STOPPED
     assert daily.tags == {
+        "analytics/calendar": "{}",
         "analytics/schedule-role": "refresh",
         "analytics/cadence-setting": "sources.okendo.schedule.refresh",
         "analytics/cadences": "daily weekly",

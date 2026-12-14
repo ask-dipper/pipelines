@@ -70,6 +70,7 @@ def test_sub_daily_windowed_source_pairs_narrow_refresh_with_daily_audit(
 
     assert refresh.tags[SCHEDULE_ROLE] == REFRESH_ROLE
     assert daily.tags == {
+        "analytics/calendar": "{}",
         SCHEDULE_ROLE: DAILY_AUDIT_ROLE,
         TIME_SETTING: "sources.roster.schedule.audits.daily.at",
     }
@@ -133,6 +134,7 @@ def test_midnight_boundary_recovery_and_audit_time_overrides(
     assert daily.cron_schedule == "15 4 * * *"
     assert weekly.cron_schedule == "45 2 * * 0"
     assert weekly.tags == {
+        "analytics/calendar": "{}",
         SCHEDULE_ROLE: WEEKLY_AUDIT_ROLE,
         TIME_SETTING: "sources.roster.schedule.audits.weekly.at",
     }
