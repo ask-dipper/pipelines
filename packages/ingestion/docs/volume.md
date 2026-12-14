@@ -136,7 +136,9 @@ metadata. Byte sizes vary with generated IDs.
 | Stop | Before reopening | Committed rows before recovery | After reopening |
 | --- | --- | --- | --- |
 | Before extract publication, twice | 2 / 231 each time | Seed only | No payload; seed only |
+| During the final extract schema save | 2 / 231 | Seed only | No payload; seed only |
 | Before normalized package publication | 2 / 231 extracted and 3 / 599 new | Seed only | No payload; A committed |
+| After normalized publication, before removing the extract | 2 / 231 extracted and 3 / 598 normalized | Seed only | No payload; A committed |
 | After commit, before acknowledgement | 4 / 2,391 loaded | Seed and A merged | No payload; A committed |
 
 Coverage stays at the seed cutoff in every case until the caller confirms

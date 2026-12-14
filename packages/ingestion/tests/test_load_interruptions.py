@@ -7,6 +7,7 @@ import sys
 from collections.abc import Sequence
 from datetime import timedelta
 from decimal import Decimal
+from os import replace
 from pathlib import Path
 
 import dlt
@@ -92,6 +93,9 @@ def test_unrecognized_files_and_links_survive_opening(tmp_path: Path) -> None:
     unknown.mkdir()
     note = unknown / "unrecognized"
     _ = note.write_text("keep")
+    alone = root / ("a" * 16) / ("b" * 16)
+    alone.parent.mkdir()
+    _ = alone.write_text("keep too")
     # A similar path does not establish that this is unpublished extract data.
     other = root / "abcdefabcdefabc0" / "123.01"
     (other / "new_jobs").mkdir(parents=True)
@@ -109,14 +113,36 @@ def test_unrecognized_files_and_links_survive_opening(tmp_path: Path) -> None:
     (root / "abcdefabcdefabcd").symlink_to(unknown)
     _ = open_writes(opened)
     assert note.read_text() == "keep"
+    assert alone.read_text() == "keep too"
     assert failed.read_text() == "do not discard"
+
+
+def interrupt_schema_save(src: str, dst: str) -> None:
+    target = Path(dst)
+    if (
+        target.name == "schema.json"
+        and target.exists()
+        and target.parents[2].name == "normalize"
+        and any((target.parent / "new_jobs").iterdir())
+    ):
+        os._exit(73)
+    replace(src, dst)
 
 
 def crash(root: Path, stage: str) -> None:
     def stop(*_: object, **__: object) -> None:
         os._exit(73)
 
+    def publish_then_stop(storage: LoadStorage, load_id: str) -> None:
+        commit(storage, load_id)
+        stop()
+
+    commit = LoadStorage.commit_new_load_package
     with pytest.MonkeyPatch.context() as patch:
+        if stage == "schema":
+            patch.setattr(os, "replace", interrupt_schema_save)
+        if stage == "normalized":
+            patch.setattr(LoadStorage, "commit_new_load_package", publish_then_stop)
         if stage == "scratch":
             patch.setattr(ExtractStorage, "commit_new_load_package", stop)
         if stage == "new":
@@ -139,7 +165,7 @@ def crash(root: Path, stage: str) -> None:
         write(opened, A)
 
 
-@pytest.mark.parametrize("stage", ["scratch", "new", "loaded"])
+@pytest.mark.parametrize("stage", ["scratch", "schema", "new", "normalized", "loaded"])
 def test_interrupted_packages_are_not_progress(tmp_path: Path, stage: str) -> None:
     root = tmp_path / "interrupted"
     root.mkdir()
@@ -163,14 +189,15 @@ def test_interrupted_packages_are_not_progress(tmp_path: Path, stage: str) -> No
         assert worker.returncode == 73
         reopened = duckdb(root)
         files = inventory(reopened)
-        assert files[stage][0] > 0 and files[stage][1] > 0
-        if stage == "new":
+        location = "scratch" if stage == "schema" else stage
+        assert files[location][0] > 0 and files[location][1] > 0
+        if stage in ("new", "normalized"):
             assert files["extracted"][1] > 0
-        assert reopened.has_pending_data == (stage == "new")
+        assert reopened.has_pending_data == (stage in ("new", "normalized"))
         assert coverage(reopened) == {"fixture": NOON}
         assert contents(reopened) == (after_a if stage == "loaded" else before)
         _ = open_writes(reopened)
-        assert contents(reopened) == (before if stage == "scratch" else after_a)
+        assert contents(reopened) == (before if location == "scratch" else after_a)
         assert coverage(reopened) == {"fixture": NOON}
         remaining = inventory(reopened)
         logging.getLogger(__name__).info(

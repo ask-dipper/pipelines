@@ -166,8 +166,9 @@ cannot leave one out, so with exclusions the events are read metric by
 metric, one request or more for each other metric. Klaviyo refuses that
 read for an aggregate metric, which keeps only totals and whose events no
 read returns. The metrics API does not say which metrics are aggregates, so
-a metric refused as one is skipped; any other refusal fails the load, with
-Klaviyo's reason in the error. `excluded_list_ids`, optional, names lists
+only a first-page refusal for that reason skips a metric. A refusal after
+any page fails the whole read, as does any other refusal. The error includes
+Klaviyo's reason. `excluded_list_ids`, optional, names lists
 whose members are not loaded, separated by commas, such as a list of every
 subscriber; the lists themselves still load. Choose them by name: a list's
 `updated` changes only when the list itself is edited, not when its members

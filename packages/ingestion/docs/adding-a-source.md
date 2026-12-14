@@ -188,4 +188,5 @@ and then through the `Writes.run` it returns, never through dlt's
 - Payload files. A loaded package keeps no job files, because several sources
   hold personal data. Failed and pending packages keep theirs for recovery.
   Reopening with the writer lock also clears recognized, unpublished dlt
-  extraction scratch. Unknown layouts stay in place for inspection.
+  extraction scratch and finishes an interrupted handoff to a verified
+  normalized package. Unknown layouts stay in place for inspection.

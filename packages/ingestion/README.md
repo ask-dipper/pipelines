@@ -69,9 +69,11 @@ writing outside a known dlt step or finalizing are respectively `prepare`,
 line. Progress counts processed rows, not net inserts or proof of coverage.
 
 With the single writer held, reopening discards unpublished extraction scratch
-in dlt 1.31's isolated random directories, never `normalize/extracted` or
-pending or failed job files. It finishes published packages **before** reading
-new data, then removes completed job payloads. Unknown layouts are retained.
+in dlt 1.31's isolated random directories, including an interrupted schema
+save. If dlt published a normalized package but didn't finish removing its
+extract, reopening verifies the published package and removes only the
+redundant input. It finishes pending packages **before** reading new data,
+then removes completed job payloads. Failed jobs and unknown layouts stay.
 Until reopening, protect scratch as raw data. A committed write can predate
 its coverage record: replay the unconfirmed interval, not just the next one.
 The interruption tests exercise DuckDB, not a serving warehouse.

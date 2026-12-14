@@ -65,11 +65,36 @@ def open_writes(pipeline: Pipeline) -> Writes:
         )
     _discard_unpublished_extracts(Path(pipeline.working_dir) / "normalize")
     if pipeline.has_pending_data:
+        _finish_normalization(pipeline)
         pipeline.normalize()
         info = pipeline.load(raise_on_failed_jobs=True)
         info.raise_on_failed_jobs()
     _remove_payload(pipeline, pipeline.list_completed_load_packages())
     return Writes(pipeline)
+
+
+def _finish_normalization(pipeline: Pipeline) -> None:
+    """Finish dlt 1.31's two-step commit: rename, then remove the extract.
+
+    A kill between the two leaves the same id on both sides. Re-normalizing
+    it would try to overwrite the published package. Require dlt to read the
+    normalized copy before discarding only its redundant input.
+    """
+    pending = set(pipeline.list_normalized_load_packages())
+    root = Path(pipeline.working_dir).resolve()
+    for load_id in pending.intersection(pipeline.list_extracted_load_packages()):
+        extracted = root / "normalize" / "extracted" / load_id
+        normalized = root / "load" / "normalized" / load_id
+        if (
+            extracted.resolve() != extracted
+            or normalized.resolve() != normalized
+            or not _unpublished(extracted)
+            or pipeline.get_load_package_info(load_id).state != "normalized"
+        ):
+            raise ValueError(
+                "Cannot verify duplicate dlt package; both copies retained"
+            )
+        shutil.rmtree(extracted)
 
 
 def _discard_unpublished_extracts(root: Path) -> None:
@@ -86,7 +111,19 @@ def _discard_unpublished_extracts(root: Path) -> None:
             continue
         if scratch.is_symlink() or not scratch.is_dir():
             continue
-        if all(_unpublished(package) for package in scratch.iterdir()):
+        entries = list(scratch.iterdir())
+        # FileStorage.save_atomic stages schema.json beside the packages.
+        # A hex file alone is not evidence of an extract.
+        temps = [
+            item
+            for item in entries
+            if re.fullmatch("[0-9a-f]{16}", item.name)
+            and not item.is_symlink()
+            and item.is_file()
+        ]
+        if temps and (len(temps) != 1 or len(entries) == 1):
+            continue
+        if all(_unpublished(item) for item in entries if item not in temps):
             shutil.rmtree(scratch)
 
 

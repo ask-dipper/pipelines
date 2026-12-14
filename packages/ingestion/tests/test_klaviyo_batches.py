@@ -10,6 +10,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.klaviyo.api import documents, rest_client
+from analytics_ingestion.klaviyo.events import AGGREGATE
 from analytics_ingestion.klaviyo.source import KLAVIYO
 from tests.klaviyo_fakes import (
     WINDOW,
@@ -104,6 +105,29 @@ def test_unselected_profiles_never_need_lookups(
     api = FakeKlaviyo({"events": [[event("E", [])]]}).install(monkeypatch)
     _ = load(KLAVIYO, environment(tmp_path, {"api_key": KLAVIYO_KEY}), WINDOW, [name])
     assert api.paths() == ["/api/events"]
+
+
+def test_aggregate_refusal_after_a_page_fails_the_whole_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = environment(
+        tmp_path,
+        {
+            "included_metric_ids": "PO1",
+            "api_key": KLAVIYO_KEY,
+            "conversion_metric_id": "PO1",
+        },
+    )
+    api = FakeKlaviyo(
+        {"events@PO1": [[event("E1", [])], []]},
+        failures={"events@PO1": [None, (400, AGGREGATE)]},
+    ).install(monkeypatch)
+    with pytest.raises(PipelineStepFailed, match=AGGREGATE):
+        _ = load(KLAVIYO, env, WINDOW, ["events", "profiles"])
+    assert not lookups(api)
+    _ = FakeKlaviyo({"events@PO1": [[event("E2", [])]]}).install(monkeypatch)
+    _ = load(KLAVIYO, env, WINDOW, ["events"])
+    assert rows(tmp_path, "select id from raw_klaviyo.events") == [("E2",)]
 
 
 def test_failed_chain_discards_pending_ids(

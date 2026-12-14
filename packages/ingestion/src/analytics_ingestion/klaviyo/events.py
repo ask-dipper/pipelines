@@ -195,13 +195,18 @@ def _metric_pages(
     Klaviyo keeps only totals for those, so the events API refuses them and
     an unfiltered read never returns them; the metrics API does not say
     which metrics are aggregates."""
+    chain = documents(client, EVENTS.path, params)
     try:
-        yield from documents(client, EVENTS.path, params)
+        first = next(chain)
     except HTTPError as error:
         if error.response is None or error.response.status_code != 400:
             raise
         if AGGREGATE not in str(error):
             raise
+        return
+    yield first
+    # A refusal after any page is a broken chain, never an aggregate.
+    yield from chain
 
 
 def event_rows(page: Mapping[str, object]) -> Iterator[dict[str, object]]:
