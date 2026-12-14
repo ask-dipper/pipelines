@@ -53,7 +53,10 @@ for the whole window first, and a dlt paginator asks for each refused range
 again as its two halves, earlier half first, until every range fits. A
 normal day is one request; a range is never split below one second, the
 smallest VeraCore's whole-second bounds allow. VeraCore sends the refusal as
-HTTP 400 with `Error` set. Orders, warehouse orders and canceled orders also
+HTTP 400 with `Error` set. An HTTP 404 fails the whole read without splitting
+or advancing past the refused interval, even for an empty response body.
+A transient HTTP 503 retries the same request, not two halves.
+Retry from the last confirmed interval. Orders, warehouse orders and canceled orders also
 split dated requests when VeraCore reports `Execution Timeout Expired`.
 Each table read allows seven timeout splits in total, enough to divide a
 week into eight parts. Another timeout, an unsplittable request, an error

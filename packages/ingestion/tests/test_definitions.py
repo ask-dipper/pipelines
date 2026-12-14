@@ -17,6 +17,7 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
     Definitions.validate_loadable(loaded)
     assert {job.name for job in loaded.jobs or []} == {
         "source_table_drop",
+        "bigquery_estimate",
         "google_sheets_tabs",
         "raw_look",
         "scaffold_check",

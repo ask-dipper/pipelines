@@ -111,12 +111,31 @@ def documents(
         json=None if body is None else dict(body),
         data_selector="$",
     )
+    unfinished = True
     try:
         for page in pages:
-            yield resource_object(cast(object, page.response.json()))
+            # "$" selects the decoded root, not a list of resource objects.
+            if len(page) != 1:
+                raise ValueError("Klaviyo returned no single document")
+            document = resource_object(cast(object, page[0]))
+            if not isinstance(document.get("data"), list if body is None else dict):
+                raise ValueError("Klaviyo returned a malformed data member")
+            unfinished = more_pages(document)
+            yield document
+        if unfinished:
+            raise ValueError("Klaviyo pagination ended before the last page")
     except HTTPError as error:
         message = redact_request(_explained(error), error.request)
         raise HTTPError(message, response=error.response) from None
+
+
+def more_pages(document: Mapping[str, object]) -> bool:
+    following = resource_object(document.get("links")).get("next")
+    if following is None:
+        return False
+    if not isinstance(following, str) or not following:
+        raise ValueError("Klaviyo returned a malformed next link")
+    return True
 
 
 def _explained(error: HTTPError) -> str:

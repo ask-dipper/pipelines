@@ -39,6 +39,7 @@ from analytics_ingestion.klaviyo.api import (
     documents,
     entity_table,
     iso,
+    more_pages,
     records,
     related_id,
     resource_object,
@@ -194,13 +195,18 @@ def _metric_pages(
     Klaviyo keeps only totals for those, so the events API refuses them and
     an unfiltered read never returns them; the metrics API does not say
     which metrics are aggregates."""
+    chain = documents(client, EVENTS.path, params)
     try:
-        yield from documents(client, EVENTS.path, params)
+        first = next(chain)
     except HTTPError as error:
         if error.response is None or error.response.status_code != 400:
             raise
         if AGGREGATE not in str(error):
             raise
+        return
+    yield first
+    # A refusal after any page is a broken chain, never an aggregate.
+    yield from chain
 
 
 def event_rows(page: Mapping[str, object]) -> Iterator[dict[str, object]]:
@@ -235,20 +241,24 @@ def profile_ids(client: RESTClient) -> Iterator[list[dict[str, object]]]:
 
 
 def profile_rows(
-    client: RESTClient, page: Mapping[str, object], metric: str
+    client: RESTClient, page: Mapping[str, object], metric: str, pending: set[str]
 ) -> Iterator[dict[str, object]]:
-    """The profiles one page's events of ``metric`` are for, 100 ids a
-    request."""
-    found: dict[str, None] = {}
+    """Share a bounded set across pages, flushing at each metric chain's end."""
     for item in records(page):
         relationships = resource_object(resource_object(item).get("relationships"))
         identity = related_id(relationships, "profile")
         if identity is not None and related_id(relationships, "metric") == metric:
-            found[identity] = None
-    ids = sorted(found)
-    for at in range(0, len(ids), PROFILE_BATCH):
-        listed = ",".join(f'"{identity}"' for identity in ids[at : at + PROFILE_BATCH])
-        params = {**PROFILES.params(), "filter": f"any(id,[{listed}])"}
-        for document in documents(client, PROFILES.path, params):
-            for item in records(document):
-                yield PROFILES.row(item)
+            pending.add(identity)
+            if len(pending) == PROFILE_BATCH:
+                yield from _profiles(client, pending)
+    if pending and not more_pages(page):
+        yield from _profiles(client, pending)
+
+
+def _profiles(client: RESTClient, pending: set[str]) -> Iterator[dict[str, object]]:
+    listed = ",".join(f'"{identity}"' for identity in sorted(pending))
+    pending.clear()
+    params = {**PROFILES.params(), "filter": f"any(id,[{listed}])"}
+    for document in documents(client, PROFILES.path, params):
+        for item in records(document):
+            yield PROFILES.row(item)
