@@ -7,7 +7,8 @@ in the named schemas. On an already-compacted schema every call is a no-op that
 creates no snapshot.
 """
 
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -15,6 +16,19 @@ import dlt
 from dlt.common.destination import TDestinationReferenceArg
 
 from analytics_ingestion.kit.runtime import IDENTIFIER, LAKE
+
+# Match DUCKLAKE_RETRIES's retry budget in Python around per-table flushes.
+# DuckLake 1.0 (DuckDB 1.5.6) deletes flushed rows from Postgres's
+# ducklake_inlined_delete_<id> before its commit batch; if a concurrent writer
+# takes the next snapshot and DuckLake retries internally, Postgres rolls back
+# that DELETE while DuckLake re-commits the new Parquet delete file, leaving
+# duplicate delete positions that corrupt subsequent reads. Running each
+# table's flush with ducklake_max_retry_count = 0 turns a snapshot race into a
+# full rollback that Python safely retries from scratch.
+FLUSH_MAX_ATTEMPTS = 100
+FLUSH_INITIAL_WAIT_SECONDS = 0.1
+FLUSH_BACKOFF = 1.05
+FLUSH_MAX_WAIT_SECONDS = 12.5
 
 
 class _SqlClient(Protocol):
@@ -42,6 +56,66 @@ def _count(rows: Sequence[Sequence[object]] | None) -> int:
     return len(rows) if rows is not None else 0
 
 
+def _is_commit_retry_exhausted(exc: BaseException) -> bool:
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        text = str(cur)
+        if "Exceeded the maximum retry count of 0" in text or (
+            "ducklake_max_retry_count" in text
+            and "Failed to commit DuckLake transaction" in text
+        ):
+            return True
+        cur = cur.__cause__ or cur.__context__
+    return False
+
+
+def _current_retry_count(client: _SqlClient) -> int:
+    rows = client.execute_sql("SELECT current_setting('ducklake_max_retry_count')")
+    if not rows or not rows[0]:
+        raise RuntimeError("ducklake_max_retry_count setting returned no value")
+    return int(str(rows[0][0]))
+
+
+def flush_inlined_table(
+    client: _SqlClient,
+    schema: str,
+    table: str,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """Flush one table's inlined data and deletes without DuckLake's internal
+    commit retry, retrying snapshot races from Python instead."""
+    prior = _current_retry_count(client)
+    client.execute_sql("SET ducklake_max_retry_count = 0")
+    try:
+        for attempt in range(FLUSH_MAX_ATTEMPTS):
+            try:
+                return _count(
+                    client.execute_sql(
+                        f"CALL ducklake_flush_inlined_data('{LAKE}', "
+                        "schema_name => %s, table_name => %s)",
+                        schema,
+                        table,
+                    )
+                )
+            except Exception as exc:
+                if (
+                    not _is_commit_retry_exhausted(exc)
+                    or attempt == FLUSH_MAX_ATTEMPTS - 1
+                ):
+                    raise
+                delay = min(
+                    FLUSH_MAX_WAIT_SECONDS,
+                    FLUSH_INITIAL_WAIT_SECONDS * (FLUSH_BACKOFF**attempt),
+                )
+                sleep(delay)
+    finally:
+        client.execute_sql(f"SET ducklake_max_retry_count = {prior}")
+    raise AssertionError("unreachable")
+
+
 def _compact_schema(client: _SqlClient, schema: str) -> Compacted:
     rows = client.execute_sql(
         "SELECT table_name FROM duckdb_tables() "
@@ -52,15 +126,11 @@ def _compact_schema(client: _SqlClient, schema: str) -> Compacted:
     tables = [row[0] for row in rows or [] if isinstance(row[0], str)]
     if not tables:
         return Compacted(flushed=0, rewritten=0, merged=0)
-    flushed = _count(
-        client.execute_sql(
-            f"CALL ducklake_flush_inlined_data('{LAKE}', schema_name => %s)",
-            schema,
-        )
-    )
+    flushed = 0
     rewritten = 0
     merged = 0
     for table in tables:
+        flushed += flush_inlined_table(client, schema, table)
         rewritten += _count(
             client.execute_sql(
                 f"CALL ducklake_rewrite_data_files('{LAKE}', %s, schema => %s, "

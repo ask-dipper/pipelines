@@ -18,7 +18,13 @@ from analytics_ingestion.defs.lake_compaction import (
     build_definitions,
 )
 from analytics_ingestion.kit.dagster import BACKGROUND_PRIORITY, NIGHTLY_HOUR
-from analytics_ingestion.kit.lake_compaction import Compacted, compact
+from analytics_ingestion.kit.lake_compaction import (
+    FLUSH_BACKOFF,
+    FLUSH_INITIAL_WAIT_SECONDS,
+    Compacted,
+    compact,
+    flush_inlined_table,
+)
 from analytics_ingestion.kit.runtime import resource_tag
 from tests.test_kit import DUCKLAKE
 from tests.test_kit_coverage import ducklake
@@ -118,6 +124,101 @@ def test_compact_skips_unloaded_schemas(tmp_path: Path) -> None:
     done = compact(pipeline.destination, ("raw_never_loaded",))
 
     assert done == Compacted(flushed=0, rewritten=0, merged=0)
+
+
+def test_compact_flushes_inlined_deletes_without_resurrecting_rows(
+    tmp_path: Path,
+) -> None:
+    pipeline = ducklake(tmp_path)
+    batch = [{"id": n, "name": f"n-{n}"} for n in range(1_000)]
+    _ = pipeline.run(batch, table_name="items", write_disposition="append")
+    with pipeline.sql_client() as client:
+        # Two Parquet delete batches build a partial_max delete file; a third
+        # small delete (<= 10 rows) records inlined deletes beside it.
+        _ = client.execute_sql("delete from items where id % 5 = 0")
+        _ = client.execute_sql("delete from items where id % 7 = 0")
+        _ = client.execute_sql("delete from items where id in (11, 22, 33, 44)")
+
+    done = compact(pipeline.destination, ("raw",))
+
+    assert done.rewritten >= 1
+    assert _table_files(pipeline, "items") == (1, 0)
+    expected = sum(
+        1
+        for n in range(1_000)
+        if n % 5 != 0 and n % 7 != 0 and n not in {11, 22, 33, 44}
+    )
+    with pipeline.sql_client() as client:
+        rows = client.execute_sql("select count(*) from items where id % 2 >= 0")
+    assert rows == [(expected,)]
+
+
+def test_flush_table_disables_internal_retries_and_retries_conflicts() -> None:
+    calls: list[tuple[str, tuple[object, ...]]] = []
+    sleeps: list[float] = []
+    flush_attempts = 0
+
+    class FakeClient:
+        def execute_sql(
+            self, sql: str, *args: object
+        ) -> Sequence[Sequence[object]] | None:
+            nonlocal flush_attempts
+            calls.append((sql, args))
+            if sql.startswith("SELECT current_setting"):
+                return [(100,)]
+            if "ducklake_flush_inlined_data" in sql:
+                flush_attempts += 1
+                if flush_attempts < 3:
+                    cause = RuntimeError(
+                        "Failed to commit DuckLake transaction.\n"
+                        "Exceeded the maximum retry count of 0 set by the "
+                        "ducklake_max_retry_count setting."
+                    )
+                    raise RuntimeError("dlt wrapper") from cause
+                return [("raw", "items", 1)]
+            return None
+
+    flushed = flush_inlined_table(FakeClient(), "raw", "items", sleep=sleeps.append)
+
+    assert flushed == 1
+    assert flush_attempts == 3
+    assert sleeps == [
+        FLUSH_INITIAL_WAIT_SECONDS,
+        FLUSH_INITIAL_WAIT_SECONDS * FLUSH_BACKOFF,
+    ]
+    assert calls[0] == ("SELECT current_setting('ducklake_max_retry_count')", ())
+    assert calls[1] == ("SET ducklake_max_retry_count = 0", ())
+    assert calls[-1] == ("SET ducklake_max_retry_count = 100", ())
+    flush_calls = [c for c in calls if "ducklake_flush_inlined_data" in c[0]]
+    assert len(flush_calls) == 3
+    assert all(args == ("raw", "items") for _, args in flush_calls)
+
+
+def test_flush_table_restores_retry_count_on_non_conflict_error() -> None:
+    calls: list[str] = []
+    sleeps: list[float] = []
+
+    class FailingClient:
+        def execute_sql(
+            self, sql: str, *_args: object
+        ) -> Sequence[Sequence[object]] | None:
+            calls.append(sql)
+            if sql.startswith("SELECT current_setting"):
+                return [(42,)]
+            if "ducklake_flush_inlined_data" in sql:
+                raise RuntimeError("permission denied")
+            return None
+
+    with pytest.raises(RuntimeError, match="permission denied"):
+        _ = flush_inlined_table(FailingClient(), "raw", "items", sleep=sleeps.append)
+
+    assert sleeps == []
+    assert calls == [
+        "SELECT current_setting('ducklake_max_retry_count')",
+        "SET ducklake_max_retry_count = 0",
+        "CALL ducklake_flush_inlined_data('lake', schema_name => %s, table_name => %s)",
+        "SET ducklake_max_retry_count = 42",
+    ]
 
 
 @pytest.mark.parametrize(
