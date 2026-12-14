@@ -194,6 +194,17 @@ GOOD: list[tuple[str, Block]] = [
 
 BAD: list[tuple[str, Block]] = [
     ("sources.okendo", {"schedule": {"refresh": "daily", "calendar": {}}}),
+    *[
+        ("sources.okendo", {"schedule": {"refresh": "daily", "calendar": invalid}})
+        for invalid in (
+            {"pauseUntil": "2026-12-28T08:00:00-05:00"},
+            {"pauseUntil": "2026-12-28T13:00:00.500Z"},
+            {"rules": [{"start": "08:00", "end": "11:00"}]},
+            {"rules": [{"start": "08:00", "weekdays": [1], "monthDay": 1}]},
+            {"rules": [], "after": ["orders_load"]},
+            {"offsetMinutes": 20},
+        )
+    ],
     (
         "pipes.<pipe>",
         {"schedule": {"refresh": "daily", "calendar": {"pausUntil": INSTANT}}},

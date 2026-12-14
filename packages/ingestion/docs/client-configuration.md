@@ -168,8 +168,9 @@ schedule:
 - A named IANA zone changes the clock, not the reporting dates. Explicit
   windows skip nonexistent local times and run repeated times only at the
   later instant. `except` skips local dates after the shift. `pauseUntil`
-  is a quoted UTC instant. A hold skips starts without stopping the
-  schedule, canceling work, or replaying ticks at the end. A manual run
+  is a quoted UTC instant with whole seconds and a final `Z`. A hold skips
+  starts without stopping the schedule, canceling work, or replaying ticks
+  at the end. A manual run
   from a schedule's dry run keeps the table selection but bypasses automatic
   timing, pauses, exclusions and dependencies. A busy refresh still skips.
   A manual refresh starts the current window and leaves separate repairs
@@ -181,9 +182,11 @@ schedule:
   interval if yesterday's start was close to midnight. Audits, repairs
   and backfills do not count. An audit can wait for its own regular refresh.
   The `analytics/dependency-day` tag identifies the schedule and local date.
-  Dagster can finish submitting an interrupted tick, but retrying an input
-  cannot start the schedule again that day. Unknown inputs and cycles
-  between regular loads fail definition load.
+  Dagster can finish submitting an interrupted tick that day. After midnight
+  it retires requests that were never submitted, not queued or running work.
+  Retrying an input cannot start the schedule twice that day. Unknown inputs,
+  inputs outside this code location and cycles between regular loads fail
+  definition load.
 - The `analytics/calendar` schedule tag is `{}` for a preset. Otherwise
   it gives the preset cron, reporting zone and validated calendar as
   `cron`, `zone` and `value`. See `client_yaml.calendar` in `contract.json`.

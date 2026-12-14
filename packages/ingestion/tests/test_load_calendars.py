@@ -226,6 +226,37 @@ def test_midnight_gap_never_delays_or_hides_the_next_valid_starts() -> None:
     ]
 
 
+def test_valid_start_just_after_a_quarter_hour_clock_change() -> None:
+    timer = _timer(
+        {"zone": "Pacific/Chatham", "rules": [{"start": "02:55"}, {"start": "03:55"}]}
+    )
+    start = datetime(2026, 9, 26, 13, tzinfo=UTC)
+    end = start + timedelta(hours=2)
+    ticks = schedule_execution_time_iterator(
+        start.timestamp(), timer.cron_schedule, timer.execution_timezone
+    )
+    assert [
+        at.astimezone(UTC)
+        for at in takewhile(lambda t: t.timestamp() < end.timestamp(), ticks)
+        if tick(timer, at).requests
+    ] == [datetime(2026, 9, 26, 14, 10, tzinfo=UTC)]
+
+
+def test_latest_tick_after_restart_is_the_real_midday_start() -> None:
+    timer = _timer(
+        {"zone": "America/New_York", "rules": [{"start": "00:10"}, {"start": "12:20"}]}
+    )
+    start = datetime(2026, 12, 25, 17, 15, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    ticks = schedule_execution_time_iterator(
+        start.timestamp(), timer.cron_schedule, timer.execution_timezone
+    )
+    # Without a partition set the daemon keeps only the latest due tick.
+    due = list(takewhile(lambda t: t.timestamp() <= end.timestamp(), ticks))
+    assert due[-1].astimezone(UTC) == datetime(2026, 12, 25, 17, 20, tzinfo=UTC)
+    assert tick(timer, due[-1]).requests
+
+
 def test_dependency_spacing_measures_elapsed_time_across_the_spring_gap() -> None:
     payload = {
         "refresh": "daily",
@@ -324,6 +355,48 @@ def test_interrupted_dependency_tick_recovers_once(
             assert [run.run_id for run in existing] == ["interrupted"]
             _ = instance.report_run_failed(existing[0])
         assert not requests(later + timedelta(minutes=1))
+
+
+def test_midnight_retires_only_unsubmitted_dependency_requests() -> None:
+    timer = _timer({"after": ["items_load"]})
+    today = datetime.now(UTC).replace(hour=2, minute=0, second=0, microsecond=0)
+    before = today.replace(hour=0) - timedelta(minutes=1)
+    with dg.instance_for_test() as instance:
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name="items_load",
+                run_id="parent",
+                status=dg.DagsterRunStatus.SUCCESS,
+            )
+        )
+        for key, status in (
+            ("orphan", dg.DagsterRunStatus.NOT_STARTED),
+            ("running", dg.DagsterRunStatus.STARTED),
+        ):
+            _ = instance.add_run(
+                dg.DagsterRun(
+                    job_name="orders_load",
+                    run_id=key,
+                    status=status,
+                    tags={
+                        RUN_KEY_TAG: f"{timer.name}:{before.date()}",
+                        DEPENDENCY_DAY: f"{timer.name}:{before.date()}",
+                        SCHEDULED_EXECUTION_TIME_TAG: before.isoformat(),
+                        SCHEDULE_NAME_TAG: timer.name,
+                    },
+                )
+            )
+        with dg.build_schedule_context(
+            instance=instance, scheduled_execution_time=today
+        ) as context:
+            assert not timer.evaluate_tick(context).run_requests
+            stale = instance.get_run_by_id("orphan")
+            assert stale and stale.status == dg.DagsterRunStatus.CANCELED
+            running = instance.get_run_by_id("running")
+            assert running and running.status == dg.DagsterRunStatus.STARTED
+            _ = instance.report_run_failed(running)
+            [request] = timer.evaluate_tick(context).run_requests or []
+            assert request.tags[DEPENDENCY_DAY] == f"{timer.name}:{today.date()}"
 
 
 def test_source_name_containing_audit_schedule_counts_as_a_regular_input() -> None:

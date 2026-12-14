@@ -76,15 +76,28 @@
           },
           "required": [
             "start"
-          ]
+          ],
+          "dependentRequired": {
+            "end": [
+              "everyMinutes"
+            ]
+          },
+          "not": {
+            "required": [
+              "monthDay",
+              "weekdays"
+            ]
+          }
         }
       },
       "zone": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^(UTC|[^/]+/.+)$"
       },
       "pauseUntil": {
         "type": "string",
-        "format": "date-time"
+        "format": "date-time",
+        "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
       },
       "offsetMinutes": {
         "type": "integer",
@@ -111,7 +124,18 @@
         }
       }
     },
-    "minProperties": 1
+    "minProperties": 1,
+    "dependentRequired": {
+      "offsetMinutes": [
+        "rules"
+      ]
+    },
+    "not": {
+      "required": [
+        "after",
+        "rules"
+      ]
+    }
   },
   "lanes": {
     "bigquery": "hourly",
@@ -981,15 +1005,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -1016,7 +1053,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -1429,15 +1477,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -1464,7 +1525,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -1584,15 +1656,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -1619,7 +1704,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -1721,15 +1817,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -1756,7 +1865,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -1858,15 +1978,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -1893,7 +2026,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -2059,15 +2203,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -2094,7 +2251,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -2196,15 +2364,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -2231,7 +2412,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -2459,15 +2651,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -2494,7 +2699,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -2660,15 +2876,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -2695,7 +2924,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -2875,15 +3115,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -2910,7 +3163,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -3090,15 +3354,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -3125,7 +3402,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -3297,15 +3585,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -3332,7 +3633,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -3454,15 +3766,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -3489,7 +3814,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -3655,15 +3991,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -3690,7 +4039,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -3856,15 +4216,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -3891,7 +4264,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -4071,15 +4455,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -4106,7 +4503,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -4228,15 +4636,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -4263,7 +4684,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -4360,15 +4792,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -4395,7 +4840,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -4517,15 +4973,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -4552,7 +5021,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -4674,15 +5154,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -4709,7 +5202,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -4875,15 +5379,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -4910,7 +5427,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -5076,15 +5604,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -5111,7 +5652,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -5319,15 +5871,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -5354,7 +5919,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -5534,15 +6110,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -5569,7 +6158,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -5671,15 +6271,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -5706,7 +6319,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -5820,15 +6444,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -5855,7 +6492,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -6026,15 +6674,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -6061,7 +6722,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -6168,15 +6840,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -6203,7 +6888,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -6394,15 +7090,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -6429,7 +7138,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -6543,15 +7263,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -6578,7 +7311,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -6753,15 +7497,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -6788,7 +7545,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -6890,15 +7658,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -6925,7 +7706,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -7091,15 +7883,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -7126,7 +7931,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -7228,15 +8044,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -7263,7 +8092,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -7441,15 +8281,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -7476,7 +8329,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -7642,15 +8506,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -7677,7 +8554,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     },
@@ -7849,15 +8737,28 @@
                 },
                 "required": [
                   "start"
-                ]
+                ],
+                "dependentRequired": {
+                  "end": [
+                    "everyMinutes"
+                  ]
+                },
+                "not": {
+                  "required": [
+                    "monthDay",
+                    "weekdays"
+                  ]
+                }
               }
             },
             "zone": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(UTC|[^/]+/.+)$"
             },
             "pauseUntil": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
             },
             "offsetMinutes": {
               "type": "integer",
@@ -7884,7 +8785,18 @@
               }
             }
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "dependentRequired": {
+            "offsetMinutes": [
+              "rules"
+            ]
+          },
+          "not": {
+            "required": [
+              "after",
+              "rules"
+            ]
+          }
         }
       }
     }

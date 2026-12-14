@@ -2,7 +2,7 @@
 
 from typing import cast
 
-from analytics_client_config.calendars import AT
+from analytics_client_config.calendars import AT, PAUSE_UNTIL
 from analytics_client_config.lanes import PIPE_LANE, Cadence, in_lane
 from analytics_client_config.schedules import TIMED, AuditSlot, Rules
 
@@ -65,11 +65,17 @@ def calendar_schema() -> Schema:
         ("start",),
         empty=False,
     )
+    window["dependentRequired"] = {"end": ["everyMinutes"]}
+    window["not"] = {"required": ["monthDay", "weekdays"]}
     schema = object_schema(
         {
             "rules": {"type": "array", "maxItems": 32, "items": window},
-            "zone": {"type": "string"},
-            "pauseUntil": {"type": "string", "format": "date-time"},
+            "zone": {"type": "string", "pattern": "^(UTC|[^/]+/.+)$"},
+            "pauseUntil": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": f"^{PAUSE_UNTIL.pattern}$",
+            },
             "offsetMinutes": {"type": "integer", "minimum": -10080, "maximum": 10080},
             "except": {
                 "type": "array",
@@ -88,6 +94,8 @@ def calendar_schema() -> Schema:
         empty=False,
     )
     schema["minProperties"] = 1
+    schema["dependentRequired"] = {"offsetMinutes": ["rules"]}
+    schema["not"] = {"required": ["after", "rules"]}
     return schema
 
 

@@ -17,6 +17,7 @@ from analytics_client_config.lanes import Cadence
 from analytics_client_config.reader import Reader
 
 AT = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+PAUSE_UNTIL = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 MINUTES: dict[Cadence, int] = {
     "every_5_minutes": 5,
     "every_15_minutes": 15,
@@ -176,7 +177,7 @@ def _zone(reader: Reader) -> str | None:
 def _pause(reader: Reader) -> datetime | None:
     if not reader.has("pauseUntil"):
         return None
-    value = reader.text("pauseUntil", re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"))
+    value = reader.text("pauseUntil", PAUSE_UNTIL)
     try:
         return datetime.fromisoformat(value)
     except ValueError:
