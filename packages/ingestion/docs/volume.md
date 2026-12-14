@@ -137,9 +137,10 @@ metadata. Byte sizes vary with generated IDs.
 | --- | --- | --- | --- |
 | Before extract publication, twice | 2 / 231 each time | Seed only | No payload; seed only |
 | During the final extract schema save | 2 / 231 | Seed only | No payload; seed only |
-| Before normalized package publication | 2 / 231 extracted and 3 / 599 new | Seed only | No payload; A committed |
-| After normalized publication, before removing the extract | 2 / 231 extracted and 3 / 598 normalized | Seed only | No payload; A committed |
-| After commit, before acknowledgement | 4 / 2,391 loaded | Seed and A merged | No payload; A committed |
+| Before normalized package publication | 2 / 231 extracted and 3 / 596 new | Seed only | No payload; A committed |
+| After normalized publication, before removing the extract | 2 / 231 extracted and 3 / 599 normalized | Seed only | No payload; A committed |
+| During extract deletion, then again during cleanup | 2 / 231 extracted and 3 / 597 normalized at both stops | Seed only | No payload; A committed |
+| After commit, before acknowledgement | 4 / 2,396 loaded | Seed and A merged | No payload; A committed |
 
 Coverage stays at the seed cutoff in every case until the caller confirms
 A. Replaying A, then overlapping B twice, leaves orders 1, 2 and 3 with

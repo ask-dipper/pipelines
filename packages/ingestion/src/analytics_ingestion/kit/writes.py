@@ -76,25 +76,48 @@ def open_writes(pipeline: Pipeline) -> Writes:
 def _finish_normalization(pipeline: Pipeline) -> None:
     """Finish dlt 1.31's two-step commit: rename, then remove the extract.
 
-    A kill between the two leaves the same id on both sides. Re-normalizing
-    it would try to overwrite the published package. Require dlt to read the
-    normalized copy before discarding only its redundant input.
+    dlt deletes the extract recursively, so any subset can survive. Move
+    the verified duplicate out of dlt's queue first. A second interruption
+    leaves the normalized package pending and the same cleanup to finish.
     """
-    pending = set(pipeline.list_normalized_load_packages())
     root = Path(pipeline.working_dir).resolve()
-    for load_id in pending.intersection(pipeline.list_extracted_load_packages()):
+    for load_id in pipeline.list_normalized_load_packages():
         extracted = root / "normalize" / "extracted" / load_id
-        normalized = root / "load" / "normalized" / load_id
+        retired = root / "normalize" / f".retired-{load_id}"
+        copies = [p for p in (extracted, retired) if p.exists() or p.is_symlink()]
+        if not copies:
+            continue
         if (
-            extracted.resolve() != extracted
-            or normalized.resolve() != normalized
-            or not _unpublished(extracted)
-            or pipeline.get_load_package_info(load_id).state != "normalized"
+            len(copies) != 1
+            or not re.fullmatch(r"[0-9]+\.[0-9]+", load_id)
+            or copies[0].resolve() != copies[0]
+            or not _published(pipeline, root / "load" / "normalized" / load_id)
+            or not _extract_layout(copies[0], partial=True)
         ):
             raise ValueError(
                 "Cannot verify duplicate dlt package; both copies retained"
             )
-        shutil.rmtree(extracted)
+        if copies[0] == extracted:
+            _ = extracted.rename(retired)
+        shutil.rmtree(retired)
+
+
+def _published(pipeline: Pipeline, package: Path) -> bool:
+    """Require the published, not-yet-loaded output of normalization."""
+    if (
+        package.resolve() != package
+        or any(item.is_symlink() for item in package.rglob("*"))
+        or not (package / "load_package_state.json").is_file()
+        or not (package / "schema_updates.json").is_file()
+        or not all(_empty_dir(package / name) for name in _EMPTY_DIRS)
+    ):
+        return False
+    info = pipeline.get_load_package_info(package.name)
+    return (
+        info.state == "normalized"
+        and Path(info.package_path) == package
+        and bool(info.jobs.get("new_jobs"))
+    )
 
 
 def _discard_unpublished_extracts(root: Path) -> None:
@@ -127,30 +150,70 @@ def _discard_unpublished_extracts(root: Path) -> None:
             shutil.rmtree(scratch)
 
 
+_EMPTY_DIRS = {
+    "started_jobs",
+    "completed_jobs",
+    "failed_jobs",
+    ".exceptions",
+    ".pending_transitions",
+}
+
+
+def _empty_dir(path: Path) -> bool:
+    return path.is_dir() and not any(path.iterdir())
+
+
 def _unpublished(package: Path) -> bool:
-    """Require the pinned extract layout, before any job has started."""
-    if (
-        not re.fullmatch(r"[0-9]+\.[0-9]+", package.name)
-        or package.is_symlink()
-        or not package.is_dir()
-    ):
+    """Never infer scratch ownership from a partial package."""
+    return bool(re.fullmatch(r"[0-9]+\.[0-9]+", package.name)) and _extract_layout(
+        package, partial=False
+    )
+
+
+def _extract_layout(package: Path, *, partial: bool) -> bool:
+    if package.is_symlink() or not package.is_dir():
         return False
-    empty = {
-        "started_jobs",
-        "completed_jobs",
-        "failed_jobs",
-        ".exceptions",
-        ".pending_transitions",
-    }
-    known = empty | {"new_jobs", "load_package_state.json", "schema.json", ".restore"}
-    if any(item.name not in known or item.is_symlink() for item in package.iterdir()):
+    entries = {item.name: item for item in package.iterdir()}
+    required = _EMPTY_DIRS | {"new_jobs", "load_package_state.json"}
+    if not partial and not required.issubset(entries):
         return False
+    return all(
+        not item.is_symlink() and _extract_entry(item) for item in entries.values()
+    )
+
+
+def _extract_entry(item: Path) -> bool:
+    if item.name in _EMPTY_DIRS:
+        return _empty_dir(item)
+    if item.name in {"load_package_state.json", "schema.json"}:
+        return item.is_file()
+    if item.name == "new_jobs":
+        return item.is_dir() and all(
+            not job.is_symlink()
+            and job.is_file()
+            and re.fullmatch(
+                r"[^.]+\.[0-9a-f]{10}\.0\.(typed-jsonl|parquet|model)(\.gz)?", job.name
+            )
+            for job in item.iterdir()
+        )
+    if item.name == ".restore":
+        return item.is_dir() and all(_snapshot(entry) for entry in item.iterdir())
+    return False
+
+
+def _snapshot(item: Path) -> bool:
+    if item.is_symlink():
+        return False
+    if item.name == "state.json":
+        return item.is_file()
     return (
-        (package / "load_package_state.json").is_file()
-        and (package / "new_jobs").is_dir()
+        item.name == "schemas"
+        and item.is_dir()
         and all(
-            (package / name).is_dir() and not any((package / name).iterdir())
-            for name in empty
+            not schema.is_symlink()
+            and schema.is_file()
+            and schema.name.endswith(".schema.json")
+            for schema in item.iterdir()
         )
     )
 

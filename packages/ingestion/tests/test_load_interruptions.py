@@ -2,6 +2,7 @@
 
 import logging
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -129,19 +130,31 @@ def interrupt_schema_save(src: str, dst: str) -> None:
     replace(src, dst)
 
 
+def interrupt_cleanup(path: Path) -> None:
+    (path / "load_package_state.json").unlink()
+    os._exit(73)
+
+
 def crash(root: Path, stage: str) -> None:
     def stop(*_: object, **__: object) -> None:
         os._exit(73)
 
     def publish_then_stop(storage: LoadStorage, load_id: str) -> None:
         commit(storage, load_id)
+        if stage == "deleting":
+            package = Path(opened.working_dir) / "normalize" / "extracted" / load_id
+            (package / "started_jobs").rmdir()
         stop()
 
     commit = LoadStorage.commit_new_load_package
     with pytest.MonkeyPatch.context() as patch:
+        if stage == "retiring":
+            patch.setattr(shutil, "rmtree", interrupt_cleanup)
+            _ = open_writes(duckdb(root))
+            return
         if stage == "schema":
             patch.setattr(os, "replace", interrupt_schema_save)
-        if stage == "normalized":
+        if stage in ("normalized", "deleting"):
             patch.setattr(LoadStorage, "commit_new_load_package", publish_then_stop)
         if stage == "scratch":
             patch.setattr(ExtractStorage, "commit_new_load_package", stop)
@@ -165,7 +178,45 @@ def crash(root: Path, stage: str) -> None:
         write(opened, A)
 
 
-@pytest.mark.parametrize("stage", ["scratch", "schema", "new", "normalized", "loaded"])
+def interrupt(root: Path, stage: str) -> Pipeline:
+    worker = subprocess.run(
+        [sys.executable, "-m", "tests.test_load_interruptions", str(root), stage],
+        timeout=40,
+        check=False,
+    )
+    assert worker.returncode == 73
+    return duckdb(root)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["failed_jobs/failed", "new_jobs/note", ".restore/other", "link", "no_jobs"],
+)
+def test_uncertain_duplicates_retain_both_packages(tmp_path: Path, entry: str) -> None:
+    write(duckdb(tmp_path), SEED)
+    opened = interrupt(tmp_path, "normalized")
+    (load_id,) = opened.list_normalized_load_packages()
+    root = Path(opened.working_dir)
+    extracted = root / "normalize" / "extracted" / load_id
+    normalized = root / "load" / "normalized" / load_id
+    if entry == "link":
+        job = next((extracted / "new_jobs").iterdir())
+        job.unlink()
+        job.symlink_to(normalized / "schema.json")
+    elif entry == "no_jobs":
+        _ = (normalized / "new_jobs").rename(tmp_path / "missing")
+    else:
+        _ = (extracted / entry).write_text("keep")
+    before = inventory(opened)
+    with pytest.raises(ValueError, match="Cannot verify duplicate"):
+        _ = open_writes(opened)
+    assert extracted.is_dir() and normalized.is_dir()
+    assert inventory(opened) == before
+
+
+@pytest.mark.parametrize(
+    "stage", ["scratch", "schema", "new", "normalized", "deleting", "loaded"]
+)
 def test_interrupted_packages_are_not_progress(tmp_path: Path, stage: str) -> None:
     root = tmp_path / "interrupted"
     root.mkdir()
@@ -181,21 +232,23 @@ def test_interrupted_packages_are_not_progress(tmp_path: Path, stage: str) -> No
     after_a = contents(duckdb(control))
     assert before != after_a
     for _attempt in range(2 if stage == "scratch" else 1):
-        worker = subprocess.run(
-            [sys.executable, "-m", "tests.test_load_interruptions", str(root), stage],
-            timeout=40,
-            check=False,
-        )
-        assert worker.returncode == 73
-        reopened = duckdb(root)
+        reopened = interrupt(root, stage)
         files = inventory(reopened)
-        location = "scratch" if stage == "schema" else stage
+        location = {"schema": "scratch", "deleting": "normalized"}.get(stage, stage)
         assert files[location][0] > 0 and files[location][1] > 0
-        if stage in ("new", "normalized"):
+        if location in ("new", "normalized"):
             assert files["extracted"][1] > 0
-        assert reopened.has_pending_data == (stage in ("new", "normalized"))
+        assert reopened.has_pending_data == (location in ("new", "normalized"))
         assert coverage(reopened) == {"fixture": NOON}
         assert contents(reopened) == (after_a if stage == "loaded" else before)
+        if stage == "deleting":
+            reopened = interrupt(root, "retiring")
+            assert not reopened.list_extracted_load_packages()
+            retired = inventory(reopened)
+            assert retired["scratch"] == files["extracted"]
+            assert retired["normalized"] == files["normalized"]
+            assert coverage(reopened) == {"fixture": NOON}
+            assert contents(reopened) == before
         _ = open_writes(reopened)
         assert contents(reopened) == (before if location == "scratch" else after_a)
         assert coverage(reopened) == {"fixture": NOON}
