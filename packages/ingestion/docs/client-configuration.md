@@ -170,8 +170,9 @@ schedule:
   later instant. `except` skips local dates after the shift. `pauseUntil`
   is a quoted UTC instant with whole seconds and a final `Z`. A hold skips
   starts without stopping the schedule, canceling work, or replaying ticks
-  at the end. A manual run
-  from a schedule's dry run keeps the table selection but bypasses automatic
+  at the end. A pause by itself keeps the preset clock: a missing daily or
+  weekly time can still run at the end of the gap after the pause expires.
+  A manual run from a schedule's dry run keeps the table selection but bypasses automatic
   timing, pauses, exclusions and dependencies. A busy refresh still skips.
   A manual refresh starts the current window and leaves separate repairs
   to the scheduler. A manual audit can run with its refresh off. Neither

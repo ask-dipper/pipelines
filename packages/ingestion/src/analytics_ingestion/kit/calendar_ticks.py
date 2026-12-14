@@ -50,59 +50,108 @@ def _date_fields(rule: Window, shift: int) -> str:
     return "* * " + _field({(day + shift) % 7 for day in rule.weekdays})
 
 
-def _crons(calendar: Calendar) -> list[str]:
+def _crons(calendar: Calendar, zone: str) -> list[str]:
     # A Cartesian product of hours and minutes alone invents ticks, e.g.
     # 08:15 and 09:45 would also run at 08:45 and 09:15.
+    gaps = _irregular_gaps(zone)
     clocks: dict[tuple[str, int], set[int]] = defaultdict(set)
     for rule in calendar.rules or ():
         if rule.enabled:
             for minute in rule.minutes:
                 shift, when = divmod(minute + calendar.offset, 1440)
                 hour, at = divmod(when, 60)
-                clocks[_date_fields(rule, shift), hour].add(at)
+                dates = _date_fields(rule, shift)
+                for fields in _existing_dates(dates, when, gaps):
+                    clocks[fields, hour].add(at)
     hours: dict[tuple[str, str], set[int]] = defaultdict(set)
     for (days, hour), minutes in clocks.items():
         hours[days, _field(minutes)].add(hour)
     return [f"{at} {_field(group)} {days}" for (days, at), group in hours.items()]
 
 
+@dataclass(frozen=True)
+class _Gap:
+    month: int
+    weekday: int
+    days: frozenset[int]
+    minutes: range
+
+
+def _gap_minutes(day: datetime) -> range:
+    """Find the skipped civil minutes, not a presumed one-hour shift."""
+    first = day.utcoffset()
+    last = day.replace(hour=12).utcoffset()
+    if first is None or last is None or first >= last:
+        return range(0)
+    length = (last - first) // timedelta(minutes=1)
+    for minute in range(12 * 60):
+        local = day + timedelta(minutes=minute)
+        if local.astimezone(UTC).astimezone(day.tzinfo) != local:
+            # Dagster handles a single whole-hour gap at 01:00–03:00.
+            if length == 60 and minute in (60, 120, 180):
+                return range(0)
+            return range(minute, minute + length)
+    return range(0)
+
+
 @cache
-def _irregular_gaps(zone: str) -> frozenset[tuple[int, int, int]]:
-    """Month, weekday and hour of gaps Dagster cannot advance to a valid tick.
+def _irregular_gaps(zone: str) -> tuple[_Gap, ...]:
+    """Read the zone's recurring clock changes across a weekday/leap-year cycle.
 
-    Its cron iterator handles jumps on the hour at 01:00–03:00. A jump
-    at midnight or inside an hour can put a synthetic tick *after* the
-    next real one. Sample the zone's recurring spring rule on either
-    side of a reload, not the offset on the day the code happens to load.
+    Dagster can put a nonexistent midnight, fractional or multi-hour
+    tick after the next real one. Exclude the gap from cron, rather
+    than poll all day and displace the daemon's last due tick.
     """
+    if zone == "UTC":
+        return ()
     tz = ZoneInfo(zone)
-    start = datetime(datetime.now(UTC).year - 1, 1, 1, tzinfo=tz)
-    gaps: set[tuple[int, int, int]] = set()
-    for n in range(3 * 366):
-        day = start + timedelta(days=n)
-        if day.utcoffset() == day.replace(hour=12).utcoffset():
-            continue
-        for hour in range(4):
-            first = day.replace(hour=hour)
-            last = first.replace(minute=59)
-            if hour and _missing(first) and _missing(last):
-                continue
-            if _missing(first) or _missing(last):
-                gaps.add((day.month, day.isoweekday() % 7, hour))
-    return frozenset(gaps)
+    year = datetime.now(UTC).year - 1
+    day = datetime(year, 1, 1, tzinfo=tz)
+    stop = day.replace(year=year + 28)
+    dates: dict[tuple[int, int, range], set[int]] = defaultdict(set)
+    while day < stop:
+        if minutes := _gap_minutes(day):
+            dates[day.month, day.isoweekday() % 7, minutes].add(day.day)
+        day += timedelta(days=1)
+    return tuple(
+        _Gap(month, weekday, frozenset(days), minutes)
+        for (month, weekday, minutes), days in dates.items()
+    )
 
 
-def _missing(local: datetime) -> bool:
-    return local.astimezone(UTC).astimezone(local.tzinfo) != local
+def _existing_dates(dates: str, minute: int, gaps: tuple[_Gap, ...]) -> list[str]:
+    """Cron combines day-of-month and weekday with OR. Their complements
+    omit just the transition, e.g. the last Sunday of September in Chatham.
+    The calendar gate still applies the original weekday/month-day filter.
+    """
+    day, _, weekday = dates.split()
+    weekdays = set(range(7)) if weekday == "*" else set(map(int, weekday.split(",")))
+    affected = [
+        gap
+        for gap in gaps
+        if minute in gap.minutes
+        and gap.weekday in weekdays
+        and (day == "*" or int(day) in gap.days)
+    ]
+    if not affected:
+        return [dates]
+    months = _field(set(range(1, 13)) - {gap.month for gap in affected})
+    fields = [f"{day} {months} {weekday}"]
+    for gap in affected:
+        other = weekdays - {gap.weekday}
+        days = _field(set(range(1, 32)) - gap.days) if day == "*" else "*"
+        fields.append(f"{days} {gap.month} {_field(other) or '*'}")
+    return fields
 
 
 def _clock_ticks(cron: str, zone: str) -> list[str]:
     # Dagster's single-clock fast path only accounts for folds at 01-03.
     # Use its timezone-aware iterator for other fixed hours (e.g. Santiago
     # repeats 23:00). Disjoint month ranges keep exactly the same local ticks.
-    minute, hour, day, _, weekday = cron.split()
+    minute, hour, day, month, weekday = cron.split()
     if (
-        zone == "UTC"
+        month != "*"
+        or zone == "UTC"
         or not (hour.isdigit() and minute.isdigit())
         or hour in {"1", "2", "3"}
     ):
@@ -110,30 +159,14 @@ def _clock_ticks(cron: str, zone: str) -> list[str]:
     return [f"{minute} {hour} {day} {months} {weekday}" for months in ("1-6", "7-12")]
 
 
-def _window_ticks(crons: list[str], zone: str) -> list[str]:
-    """Keep exact ticks for catch-up except on possible gap days.
-
-    On those days the hourly iterator skips nonexistent minutes *before*
-    merging the ticks. Timer.skip still tests the actual windows.
-    """
-    if zone == "UTC" or not crons:
-        return crons
-    hours = {int(h) for cron in crons for h in cron.split()[1].split(",")}
-    gaps = {(m, d) for m, d, h in _irregular_gaps(zone) if h in hours}
-    if not gaps:
-        return [line for cron in crons for line in _clock_ticks(cron, zone)]
-    minutes = _field({int(m) for cron in crons for m in cron.split()[0].split(",")})
-    months = _field(set(range(1, 13)) - {m for m, _ in gaps})
-    lines = [f"{minutes} * * {m} {d}" for m, d in sorted(gaps)]
-    for cron in crons:
-        at, hour, day, _, weekday = cron.split()
-        lines.append(f"{at} {hour} {day} {months} {weekday}")
-        days = set(range(7)) if weekday == "*" else set(map(int, weekday.split(",")))
-        for month in sorted({m for m, _ in gaps}):
-            other = {d for d in days if (month, d) not in gaps}
-            if other:
-                lines.append(f"{at} {hour} * {month} {_field(other)}")
-    return lines
+def _pause_only(calendar: Calendar) -> bool:
+    return (
+        calendar.pause_until is not None
+        and calendar.rules is None
+        and not calendar.after
+        and not calendar.excluded
+        and calendar.zone is None
+    )
 
 
 def dry_run(context: dg.ScheduleEvaluationContext) -> bool:
@@ -185,16 +218,12 @@ class Timer:
 
     @property
     def cron(self) -> str | list[str]:
-        if self.calendar is None:
+        if self.calendar is None or _pause_only(self.calendar):
             return self.base
         if self.calendar.after:
             return "* * * * *"
-        crons = _crons(self.calendar)
-        times = (
-            _window_ticks(crons, self.zone)
-            if crons
-            else _clock_ticks(self.base, self.zone)
-        )
+        crons = _crons(self.calendar, self.zone) or [self.base]
+        times = [line for cron in crons for line in _clock_ticks(cron, self.zone)]
         return times[0] if len(times) == 1 else times
 
     @property
@@ -230,11 +259,18 @@ class Timer:
         self, context: dg.ScheduleEvaluationContext, name: str
     ) -> dg.SkipReason | None:
         rules = self.calendar
-        if rules is None or dry_run(context):
+        if rules is None:
             return None
         local = self._local(context)
+        if rules.after:
+            today = self._dependency_tags(local, name)[DEPENDENCY_DAY]
+            _retire_unsubmitted(context.instance, name, today)
+        if dry_run(context):
+            return None
         if rules.pause_until and local.astimezone(UTC) < rules.pause_until:
             return dg.SkipReason(f"Paused until {rules.pause_until.isoformat()}")
+        if _pause_only(rules):
+            return None
         if local.date() in rules.excluded:
             return dg.SkipReason("Excluded date")
         if rules.after:
@@ -269,7 +305,6 @@ class Timer:
         # Yesterday's inputs could have finished just before midnight. A new
         # date permits a new dispatch but never shortens the source's interval.
         today = self._dependency_tags(local, name)[DEPENDENCY_DAY]
-        _retire_unsubmitted(instance, name, today)
         runs = instance.get_runs(filters=dg.RunsFilter(tags={DEPENDENCY_DAY: today}))
         if runs:
             return _resume(instance, runs, local)

@@ -106,7 +106,10 @@ def _audit_slot_schema(slot: AuditSlot) -> Schema:
         f"The time of day the {when} starts, in the reporting time zone, "
         'on the 24-hour clock, such as "04:00". Unset, the toolkit picks it.',
     )
-    return object_schema({"at": at, "calendar": _CALENDAR}, empty=False)
+    calendar = _CALENDAR
+    if slot == "weekly":
+        calendar = {**_CALENDAR, "not": {"required": ["after"]}}
+    return object_schema({"at": at, "calendar": calendar}, empty=False)
 
 
 def timed_schema(

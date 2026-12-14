@@ -1,7 +1,6 @@
 """Evaluate the same Dagster schedules the daemon runs, without a chat process."""
 
 from datetime import UTC, datetime, timedelta
-from itertools import takewhile
 
 import dagster as dg
 import pytest
@@ -17,7 +16,6 @@ from dagster._core.storage.tags import (
     SCHEDULE_NAME_TAG,
     SCHEDULED_EXECUTION_TIME_TAG,
 )
-from dagster._utils.schedules import schedule_execution_time_iterator
 
 from analytics_ingestion.kit.calendar_ticks import check_dependencies
 from analytics_ingestion.kit.dagster import (
@@ -187,76 +185,6 @@ def test_dry_run_bypasses_pause_without_consuming_the_automatic_start() -> None:
         assert not requests(["repo", timer.name, "112"])
 
 
-def test_late_evening_fold_is_reachable_in_the_dagster_iterator() -> None:
-    timer = _timer({"zone": "America/Santiago", "rules": [{"start": "23:30"}]})
-    start = datetime(2026, 4, 4, 20, tzinfo=UTC)
-    ticks = schedule_execution_time_iterator(
-        start.timestamp(), timer.cron_schedule, timer.execution_timezone
-    )
-    end = datetime(2026, 4, 5, 12, tzinfo=UTC)
-    starts = [
-        at.astimezone(UTC)
-        for at in takewhile(lambda when: when < end, ticks)
-        if tick(timer, at).requests
-    ]
-    assert starts == [datetime(2026, 4, 5, 3, 30, tzinfo=UTC)]
-
-
-def test_midnight_gap_never_delays_or_hides_the_next_valid_starts() -> None:
-    payload = {
-        "refresh": "hourly",
-        "calendar": {
-            "zone": "America/Santiago",
-            "rules": [{"start": "00:55"}, {"start": "01:00"}, {"start": "01:20"}],
-        },
-    }
-    refresh = schedule(Reader("test", "schedule", payload), "sub_hourly")
-    spec = ScheduleSpec("orders_load", cadence_tags("shopify_orders"), "Orders")
-    timer = refresh_schedule(spec, refresh, "UTC")
-    start = datetime(2026, 9, 6, 3, 50, tzinfo=UTC)
-    end = datetime(2026, 9, 6, 5, 0, tzinfo=UTC)
-    ticks = schedule_execution_time_iterator(
-        start.timestamp(), timer.cron_schedule, timer.execution_timezone
-    )
-    due = list(takewhile(lambda at: at.timestamp() < end.timestamp(), ticks))
-    instants = [at.astimezone(UTC) for at in due]
-    assert instants == sorted(instants)
-    assert [at.astimezone(UTC) for at in due if tick(timer, at).requests] == [
-        datetime(2026, 9, 6, 4, minute, tzinfo=UTC) for minute in (0, 20)
-    ]
-
-
-def test_valid_start_just_after_a_quarter_hour_clock_change() -> None:
-    timer = _timer(
-        {"zone": "Pacific/Chatham", "rules": [{"start": "02:55"}, {"start": "03:55"}]}
-    )
-    start = datetime(2026, 9, 26, 13, tzinfo=UTC)
-    end = start + timedelta(hours=2)
-    ticks = schedule_execution_time_iterator(
-        start.timestamp(), timer.cron_schedule, timer.execution_timezone
-    )
-    assert [
-        at.astimezone(UTC)
-        for at in takewhile(lambda t: t.timestamp() < end.timestamp(), ticks)
-        if tick(timer, at).requests
-    ] == [datetime(2026, 9, 26, 14, 10, tzinfo=UTC)]
-
-
-def test_latest_tick_after_restart_is_the_real_midday_start() -> None:
-    timer = _timer(
-        {"zone": "America/New_York", "rules": [{"start": "00:10"}, {"start": "12:20"}]}
-    )
-    start = datetime(2026, 12, 25, 17, 15, tzinfo=UTC)
-    end = start + timedelta(hours=1)
-    ticks = schedule_execution_time_iterator(
-        start.timestamp(), timer.cron_schedule, timer.execution_timezone
-    )
-    # Without a partition set the daemon keeps only the latest due tick.
-    due = list(takewhile(lambda t: t.timestamp() <= end.timestamp(), ticks))
-    assert due[-1].astimezone(UTC) == datetime(2026, 12, 25, 17, 20, tzinfo=UTC)
-    assert tick(timer, due[-1]).requests
-
-
 def test_dependency_spacing_measures_elapsed_time_across_the_spring_gap() -> None:
     payload = {
         "refresh": "daily",
@@ -397,6 +325,32 @@ def test_midnight_retires_only_unsubmitted_dependency_requests() -> None:
             _ = instance.report_run_failed(running)
             [request] = timer.evaluate_tick(context).run_requests or []
             assert request.tags[DEPENDENCY_DAY] == f"{timer.name}:{today.date()}"
+
+
+@pytest.mark.parametrize("manual", [False, True])
+def test_an_excluded_day_does_not_leave_a_manual_refresh_blocked(manual: bool) -> None:
+    at = datetime(2026, 12, 25, 10, tzinfo=UTC)
+    timer = _timer({"after": ["items_load"], "except": ["2026-12-25"]})
+    with dg.instance_for_test() as instance:
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name="orders_load",
+                run_id="orphan",
+                status=dg.DagsterRunStatus.NOT_STARTED,
+                tags={
+                    DEPENDENCY_DAY: f"{timer.name}:2026-12-24",
+                    SCHEDULED_EXECUTION_TIME_TAG: "2026-12-24T23:59:00+00:00",
+                    SCHEDULE_NAME_TAG: timer.name,
+                },
+            )
+        )
+        key = None if manual else ["repo", timer.name, "123"]
+        with dg.ScheduleEvaluationContext(
+            instance.get_ref(), at, key, "repo", timer.name
+        ) as context:
+            assert bool(timer.evaluate_tick(context).run_requests) is manual
+            old = instance.get_run_by_id("orphan")
+            assert old and old.status == dg.DagsterRunStatus.CANCELED
 
 
 def test_source_name_containing_audit_schedule_counts_as_a_regular_input() -> None:

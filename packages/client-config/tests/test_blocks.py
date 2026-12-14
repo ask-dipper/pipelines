@@ -193,6 +193,16 @@ GOOD: list[tuple[str, Block]] = [
 ]
 
 BAD: list[tuple[str, Block]] = [
+    (
+        "sources.bigquery.<connection>",
+        {
+            **CONNECTION,
+            "schedule": {
+                "refresh": "daily",
+                "audits": {"weekly": {"calendar": {"after": ["items_load"]}}},
+            },
+        },
+    ),
     ("sources.okendo", {"schedule": {"refresh": "daily", "calendar": {}}}),
     *[
         ("sources.okendo", {"schedule": {"refresh": "daily", "calendar": invalid}})
