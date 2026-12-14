@@ -22,5 +22,7 @@ for smoke_service in ingestion transformations; do
 import duckdb
 connection = duckdb.connect(config={'autoinstall_known_extensions': False})
 for extension in ('ducklake', 'postgres', 'httpfs'):
-    connection.load_extension(extension)"
+    connection.load_extension(extension)
+if '$smoke_service' == 'transformations':
+    connection.load_extension('cache_httpfs')"
 done

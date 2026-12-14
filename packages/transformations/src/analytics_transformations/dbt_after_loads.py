@@ -1,4 +1,4 @@
-"""What a build after loads leaves in place (ADR 0079, ADR 0086).
+"""What a build after loads leaves in place (ADR 0079, ADR 0086, ADR 0093).
 
 A view that needs no re-creating since the namespace's last successful build
 (``dbt_state``) is left on a warehouse that binds a view when it is read. A
@@ -10,7 +10,6 @@ something no load mark shows can change them; such a table is built.
 """
 
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 from analytics_transformations.dbt_runs import EVERYTHING, Narrowing, Unloaded
@@ -24,6 +23,7 @@ from analytics_transformations.dbt_state import (
     changed_unit_tests,
     depends_on,
     descendants,
+    failure_tables,
     moved,
     reads_connections,
     selector,
@@ -39,9 +39,12 @@ TABLES = ("table", "incremental")
 # dbt's materializations, whose writes are known. What another one writes on
 # each build is not.
 KNOWN = ("view", "ephemeral", *TABLES)
-# What a model's SQL names when it may query the warehouse as it renders. dbt
-# parses without running an ``execute`` branch, so lists no macro called there.
-UNSEEN = re.compile(r"\b(execute|run_query|statement|adapter)\b")
+# dbt parses without running an ``execute`` branch, so lists no macro called
+# there. Built-in generic tests use adapter.dispatch to choose SQL, not to
+# query the warehouse. Quoting names and asking the adapter type are pure too.
+UNSEEN = re.compile(
+    r"\b(execute|run_query|statement|adapter(?!\s*\.\s*(dispatch|quote|type)\s*\())\b"
+)
 
 
 @dataclass(frozen=True)
@@ -55,15 +58,22 @@ class AfterLoads:
 
 
 def unchanged_views(
-    manifest: object, kept: KeptBuild, skipped: Unloaded, tables: Sequence[str] = ()
+    manifest: object,
+    kept: KeptBuild,
+    skipped: Unloaded,
+    affected: set[str] | None = None,
 ) -> AfterLoads:
-    """Select everything but ``tables`` and the views in the
-    warehouse that the kept build built, on a warehouse that binds a view when
-    it is read; of those, select the ones that changed since or read a node
-    that did (``state:modified+``). A view a unit test tests is selected, so
-    the test runs. With a table left, no unit test is selected by its type:
-    dbt selects each with the model it tests."""
-    views = _views(manifest, kept, skipped)
+    """Leave unchanged toolkit views in place. Only a same-day sensor build
+    supplies ``affected``: it can also leave tables and unrelated tests out.
+    dbt selects tests of rebuilt models eagerly and ``state:modified+`` adds
+    project changes, including new and edited tests."""
+    # dbt runs unit tests only with their model. Forcing an unchanged view
+    # to build for its unit test would also select all its data tests.
+    required = tested(manifest)
+    if affected is not None:
+        required &= affected
+    views = _views(manifest, kept, skipped, required)
+    tables = _left(manifest, skipped, affected) if affected is not None else []
     left = {*views, *tables}
     if not left:
         return AfterLoads(EVERYTHING)
@@ -73,23 +83,38 @@ def unchanged_views(
         for id_, node in found.items()
         if mapping(node)["resource_type"] == "model" and id_ not in left
     )
-    kinds = [kind for kind in NODE_TYPES if kind != "unit_test" or not tables]
+    kinds = [
+        kind
+        for kind in NODE_TYPES
+        if affected is None or kind not in ("test", "unit_test")
+    ]
+    tests: list[str] = []
+    if affected is not None:
+        # A kept view can show new rows. A test of several inputs must run
+        # even if only one changed, and even if none was rebuilt.
+        tests = sorted(
+            id_
+            for id_ in affected & found.keys()
+            if mapping(found[id_])["resource_type"] == "test"
+        )
     selectors = (
         CHANGED,
         *(f"resource_type:{kind}" for kind in kinds),
-        *(selector(found[id_]) for id_ in models),
+        *(selector(found[id_]) for id_ in [*models, *tests]),
     )
     narrowing = Narrowing(select=selectors, state=kept.folder)
     return AfterLoads(narrowing, tuple(views), tuple(tables))
 
 
-def _views(manifest: object, kept: KeptBuild, skipped: Unloaded) -> list[str]:
+def _views(
+    manifest: object, kept: KeptBuild, skipped: Unloaded, required: set[str]
+) -> list[str]:
     metadata = mapping(mapping(manifest)["metadata"])
     if metadata.get("adapter_type") != "duckdb":
         return []
     found = mapping(mapping(manifest)["nodes"])
     left = set(skipped.views) - set(skipped.models) - set(kept.skipped)
-    left -= tested(manifest) | moved(manifest, kept)
+    left -= required | moved(manifest, kept)
     readers = calling(manifest, UNION_CONNECTIONS)
     return sorted(id_ for id_ in left if id_ in found and _is_view(found[id_], readers))
 
@@ -113,31 +138,44 @@ def _is_view(node: object, readers: set[str]) -> bool:
 def unchanged(manifest: object, kept: KeptBuild, skipped: Unloaded) -> AfterLoads:
     """As ``unchanged_views``, and leave too the tables in the warehouse that
     the kept build built and that read no raw dataset with a load since."""
-    return unchanged_views(manifest, kept, skipped, _left(manifest, kept, skipped))
+    return unchanged_views(manifest, kept, skipped, _affected(manifest, kept, skipped))
 
 
-def _left(manifest: object, kept: KeptBuild, skipped: Unloaded) -> list[str]:
-    """The tables to leave in place: in the warehouse, built by the kept
-    build, and downstream of nothing that can change with no change to the
-    project: a source whose load mark is unknown or differs from the kept
-    one, a seed dbt compares by its path alone, a node that ``_varies``, or
-    one that reads another node than in the kept build. A table whose unit
-    test is new or changed is built, so the test runs."""
+def _affected(manifest: object, kept: KeptBuild, skipped: Unloaded) -> set[str]:
+    """Nodes whose data may have changed even when dbt sees no code change."""
     found = mapping(mapping(manifest)["nodes"])
-    left = set(skipped.present_tables) - set(skipped.models) - set(kept.skipped)
-    left -= tested(manifest, changed_unit_tests(manifest, kept))
     loads = skipped.loads
     changing = {
         id_
         for id_ in mapping(mapping(manifest).get("sources") or {})
         if loads.get(id_) is None or loads[id_] != kept.loads.get(id_)
     }
-    readers = calling(manifest, UNION_CONNECTIONS, *QUERIES)
-    changing |= moved(manifest, kept)
+    macros = mapping(mapping(manifest).get("macros") or {})
+    dynamic = {
+        id_
+        for id_, macro in macros.items()
+        if UNSEEN.search(str(mapping(macro).get("macro_sql") or ""))
+    }
+    readers = calling(manifest, UNION_CONNECTIONS, *QUERIES, *dynamic)
+    changing |= moved(manifest, kept) | set(kept.skipped)
+    changing |= {
+        id_
+        for id_, table in failure_tables(manifest).items()
+        if kept.failure_tables.get(id_) != table
+    }
     changing |= {
         id_ for id_, node in found.items() if _path_seed(node) or _varies(node, readers)
     }
-    left -= changing | descendants(manifest, changing)
+    # A changed unit test needs its own model but does not change its data.
+    retest = tested(manifest, changed_unit_tests(manifest, kept))
+    return descendants(manifest, changing) | retest
+
+
+def _left(manifest: object, skipped: Unloaded, affected: set[str]) -> list[str]:
+    """Keep only present, previously built tables with unchanged inputs and
+    no new or changed unit test, which dbt runs only with its model."""
+    found = mapping(mapping(manifest)["nodes"])
+    left = set(skipped.present_tables) - set(skipped.models) - affected
     return sorted(
         id_
         for id_ in left
@@ -155,9 +193,14 @@ def _varies(node: object, readers: set[str]) -> bool:
     config = mapping(entry.get("config") or {})
     if entry["resource_type"] in ("seed", "snapshot"):
         return not toolkit_hooks(config)
-    if entry["resource_type"] != "model":
+    if entry["resource_type"] == "test":
+        if not depends_on(entry, "nodes"):
+            return True
+    elif entry["resource_type"] != "model":
         return False
-    unknown = not toolkit_hooks(config) or config.get("materialized") not in KNOWN
+    unknown = entry["resource_type"] == "model" and (
+        not toolkit_hooks(config) or config.get("materialized") not in KNOWN
+    )
     queries = UNSEEN.search(str(entry.get("raw_code") or "")) is not None
     return unknown or queries or bool(readers & set(depends_on(entry, "macros")))
 

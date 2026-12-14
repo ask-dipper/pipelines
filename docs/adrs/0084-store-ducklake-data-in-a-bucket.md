@@ -6,6 +6,8 @@ Date: 2026-12-06
 
 Accepted for Pipelines #293. Resolves the object storage decision left open in
 [0038](0038-serve-each-client-from-ducklake-or-snowflake.md).
+[0094](0094-reuse-ducklake-parquet-blocks-between-dbt-runs.md) adds a
+disposable local read cache to the server's disk requirements.
 
 ## Context
 

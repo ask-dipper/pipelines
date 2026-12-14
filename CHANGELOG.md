@@ -14,6 +14,12 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Automatic dbt builds check affected data after a load instead of testing
+  unrelated sources again. The first build each reporting day and manual builds
+  still run all applicable data tests. Upgrade step: none.
+- Bucket-backed DuckLake builds reuse local Parquet blocks on the stack's
+  private `working` volume. Treat it as client data. The cache targets 8 GiB
+  and needs no backup. Upgrade step: none.
 - Load schedules now support custom windows, local exceptions, pauses and
   starts after other loads succeed. The optional `calendar` setting applies
   to a refresh or an individual audit. Existing names, switches and timing

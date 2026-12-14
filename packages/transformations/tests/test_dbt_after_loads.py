@@ -7,9 +7,9 @@ import pytest
 
 from analytics_transformations import dbt_after_loads, dbt_state
 from analytics_transformations.dbt_runs import Narrowing, Unloaded
-from analytics_transformations.manifest_values import mapping
+from analytics_transformations.manifest_values import mapping, sequence
 
-TYPES = tuple(f"resource_type:{kind}" for kind in dbt_state.NODE_TYPES)
+TYPES = ("resource_type:seed", "resource_type:snapshot", "resource_type:function")
 WRAPPER = "macro.p.all_shops"
 UNIT_TEST = "unit_test.p.t.counts"
 
@@ -76,7 +76,7 @@ def test_tables_whose_raw_datasets_have_no_new_load_are_left_in_place() -> None:
     assert found.narrowing == Narrowing(
         select=(
             "state:modified+",
-            *(kind for kind in TYPES if kind != "resource_type:unit_test"),
+            *TYPES,
             "fqn:p.stg_a",
             "fqn:p.stg_o",
         ),
@@ -90,6 +90,83 @@ def test_a_new_load_selects_every_table_downstream_of_its_dataset() -> None:
         "model.p.fct_o",
         "model.p.fct_top",
     )
+
+
+def test_checks_follow_any_changed_or_unknown_input() -> None:
+    manifest = _tables()
+    inputs = {
+        "direct": [ORDERS],
+        "orders": ["model.p.stg_o"],
+        "both": ["model.p.stg_a", "model.p.stg_o"],
+        "ads": ["model.p.stg_a"],
+        "dynamic": ["model.p.stg_a"],
+        "indirect": ["model.p.stg_a"],
+        "untracked": [],
+    }
+    nodes = mapping(manifest["nodes"])
+    children = mapping(manifest["child_map"])
+    for name, parents in inputs.items():
+        test = f"test.p.{name}"
+        nodes[test] = {
+            "resource_type": "test",
+            "fqn": ["p", name],
+            "depends_on": {
+                "nodes": parents,
+                "macros": [WRAPPER] if name == "indirect" else [],
+            },
+            "raw_code": "{{ run_query(sql) }}" if name == "dynamic" else "",
+        }
+        for parent in parents:
+            children[parent] = [*sequence(children[parent]), test]
+    manifest.update(nodes=nodes, child_map=children)
+    manifest["macros"] = {
+        WRAPPER: {"depends_on": {"macros": ["macro.p.read"]}},
+        "macro.p.read": {
+            "macro_sql": "{% if execute %}{{ adapter.get_relation(d,s,t) }}{% endif %}"
+        },
+    }
+    kept = dbt_state.KeptBuild(Path("state"), (), loads=LOADS)
+    # No load mark for orders, and no rebuilt view to select its tests indirectly.
+    now = Unloaded(
+        views=("model.p.stg_a", "model.p.stg_o"),
+        present_tables=TABLES,
+        loads={ADS: LOADS[ADS]},
+    )
+    chosen = dbt_after_loads.unchanged(manifest, kept, now).narrowing.select
+    assert "resource_type:test" not in chosen
+    assert {name for name in inputs if f"fqn:p.{name}" in chosen} == inputs.keys() - {
+        "ads"
+    }
+    manual = dbt_after_loads.unchanged_views(manifest, kept, now)
+    assert "resource_type:test" in manual.narrowing.select
+
+
+def test_a_generic_test_whose_failure_table_moves_runs_again() -> None:
+    manifest = _tables()
+    test = "test.p.unique_id"
+    node = {
+        "resource_type": "test",
+        "fqn": ["p", "unique_id"],
+        "depends_on": {"nodes": ["model.p.fct_a"]},
+        "config": {"store_failures": True},
+    }
+    kept = dbt_state.KeptBuild(
+        Path("state"),
+        (),
+        uncompared={test: ["model.p.fct_a"]},
+        failure_tables={test: "audit.unique_id"},
+        loads=LOADS,
+    )
+    now = Unloaded(present_tables=TABLES, loads=LOADS)
+
+    for schema in ("audit", "new_audit"):
+        updated = {**node, "relation_name": f"{schema}.unique_id"}
+        manifest["nodes"] = {**mapping(manifest["nodes"]), test: updated}
+        chosen = dbt_after_loads.unchanged(manifest, kept, now).narrowing.select
+        assert ("fqn:p.unique_id" in chosen) == (schema == "new_audit")
+        # A draft always has its own namespace for failures.
+        draft = dbt_state.draft_changes(manifest, kept, now, ["model.p.fct_o"])
+        assert "fqn:p.unique_id+" not in draft.select
 
 
 def test_a_dataset_with_no_load_log_counts_as_changed() -> None:
@@ -150,6 +227,28 @@ def test_a_table_downstream_of_a_seed_dbt_compares_by_path_is_built() -> None:
     }
 
     assert "model.p.fct_a" not in _left(manifest)
+
+
+def test_unchanged_unit_test_does_not_force_unrelated_view_tests() -> None:
+    test = {"depends_on": {"nodes": ["model.p.stg_a"]}, "expect": {"rows": [1]}}
+    manifest = {**_tables(), "unit_tests": {UNIT_TEST: test}}
+    kept = dbt_state.KeptBuild(
+        Path("state"), (), loads=LOADS, unit_tests={UNIT_TEST: test}
+    )
+    views = ("model.p.stg_a", "model.p.stg_o")
+    orders = Unloaded(views=views, loads={**LOADS, ORDERS: "raw_orders=6:3"})
+    ads = Unloaded(views=views, loads={**LOADS, ADS: "raw_ads=8:2"})
+
+    # Rebuilding the ads view eagerly selects all of its data tests.
+    after_orders = dbt_after_loads.unchanged(manifest, kept, orders)
+    assert "model.p.stg_a" in after_orders.views
+    assert "resource_type:unit_test" not in after_orders.narrowing.select
+    assert "model.p.stg_a" not in dbt_after_loads.unchanged(manifest, kept, ads).views
+
+    test_changed = {**test, "expect": {"rows": [2]}}
+    manifest["unit_tests"] = {UNIT_TEST: test_changed}
+    after_edit = dbt_after_loads.unchanged(manifest, kept, orders)
+    assert "fqn:p.stg_a" in after_edit.narrowing.select
 
 
 def test_a_table_whose_unit_test_is_new_or_changed_is_built() -> None:
@@ -245,7 +344,7 @@ def test_views_and_tables_are_left_together() -> None:
     # A unit test runs with its model, so none is selected on its own.
     assert found.narrowing.select == (
         "state:modified+",
-        *(kind for kind in TYPES if kind != "resource_type:unit_test"),
+        *TYPES,
         "fqn:p.fct_both",
         "fqn:p.fct_o",
         "fqn:p.fct_top",

@@ -13,7 +13,8 @@ per namespace (ADR 0079). Two runs read them:
   is created, so there every build re-creates every view.
 - A build the sensor starts after loads also leaves in place each table none
   of whose raw datasets has a new load since then, on any warehouse, when
-  the kept build is of the same day (``dbt_after_loads``, ADR 0086).
+  the kept build is of the same day, and runs the affected data tests
+  (``dbt_after_loads``, ADR 0086, ADR 0093).
 - A check of a draft builds only the nodes the draft changes, what depends on
   them, and the toolkit staging that build left out, reading everything else
   from the namespace the build wrote.
@@ -62,7 +63,7 @@ CHANGED = "state:modified+"
 CHECKED_TYPES = ("model", "seed", "snapshot", "test", "unit_test", "function")
 # The nodes a build writes a relation or function for, unless ephemeral.
 RELATION_TYPES = ("model", "seed", "snapshot", "function")
-# What a build after loads selects whole, beside models.
+# Resource types selected beside models before narrowing tests after loads.
 NODE_TYPES = ("seed", "snapshot", "test", "unit_test", "function")
 TOOLKIT_PACKAGE = "analytics_toolkit"
 UNION_CONNECTIONS = f"macro.{TOOLKIT_PACKAGE}.union_connections"
@@ -78,7 +79,8 @@ class KeptBuild:
     the nodes each node read and its tags, and each macro's SQL. ``loads``
     is the load mark that build read for each source, ``day`` the date
     in the reporting time zone when it read them, and ``unit_tests`` what
-    each of its unit tests said (ADR 0086)."""
+    each of its unit tests said (ADR 0086). Only a build in the same namespace
+    compares where data tests write their failures (ADR 0093)."""
 
     folder: Path
     skipped: tuple[str, ...]
@@ -88,6 +90,7 @@ class KeptBuild:
     loads: Mapping[str, str] = field(default_factory=dict[str, str])
     day: str = ""
     unit_tests: Mapping[str, object] = field(default_factory=dict[str, object])
+    failure_tables: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 def _folder(env: Mapping[str, str], namespace: str) -> Path | None:
@@ -202,7 +205,15 @@ def last_build(
     day = str(built.get("day") or "")
     unit_tests = _unit_tests(manifest)
     return KeptBuild(
-        into, skipped, invocation, uncompared, macros, loads, day, unit_tests
+        into,
+        skipped,
+        invocation,
+        uncompared,
+        macros,
+        loads,
+        day,
+        unit_tests,
+        failure_tables(manifest),
     )
 
 
@@ -254,6 +265,15 @@ def _uncompared(manifest: object) -> dict[str, list[str]]:
     return {
         id_: [*depends_on(node, "nodes"), *(f"tag:{tag}" for tag in _tags(node))]
         for id_, node in _nodes(manifest).items()
+    }
+
+
+def failure_tables(manifest: object) -> dict[str, str]:
+    """Generic tests omit their failure relation from dbt's state comparison."""
+    return {
+        id_: text(mapping(node)["relation_name"])
+        for id_, node in _nodes(manifest).items()
+        if id_.startswith("test.") and mapping(node).get("relation_name")
     }
 
 

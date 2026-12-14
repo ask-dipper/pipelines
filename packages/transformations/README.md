@@ -496,7 +496,7 @@ latest load, which distinguishes a real null from `access_denied`,
 
 The `dbt_build` job runs `dbt build` through `analytics-dbt` on the client's
 project at `DBT_PROJECT_DIR`. One run builds the toolkit staging models the
-client's sources enable, the client's own models, and every test, in the
+client's sources enable, the client's own models, and their tests, in the
 namespace `ANALYTICS_ENVIRONMENT` names, the one the docs site documents. A
 failing test stops the models downstream of it, which keep their previous
 version ([ADR 0037](../../docs/adrs/0037-build-marts-in-place-in-the-serving-warehouse.md)).
@@ -539,10 +539,10 @@ it writes, so a failed build keeps none. A later build without a `ref` on DuckDB
 DuckLake compares the project with it (`state:modified+`) and leaves in place
 each toolkit view that is in the warehouse, that build built, and that neither
 changed nor reads a node that changed. Such a view still shows the rows loaded since,
-since DuckDB reads its tables when it is read, and its data tests still run. A
-view that unions a source's connections, directly or through a macro that
-calls `union_connections`, is always re-created, as is a view a
-unit test tests, a client's own view, a toolkit view with a hook besides the
+since DuckDB reads its tables when it is read. Its tests still run when those
+tables change. A view that unions a source's connections, directly or through
+a macro that calls `union_connections`, is always re-created, as is a view
+whose unit test must run, a client's own view, a toolkit view with a hook besides the
 toolkit's own (marked `{# toolkit hook #}`), a view whose `ref` or `source`
 now resolves to another node or whose tags changed, every view after a change of any macro, every view of a project that names a
 default selector, has a versioned model with an enforced contract or an
@@ -571,11 +571,24 @@ or a node upstream of it queries the warehouse as its SQL renders
 (its SQL names `run_query`, `statement`, `execute` or `adapter`), unions a
 source's connections, has a hook besides the toolkit's own, has a
 materialization that is not dbt's, reads another node than before, or is a
-seed over 1 MiB. Every data test still runs, and a table whose unit test is
-new or changed is built so the test runs. The first build the sensor starts each day builds every table, and so
-does every build started by hand or by Dipper, a build of a `ref`, and the
-build after a history trim: start `dbt_build` by hand to rebuild everything.
-A table that reads raw data without `source()`, or whose rows depend on the
+seed over 1 MiB. A model whose unit test is new or changed is built so the
+test runs. When a later automatic build that day can reuse a toolkit view,
+an unchanged unit test alone does not force it to rebuild unless its inputs
+changed. Otherwise a test of one view could cause unrelated data scans.
+
+On the same reporting day, automatic builds run data tests of rebuilt models
+and tests downstream of any changed or unknown load mark, even through views
+left in place. A test comparing two sources runs when either changes. New and
+changed tests, tests with no declared inputs and tests that query the warehouse
+as they render (including through a helper macro) also run ([ADR 0093](../../docs/adrs/0093-check-only-affected-data-after-loads.md)).
+Declare dependencies with `source()` and `ref()`: a test's direct SQL reads
+or dependence on the clock may not show up in the graph.
+
+The first build each day builds all applicable tables and runs all applicable
+data tests, as does every build started by hand or by Dipper, a build of a
+`ref`, and the build after a history trim. The project's default selector
+and exclusions for unloaded sources still apply. Start `dbt_build` by hand to rebuild and check all
+tables. A table that reads raw data without `source()`, or whose rows depend on the
 time, is rebuilt only then or when its definition changes. The step's
 `kept_tables` output metadata counts the tables left in place.
 

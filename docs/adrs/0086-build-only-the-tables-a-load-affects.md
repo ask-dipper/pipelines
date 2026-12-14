@@ -10,6 +10,9 @@ unchanged views in place and rejected selecting by the loaded sources, and
 [0044](0044-build-a-clients-dbt-project-after-its-loads.md), whose build
 after loads builds every table.
 
+Amended by [0093](0093-check-only-affected-data-after-loads.md), which
+uses the same load marks to select data tests.
+
 ## Context
 
 A source can load every five minutes, and each load starts a `dbt_build`.
