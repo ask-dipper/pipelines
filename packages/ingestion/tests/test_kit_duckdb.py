@@ -80,3 +80,16 @@ def test_a_local_target_sets_no_ducklake_settings(tmp_path: Path) -> None:
     assert not any(
         key.startswith("ducklake_") for key in credentials.global_config or {}
     )
+
+
+def test_destination_creates_state_folder_for_duckdb_spill_directory(
+    tmp_path: Path,
+) -> None:
+    """Jobs such as lake_compaction call destination() without pipeline();
+    DuckDB fails to create duckdb.tmp if its parent folder does not exist."""
+    remote = target(ducklake(tmp_path), "lake_compaction")
+    assert not remote.root.exists()
+
+    _ = remote.destination()
+
+    assert remote.root.is_dir()

@@ -4,6 +4,7 @@ import os
 from typing import override
 
 from analytics_client_config.ducklake_storage import (
+    BUCKET_READ_SETTINGS,
     URL_STYLE,
     Bucket,
     storage_location,
@@ -34,3 +35,5 @@ class Plugin(BasePlugin):
                     location.uri,
                 ],
             )
+            for setting, value in BUCKET_READ_SETTINGS:
+                _ = conn.execute(f"SET GLOBAL {setting} = {value}")

@@ -19,6 +19,13 @@ first whether an upgrade needs any step.
   to a refresh or an individual audit. Existing names, switches and timing
   remain unchanged. Upgrade step: none.
 
+- Fix: DuckLake bucket connections in dbt and ingestion now enable HTTP
+  connection caching, HTTP and Parquet metadata caching, and skip remote
+  re-validation for immutable Parquet files, and dbt disables insertion-order
+  preservation on DuckLake. `Target.destination()` also creates its state
+  folder before opening DuckDB so `lake_compaction` can spill to `duckdb.tmp`
+  on large sources. Upgrade step: none.
+
 ## 7.0.0
 
 - Breaking: `raw_upgrade` no longer migrates pre-2.1 raw schemas or their
