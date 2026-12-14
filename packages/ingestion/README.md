@@ -30,6 +30,8 @@ before switching.
 | [Client configuration](docs/client-configuration.md) | The `client.yaml` blocks each source reads, schedules and lanes |
 | [A client's own pipes](docs/pipes.md) | Pipes a client keeps in its repository: checks, loads, Python resources |
 | [Adding a source](docs/adding-a-source.md) | Everything a new source needs, in order |
+| [Volume rehearsal](docs/volume.md) | Measure a busy read, an overlap, a correction and recovery against a clean rebuild |
+| [Replay studies](docs/replay-studies.md) | Busy-day recovery and synthetic Postscript and Northbeam deliveries |
 
 [Getting source credentials](docs/credentials/README.md) says where each
 settings file goes and how to get what goes in it. To provision or rotate
@@ -42,6 +44,37 @@ Each source has a page of its own in [`docs/sources/`](docs/sources/), named
 for the system it reads. Sources that share one system may share a page, as
 the four Meta Ads sources and the Shopify report sources do. `contract.json`
 lists every source name under `client_yaml.lanes`.
+
+## Reading a load attempt
+
+Each `kit.windowed.load` writes one `Load timing:` JSON line to the progress
+log, not one per table. Example (milliseconds):
+
+```json
+{"source":"fixture","total_ms":22000,"recovery_ms":12000,"extract_ms":5000,"normalize_ms":3000,"load_ms":2000,"failed_phase":null}
+{"source":"fixture","total_ms":100,"recovery_ms":null,"extract_ms":85,"normalize_ms":null,"load_ms":null,"failed_phase":"extract"}
+```
+
+Total is monotonic elapsed time from entering the loader to return or failure,
+including setup, schema work and pruning. A 40-second wait from Dagster
+queueing to launch is **separate**: the first example accounts for 22 seconds
+of work, not 62 seconds at a vendor. Recovery measures opening writes with a
+pending package, including cleanup. The remaining three times sum dlt collector
+intervals for the **new** data only. Extraction includes generator work, HTTP,
+retries and local writing, not necessarily the first request: constructing a
+source can itself contact a provider. A missing phase is null, not zero.
+Failures during setup, opening a pending package, constructing a source,
+writing outside a known dlt step or finalizing are respectively `prepare`,
+`recovery`, `source`, `write` or `finalize`. A killed process may have no final
+line. Progress counts processed rows, not net inserts or proof of coverage.
+
+With the single writer held, reopening discards unpublished extraction scratch
+in dlt 1.31's isolated random directories, never `normalize/extracted` or
+pending or failed job files. It finishes published packages **before** reading
+new data, then removes completed job payloads. Unknown layouts are retained.
+Until reopening, protect scratch as raw data. A committed write can predate
+its coverage record: replay the unconfirmed interval, not just the next one.
+The interruption tests exercise DuckDB, not a serving warehouse.
 
 ## Published coverage
 
@@ -110,8 +143,8 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 
 | Tagged | Jobs |
 | --- | --- |
-| Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, `snowflake_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
-| Yes, lookups and checks | `raw_look` and `google_sheets_tabs`, which only read ([ADR 0055](../../docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md), [ADR 0068](../../docs/adrs/0068-name-a-google-sheets-tab-by-its-id.md)), and `source_check`, which loads a draft pipe's sample into its own `check_<name>` dataset when `ANALYTICS_CLIENT_REPO` is set ([pipes](docs/pipes.md)) |
+| Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_<table>_load`, `snowflake_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
+| Yes, lookups and checks | `raw_look`, `bigquery_estimate` and `google_sheets_tabs`, which only read ([ADR 0055](../../docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md), [ADR 0068](../../docs/adrs/0068-name-a-google-sheets-tab-by-its-id.md)), and `source_check`, which loads a draft pipe's sample into its own `check_<name>` dataset when `ANALYTICS_CLIENT_REPO` is set ([pipes](docs/pipes.md)) |
 | Yes, deletions | `source_drop`, below, `source_table_drop` for one table a connection no longer lists ([ADR 0071](../../docs/adrs/0071-list-and-drop-a-connections-tables-one-way.md)), `source_history_trim` for a confirmed date cutoff ([ADR 0065](../../docs/adrs/0065-trim-history-through-reviewed-named-jobs.md)), and `source_check_drop` for a pipe check's scratch dataset ([pipes](docs/pipes.md)) |
 | Yes, preparation | `lake_move` and `lake_rollback`, which a DuckLake client has only when `DUCKLAKE_MOVE_BUCKET` is set: each copies and verifies the lake's files at the other storage location once its `confirm` setting is true ([lake move](../../docs/lake-move.md)) |
 | No | `scaffold_check`, `raw_upgrade` |

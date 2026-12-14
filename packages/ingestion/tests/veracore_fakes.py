@@ -271,7 +271,7 @@ class FakeVeraCore:
         # The system IDs whose sign-in VeraCore refuses.
         self.refused: set[str] = set()
         # Scripted errors in request order; None gives the normal answer.
-        self.errors: dict[str, list[str | None]] = {}
+        self.errors: dict[str, list[str | tuple[int, str] | None]] = {}
         # The most rows a window of an unpaged list may hold.
         self.most: dict[str, int] = {}
 
@@ -299,8 +299,8 @@ class FakeVeraCore:
         if path.startswith("api/reports"):
             return self.reports.answer(path, request.body)
         self.requests.append((path, params))
-        if self.errors.get(path) and (failure := self.errors[path].pop(0)):
-            return 200, json.dumps({"Error": failure})
+        if failure := self._failure(path):
+            return failure
         selector, field, (start, end) = LISTS[path]
         rows = self.held[path]
         if path == "api/Orders":
@@ -319,6 +319,15 @@ class FakeVeraCore:
             index = int(params["request.page"])
             rows = rows[(index - 1) * PAGE : index * PAGE]
         return 200, json.dumps({selector: rows, "Error": None})
+
+    def _failure(self, path: str) -> tuple[int, str] | None:
+        scripted = self.errors.get(path)
+        if not scripted:
+            return None
+        failure = scripted.pop(0)
+        if isinstance(failure, str):
+            return 200, json.dumps({"Error": failure})
+        return failure
 
     def _login(self, request: requests.PreparedRequest) -> tuple[int, str]:
         body = request.body

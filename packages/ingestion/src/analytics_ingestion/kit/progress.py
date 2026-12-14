@@ -13,12 +13,15 @@ instance file, ``deploy/dagster/instances/*/dagster.yaml``, manages the
 ``analytics_ingestion`` loggers.
 """
 
+import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from typing import override
 
 from dlt.common.runtime.collector_base import Collector
+from dlt.pipeline.exceptions import PipelineStepFailed
 
 # Seconds between lines while a step runs.
 PERIOD = 30.0
@@ -50,6 +53,7 @@ class ProgressLog(Collector):
     ) -> None:
         self._emit = emit
         self._clock = clock
+        self.durations: dict[str, float] = {}
         self._rows: dict[str, int] = {}
         self._done: dict[str, int] = {}
         self._totals: dict[str, int] = {}
@@ -89,6 +93,11 @@ class ProgressLog(Collector):
 
     @override
     def _stop(self) -> None:
+        phase = self.step.split(" ", 1)[0].lower()
+        if phase in ("extract", "normalize", "load"):
+            self.durations[phase] = (
+                self.durations.get(phase, 0.0) + self._clock() - self._started
+            )
         # A short step with no rows, such as a load of one small file, says
         # nothing: its start and end are in the run's log already.
         if self._lines or (self._rows and self.step.startswith("Extract")):
@@ -113,3 +122,70 @@ class ProgressLog(Collector):
         if len(largest) > NAMED_TABLES:
             named.append(f"{len(largest) - NAMED_TABLES} more tables")
         return ", ".join(named)
+
+
+class Timing:
+    """One windowed load, not one record per table or per dlt package."""
+
+    def __init__(self, clock: Callable[[], float]) -> None:
+        self.clock = clock
+        self.stage = "prepare"
+        self.started = clock()
+        self.recovery_start: float | None = None
+        self.durations: dict[str, float] = {}
+
+    def opening(self, *, pending: bool) -> None:
+        if pending:
+            self.stage = "recovery"
+            self.recovery_start = self.clock()
+
+    def recovered(self) -> None:
+        if self.recovery_start is not None:
+            self.durations["recovery"] = self.clock() - self.recovery_start
+            self.recovery_start = None
+        self.stage = "source"
+
+    def writing(self, collector: object) -> None:
+        self.stage = "write"
+        if isinstance(collector, ProgressLog):
+            # Exclude collector events from the previous package.
+            collector.durations = self.durations
+
+    def report(self, source: str, failed: str | None) -> None:
+        if self.recovery_start is not None:
+            self.recovered()
+        self.durations["total"] = self.clock() - self.started
+        times = {
+            f"{phase}_ms": round(self.durations[phase] * 1000)
+            if phase in self.durations
+            else None
+            for phase in ("total", "recovery", "extract", "normalize", "load")
+        }
+        _emit(
+            "Load timing: "
+            + json.dumps(
+                {
+                    "source": source,
+                    **times,
+                    "failed_phase": failed,
+                }
+            )
+        )
+
+
+@contextmanager
+def attempt(
+    source: str, *, clock: Callable[[], float] = time.monotonic
+) -> Generator[Timing]:
+    """Keep errors and cancellation intact. Never log exception text."""
+    timing = Timing(clock)
+    succeeded = False
+    try:
+        yield timing
+        succeeded = True
+    except PipelineStepFailed as error:
+        if timing.stage == "write":
+            timing.stage = error.step
+        raise
+    finally:
+        timing.report(source, None if succeeded else timing.stage)

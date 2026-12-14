@@ -78,7 +78,11 @@ instants, so a consumer that loads hourly reads an hour of events.
   merge without dlt's deduplication, which cannot spill to disk and ran out
   of memory on that day's wide `event_properties`.
 - **Profiles.** A window reads the profiles its conversion events are for,
-  100 ids a request, not every profile with an event or updated in it: a
+  not every profile with an event or updated in it. It collects up to 100
+  distinct ids across event pages and requests a short batch at the end of
+  each metric's pagination. For example, 205 pages with one new conversion
+  each take three profile lookups instead of 205. A truncated chain fails
+  the read. Events and attributions alone request no profiles. A
   live account updated over 117,000 in a day through imports and consent
   syncs. A profile is refreshed whenever a later window has a conversion for
   it.

@@ -146,6 +146,27 @@ the code location from loading, except in CI, which loads no source and
 checks no files. Both `local` and `development` use `host.yaml` to mount the host settings
 folder read-only; CI does not mount it.
 
+## Evidence for busy intervals
+
+Use the [offline rehearsal](volume.md) before claiming a connector can
+handle a larger interval. Keep the small correctness case in ordinary tests.
+
+- Record revision, image, limits, destination, storage, other work, worker
+  count, warm-up, seed, bounds, tables and how to run the same case again.
+- Double the workload independently of concurrency. Alternate baseline and
+  candidate for at least three pairs. Show median and range, fixture setup,
+  recovery, extraction, normalization, load and total time, peak resident
+  memory, high-water scratch bytes, requests and processed rows by table.
+  Mark missing measurements unknown. Separate setup and queueing from reads.
+- Compare business keys, values, child links, duplicates and exact amounts
+  both ways on first load, overlap, correction, interruption, repair and
+  clean rebuild. Check progress separately. An incomplete listing must not
+  prune or advance coverage. Deliberately remove a child or change an amount
+  to prove the comparison fails.
+- Bound time and space. Report the first constraint and what remains unproven.
+  Faster parsing is not faster loading, and local runs prove neither cloud
+  cost nor a schedule. Do not gate ordinary checks on elapsed time.
+
 ## Write policy
 
 Every source load writes through `kit.writes.open_writes`,
@@ -166,3 +187,5 @@ and then through the `Writes.run` it returns, never through dlt's
   reads the source again, so nothing is lost.
 - Payload files. A loaded package keeps no job files, because several sources
   hold personal data. Failed and pending packages keep theirs for recovery.
+  Reopening with the writer lock also clears recognized, unpublished dlt
+  extraction scratch. Unknown layouts stay in place for inspection.

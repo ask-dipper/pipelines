@@ -53,7 +53,9 @@ sources:
       tables:
         inventory_by_item: {keep_history: true}  # a snapshot, every read kept
         locations:                               # a snapshot, replaced
-        orders: {window_column: updated_at, primary_key: [order_id]}
+        orders:
+          window_column: updated_at
+          primary_key: [order_id]
 ```
 
 The connection name is lowercase (`[a-z][a-z0-9_]*`), scoped to the BigQuery
@@ -80,8 +82,26 @@ they compare:
 | `DATE` | Days of the reporting time zone: every day the window touches there, so a reread of a day reads all of it |
 
 Any other type fails the load, as does a window column the table lacks. Each
-read is one billed BigQuery query with the query cache off; there is no
-per-query cost cap. A keys read bills only the key columns.
+read is one BigQuery query with the query cache off. A keys read projects only
+the key columns but scans all dates. See [choosing a merge key](../sql-keys.md)
+before enabling merge or pruning.
+
+## Read estimates
+
+Start `bigquery_estimate`, op `estimate`, with a configured `connection`,
+`table` and offset-bearing ISO 8601 instants `start` (inclusive) and `end`
+(exclusive). It submits only dry runs using the same account, location,
+billing project, reflected columns and bound parameters. It estimates **one**
+requested window, not all the separate queries of a history load. Shortening the
+window may not reduce a scan, especially for a view.
+A full read ignores the window but still requires valid input bounds.
+
+The `estimate` JSON output names the connection and table, `read` (window or
+snapshot), effective `start`, `end` and `time_zone`, and
+separate `data` and `keys` scans. Snapshot bounds are null. Each scan
+has `bytes` and `accuracy` (PRECISE, UPPER_BOUND, LOWER_BOUND or UNKNOWN);
+missing figures are null, not zero. A null `keys` means no deletion scan.
+A dry run is not an invoice or permission to start a load.
 
 ## Reference Dagster consumer
 

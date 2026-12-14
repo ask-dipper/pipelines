@@ -18,7 +18,10 @@ steps of a run with ``kit.dagster.load_job``.
 """
 
 import os
+import re
+import shutil
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from dlt.common.configuration import resolve_configuration
 from dlt.common.configuration.resolve import inject_section
@@ -60,12 +63,59 @@ def open_writes(pipeline: Pipeline) -> Writes:
             "Writing requires dlt raise_on_failed_jobs=true and "
             "auto_abort_on_terminal_error=false for safe completion and recovery"
         )
+    _discard_unpublished_extracts(Path(pipeline.working_dir) / "normalize")
     if pipeline.has_pending_data:
         pipeline.normalize()
         info = pipeline.load(raise_on_failed_jobs=True)
         info.raise_on_failed_jobs()
     _remove_payload(pipeline, pipeline.list_completed_load_packages())
     return Writes(pipeline)
+
+
+def _discard_unpublished_extracts(root: Path) -> None:
+    """Only while holding the pipeline exclusively, before any new extract.
+
+    dlt 1.31 ExtractStorage writes under uniq_id(8), then atomically moves
+    each complete package into normalize/extracted. No pending or failed
+    load lives under the random id. Refuse to traverse links or other layouts.
+    """
+    if root.is_symlink() or not root.is_dir():
+        return
+    for scratch in root.iterdir():
+        if not re.fullmatch("[0-9a-f]{16}", scratch.name):
+            continue
+        if scratch.is_symlink() or not scratch.is_dir():
+            continue
+        if all(_unpublished(package) for package in scratch.iterdir()):
+            shutil.rmtree(scratch)
+
+
+def _unpublished(package: Path) -> bool:
+    """Require the pinned extract layout, before any job has started."""
+    if (
+        not re.fullmatch(r"[0-9]+\.[0-9]+", package.name)
+        or package.is_symlink()
+        or not package.is_dir()
+    ):
+        return False
+    empty = {
+        "started_jobs",
+        "completed_jobs",
+        "failed_jobs",
+        ".exceptions",
+        ".pending_transitions",
+    }
+    known = empty | {"new_jobs", "load_package_state.json", "schema.json", ".restore"}
+    if any(item.name not in known or item.is_symlink() for item in package.iterdir()):
+        return False
+    return (
+        (package / "load_package_state.json").is_file()
+        and (package / "new_jobs").is_dir()
+        and all(
+            (package / name).is_dir() and not any((package / name).iterdir())
+            for name in empty
+        )
+    )
 
 
 def row_counts(pipeline: Pipeline) -> Mapping[str, int]:

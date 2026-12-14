@@ -11,8 +11,8 @@ keeps the record equal to the code:
   client.yaml sets, the settings file of each source, and where a
   client's own pipes live with the jobs that check a draft and load a
   published pipe, the job that looks at a raw dataset, the job that lists
-  a spreadsheet's tabs, and the jobs that delete what a source or a check
-  wrote.
+  a spreadsheet's tabs, the job that estimates a BigQuery read and its
+  deletion scan, and the jobs that delete what a source or a check wrote.
 * ``packages/client-config/tests/fixtures/contract.json``: every setting
   ``client.yaml`` accepts.
 * ``packages/transformations/tests/fixtures/contract/jobs.json``: the dbt jobs
@@ -95,6 +95,7 @@ def build(root: Path) -> str:
         "client_pipes": ingestion["client_pipes"],
         "raw_look": ingestion["raw_look"],
         "google_sheets_tabs": ingestion["google_sheets_tabs"],
+        "bigquery_estimate": ingestion["bigquery_estimate"],
         "drop_jobs": _drop_jobs(ingestion["drop_jobs"], root),
     }
     return json.dumps(contract, indent=2) + "\n"

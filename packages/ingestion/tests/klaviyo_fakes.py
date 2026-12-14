@@ -112,6 +112,9 @@ class FakeKlaviyo:
     ) -> tuple[Mapping[str, object], str | None]:
         """The page a GET asks for, and the link to the next one."""
         query = parse_qs(query_text)
+        if path == "profiles" and path not in self.pages and "filter" in query:
+            ids = [match[1] for match in re.finditer(r'"([^"]+)"', query["filter"][0])]
+            return {"data": [record("profile", key) for key in ids]}, None
         pages = self.pages.get(path, [])
         page = int(query.get("page[cursor]", ["0"])[0])
         following = None

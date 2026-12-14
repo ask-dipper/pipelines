@@ -16126,6 +16126,56 @@
       "title"
     ]
   },
+  "bigquery_estimate": {
+    "name": "bigquery_estimate",
+    "tag": {
+      "analytics/startable": "true"
+    },
+    "settings": {
+      "estimate": {
+        "connection": {
+          "type": "String",
+          "required": true
+        },
+        "table": {
+          "type": "String",
+          "required": true
+        },
+        "start": {
+          "type": "String",
+          "required": true
+        },
+        "end": {
+          "type": "String",
+          "required": true
+        }
+      }
+    },
+    "metadata": [
+      "estimate"
+    ],
+    "estimate": [
+      "connection",
+      "table",
+      "read",
+      "start",
+      "end",
+      "time_zone",
+      "data",
+      "keys"
+    ],
+    "scan": [
+      "bytes",
+      "accuracy"
+    ],
+    "accuracy": [
+      "PRECISE",
+      "UPPER_BOUND",
+      "LOWER_BOUND",
+      "UNKNOWN"
+    ],
+    "max_seconds": 120
+  },
   "drop_jobs": {
     "tag": {
       "analytics/startable": "true"
