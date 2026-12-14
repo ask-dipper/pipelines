@@ -285,6 +285,7 @@ class Target:
         it creates the DuckDB file when there is none; ``existing`` doesn't."""
         match self.warehouse:
             case None:
+                self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
                 credentials = DuckDbCredentials(
                     str(self.duckdb_path), global_config=_duckdb_settings(self.root)
                 )
@@ -294,6 +295,7 @@ class Target:
                     credentials=self.warehouse.credentials()
                 )
             case DuckLake():
+                self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
                 lake = self.warehouse.credentials()
                 lake.global_config = {
                     **_duckdb_settings(self.root),

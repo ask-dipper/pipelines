@@ -4,7 +4,12 @@ from pathlib import Path
 from typing import override
 
 import duckdb
-from analytics_client_config.ducklake_storage import URL_STYLE, Bucket, read_settings
+from analytics_client_config.ducklake_storage import (
+    BUCKET_READ_SETTINGS,
+    URL_STYLE,
+    Bucket,
+    read_settings,
+)
 from dlt.common.configuration.specs.aws_credentials import AwsCredentials
 from dlt.common.destination import DestinationCapabilitiesContext
 from dlt.common.schema import Schema
@@ -53,7 +58,10 @@ class _BucketSqlClient(DuckLakeSqlClient):
     @override
     def open_connection(self) -> duckdb.DuckDBPyConnection:
         try:
-            return super().open_connection()
+            conn = super().open_connection()
+            for setting, value in BUCKET_READ_SETTINGS:
+                _ = conn.execute(f"SET GLOBAL {setting} = {value}")
+            return conn
         except duckdb.Error as error:
             _redact_http(error)
             raise
