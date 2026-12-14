@@ -29,6 +29,13 @@ first whether an upgrade needs any step.
   on an HTTP 404 instead of trying to parse the missing orders as JSON.
   Upgrade step: none.
 
+- Fix: `lake_compaction` flushes inlined data and deletes one table at a time
+  with DuckLake internal retries disabled and retries snapshot conflicts from
+  Python instead. This avoids a DuckLake 1.0 Postgres-catalog bug where an
+  internal commit retry rolled back the cleanup of `ducklake_inlined_delete_*`
+  while committing the flushed Parquet delete file, causing subsequent reads
+  and rewrites to resurrect deleted rows. Upgrade step: none.
+
 - Fix: DuckLake bucket connections in dbt and ingestion now enable HTTP
   connection caching, HTTP and Parquet metadata caching, and skip remote
   re-validation for immutable Parquet files, and dbt disables insertion-order
