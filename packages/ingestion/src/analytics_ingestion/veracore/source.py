@@ -47,7 +47,7 @@ from dlt.sources.helpers.rest_client.paginators import (
 )
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
-from requests import Request, Response
+from requests import HTTPError, Request, Response
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
@@ -112,7 +112,7 @@ def read(
             "session": session().session,
         },
         "resources": [
-            *(resource(table, start, end) for table in TABLES.values()),
+            *(resource(table, start, end, file.name) for table in TABLES.values()),
             *(reports.resource(report, api, asked) for report in REPORTS.values()),
         ],
     }
@@ -122,7 +122,23 @@ def read(
     return rest_api_source(config, name=SOURCE, schema=schema)
 
 
-def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
+def resource(
+    table: Table, start: datetime, end: datetime, connection: str
+) -> EndpointResource:
+    def check(response: Response, *_: object, **__: object) -> Response:
+        # Only a 200 or the documented range refusal can be split. A missing
+        # endpoint can return any body, including HTML or no content at all.
+        if response.status_code not in (200, 400):
+            # Preserve the status for dlt's transient retry policy without
+            # putting the URL or the response body in the exception message.
+            raise HTTPError(
+                f"{connection} {table.path}: HTTP {response.status_code}",
+                response=response,
+            )
+        if table.bounds and not table.paged:
+            return halve_on_refusal(response)
+        return refuse_errors(response)
+
     params: dict[str, object] = {}
     if table.bounds is not None and table.paged:
         low, high = table.bounds
@@ -142,9 +158,7 @@ def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
             "data_selector": table.selector,
             "paginator": paginator(table, start, end),
             "params": params,
-            "response_actions": [
-                halve_on_refusal if table.bounds and not table.paged else refuse_errors
-            ],
+            "response_actions": [check],
         },
         "nested_hints": {
             child: {"columns": columns(fields)}

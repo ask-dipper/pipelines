@@ -14,6 +14,16 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- The read-only `bigquery_estimate` job previews a table and its separate
+  deletion scan without starting a load. Upgrade step: none.
+- Each load attempt logs recovery and dlt step times separately. Reopening
+  a pipeline reclaims unpublished extraction files left by an interruption.
+  Upgrade step: none.
+- Klaviyo combines conversion profile requests across event pages and
+  refuses a truncated read. VeraCore identifies the connection and endpoint
+  on an HTTP 404 instead of trying to parse the missing orders as JSON.
+  Upgrade step: none.
+
 - Fix: DuckLake bucket connections in dbt and ingestion now enable HTTP
   connection caching, HTTP and Parquet metadata caching, and skip remote
   re-validation for immutable Parquet files, and dbt disables insertion-order

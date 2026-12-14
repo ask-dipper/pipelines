@@ -87,6 +87,8 @@ connector. It names everything the connection owns:
 | Local raw file | `<state root>/snowflake_<name>/local/snowflake_<name>.duckdb` ([ADR 0029](../../../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
 | Dagster | one asset per table, `raw/snowflake/<name>/<table>`; job `snowflake_<name>_load`; schedule `snowflake_<name>_refresh_schedule` |
 
+Check the [actual row identity](../sql-keys.md) before enabling merge or pruning.
+
 ## Windows
 
 Every session runs with `TIMEZONE = 'UTC'`, and a window's bounds are UTC

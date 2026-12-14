@@ -168,8 +168,12 @@ def _activity(
 
         return created
 
+    pending: set[str] = set()
+
     def conversions(page: Mapping[str, object]) -> Rows:
-        yield from profile_rows(client, page, metric())
+        # dlt interleaves transformer iterators. Finish this page before
+        # another can flush its incomplete batch. Never buffer a window.
+        return iter(list(profile_rows(client, page, metric(), pending)))
 
     def flows() -> Rows:
         yield from flow_daily(client, metric(), account_days(client, start, end))

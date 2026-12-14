@@ -10,7 +10,8 @@ from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.veracore.orders import products
 from analytics_ingestion.veracore.source import source
 from tests.conftest import ThrottledAdapter
-from tests.source_environment import VERACORE_CONNECTION
+from tests.duckdb_reads import coverage, raw_file
+from tests.source_environment import SETTINGS, VERACORE_CONNECTION, write_settings
 from tests.veracore_fakes import (
     END,
     START,
@@ -142,6 +143,77 @@ def test_an_order_both_requests_list_loads_once(
     ) == [(1, 4)]
 
 
+@pytest.mark.parametrize("body", ['{"message":"private"}', "", "<html>private</html>"])
+def test_a_missing_orders_endpoint_cannot_empty_or_advance_a_window(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, body: str
+) -> None:
+    api = FakeVeraCore().install(throttled_adapter)
+    system = SETTINGS[f"veracore_{VERACORE_CONNECTION}"]
+    env = write_settings(
+        tmp_path,
+        {"veracore_east": system, "veracore_west": {**system, "system_id": "WEST01"}},
+    )
+    east = source("east", "UTC")
+    nine = START + timedelta(hours=9)
+    step = timedelta(minutes=15)
+    api.assigned = {str(i + 1): (nine + step * i).isoformat() for i in range(3)}
+    api.held["api/Orders"].append(oms_order(3))
+    _ = load(east, env, (START, nine), ["orders"])
+
+    def contents(name: str) -> list[tuple[object, ...]]:
+        return rows(
+            tmp_path,
+            f"""
+            select o.id, o.current_order_status, p.product_id, p.quantity_ordered
+            from raw_veracore_{name}.orders o
+            join raw_veracore_{name}.orders__products p
+            on o._dlt_id = p._dlt_parent_id order by 1, 3
+        """,
+            name,
+        )
+
+    initial = contents("east")
+    assert initial == [("9", "Unprocessed", "BLANKET-1", 1)]
+
+    api.held["api/Orders"][-2] = oms_order(9)
+    api.assigned["9"] = nine.isoformat()
+    api.errors["api/Orders"] = [None, (404, body)]
+    with pytest.raises(
+        PipelineStepFailed, match="veracore_east api/Orders.*HTTP 404"
+    ) as failed:
+        _ = load(east, env, (nine, nine + step), ["orders"])
+    assert all(
+        fragment not in str(failed.value)
+        for fragment in ("private", "https://", "fixture-bearer-token")
+    )
+    assert len(api.asked("api/Orders")) == 4
+    assert contents("east") == initial
+    assert not coverage(raw_file(tmp_path, "veracore.east"))
+    _ = load(source("west", "UTC"), env, (START, nine + 2 * step), ["orders"])
+    _ = load(east, env, (nine, nine + 2 * step), ["orders"])
+    assert (
+        contents("east")
+        == contents("west")
+        == [
+            ("1", "Complete", "BLANKET-1", 1),
+            ("2", "Complete", "BLANKET-1", 1),
+            ("2", "Complete", "PILLOW-3", 2),
+            ("9", "Complete", "BLANKET-1", 1),
+        ]
+    )
+
+
+def test_service_unavailable_retries_without_splitting(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    api = FakeVeraCore().install(throttled_adapter)
+    api.errors["api/Orders"] = [None, (503, "Service temporarily unavailable")]
+    report = load(VERACORE, environment(tmp_path), (START, END), ["orders"])
+    assert report["orders_rows"] == 3
+    _, refused, again = api.asked("api/Orders")
+    assert refused == again
+
+
 def test_timed_out_orders_retry_both_halves(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
@@ -172,7 +244,7 @@ def test_order_timeouts_fail_when_no_more_splits_are_allowed(
     veracore = FakeVeraCore().install(throttled_adapter)
     # A successful first half must not reset the budget for its sibling.
     veracore.errors["api/Orders"] = (
-        [TIMEOUT] if unprocessed else [None, TIMEOUT, None] + [TIMEOUT] * 7
+        [TIMEOUT] if unprocessed else [None, TIMEOUT, None, *([TIMEOUT] * 7)]
     )
 
     with pytest.raises(PipelineStepFailed, match="Execution Timeout Expired"):

@@ -45,13 +45,13 @@ class FakeKlaviyo:
     ``reports``: the ``attributes`` each report path answers.
 
     ``failures`` maps a path to statuses answered, in order, before its pages,
-    each alone or with the error detail Klaviyo gives.
+    each alone or with the error detail Klaviyo gives. None serves a page.
     """
 
     def __init__(
         self,
         pages: Mapping[str, Sequence[Page]] | None = None,
-        failures: dict[str, list[Failure]] | None = None,
+        failures: dict[str, list[Failure | None]] | None = None,
         reports: Mapping[str, Mapping[str, object]] | None = None,
     ) -> None:
         self.pages = pages or {}
@@ -82,8 +82,8 @@ class FakeKlaviyo:
         self.requests.append(request)
         path = _keyed(url.path.removeprefix("/api/"), url.query)
         failures = self.failures.get(path, [])
-        if failures:
-            status, detail = _failure(failures.pop(0))
+        if failures and (failure := failures.pop(0)) is not None:
+            status, detail = _failure(failure)
             response.status_code = status
             response.headers["Retry-After"] = "0"
             response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
@@ -112,6 +112,9 @@ class FakeKlaviyo:
     ) -> tuple[Mapping[str, object], str | None]:
         """The page a GET asks for, and the link to the next one."""
         query = parse_qs(query_text)
+        if path == "profiles" and path not in self.pages and "filter" in query:
+            ids = [match[1] for match in re.finditer(r'"([^"]+)"', query["filter"][0])]
+            return {"data": [record("profile", key) for key in ids]}, None
         pages = self.pages.get(path, [])
         page = int(query.get("page[cursor]", ["0"])[0])
         following = None

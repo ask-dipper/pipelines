@@ -32,9 +32,11 @@ from analytics_ingestion.registry import (
 from tests.source_environment import write_environment
 
 _INFRASTRUCTURE_PACKAGES = frozenset({"backup", "client_pipes", "defs", "kit"})
-# The one shared module that imports a connector: the job that lists a
-# spreadsheet's tabs before client.yaml names any (ADR 0068).
-_ALLOWED_CONNECTOR_IMPORTS = {"defs/google_sheets_tabs.py": {"google_sheets"}}
+# Named, read-only lookup jobs are not source loads (ADR 0068).
+_ALLOWED_CONNECTOR_IMPORTS = {
+    "defs/google_sheets_tabs.py": {"google_sheets"},
+    "defs/bigquery_estimate.py": {"bigquery"},
+}
 _DATASET_ENV_PATTERN = re.compile(r"[A-Z0-9_]+_DATASET")
 # Sources whose Dagster definitions have custom orchestration beyond defs/sources.py.
 _ALLOWED_DAGSTER_TESTS = frozenset(
