@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 7.0.0
+
 - Breaking: `raw_upgrade` no longer migrates pre-2.1 raw schemas or their
   local DuckDB files. If a lake still uses those names, run `raw_upgrade`
   on version 6.0.0 before upgrading.
