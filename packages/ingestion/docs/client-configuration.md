@@ -172,6 +172,7 @@ schedule:
   starts without stopping the schedule, canceling work, or replaying ticks
   at the end. A pause by itself keeps the preset clock: a missing daily or
   weekly time can still run at the end of the gap after the pause expires.
+  Hourly and faster presets run in both occurrences of a repeated hour.
   A manual run from a schedule's dry run keeps the table selection but bypasses automatic
   timing, pauses, exclusions and dependencies. A busy refresh still skips.
   A manual refresh starts the current window and leaves separate repairs

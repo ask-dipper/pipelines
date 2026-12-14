@@ -55,11 +55,16 @@ def test_late_evening_fold_is_reachable_in_the_dagster_iterator() -> None:
     assert starts == [datetime(2026, 4, 5, 3, 30, tzinfo=UTC)]
 
 
-def test_midnight_gap_never_delays_or_hides_the_next_valid_starts() -> None:
+@pytest.mark.parametrize("restricted", [{}, {"weekdays": [7]}, {"monthDay": 6}])
+def test_midnight_gap_never_delays_or_hides_the_next_valid_starts(
+    restricted: dict[str, object],
+) -> None:
     timer = _timer(
         {
             "zone": "America/Santiago",
-            "rules": [{"start": "00:55"}, {"start": "01:00"}, {"start": "01:20"}],
+            "rules": [
+                {"start": at, **restricted} for at in ("00:55", "01:00", "01:20")
+            ],
         }
     )
     start = datetime(2026, 9, 6, 3, 50, tzinfo=UTC)
@@ -113,13 +118,89 @@ def test_latest_tick_after_restart_is_the_real_midday_start() -> None:
         ("Antarctica/Troll", datetime(2026, 3, 29, 1, 55, tzinfo=UTC)),
     ],
 )
-def test_restart_keeps_the_last_real_window(zone: str, expected: datetime) -> None:
-    timer = _timer({"zone": zone, "rules": [{"start": "02:55"}, {"start": "03:55"}]})
+@pytest.mark.parametrize("restricted", [{}, {"weekdays": [7]}, {"monthDay": 29}])
+def test_restart_keeps_the_last_real_window(
+    zone: str, expected: datetime, restricted: dict[str, object]
+) -> None:
+    timer = _timer(
+        {
+            "zone": zone,
+            "rules": [{"start": "02:55", **restricted}, {"start": "03:55"}],
+        }
+    )
     start = expected - timedelta(minutes=5)
     end = expected + timedelta(minutes=80)
     ticks = schedule_execution_time_iterator(
         start.timestamp(), timer.cron_schedule, timer.execution_timezone
     )
     due = list(takewhile(lambda t: t.timestamp() < end.timestamp(), ticks))
+    assert due[-1].astimezone(UTC) == expected
+    assert tick(timer, due[-1]).requests
+
+
+@pytest.mark.parametrize("restricted", [{"weekdays": [7]}, {"monthDay": 27}])
+def test_gap_mask_never_adds_a_later_tick_on_an_unrelated_day(
+    restricted: dict[str, object],
+) -> None:
+    timer = _timer(
+        {
+            "zone": "Pacific/Chatham",
+            "rules": [
+                {"start": "02:55", **restricted},
+                {"start": "01:55", "weekdays": [1]},
+            ],
+        }
+    )
+    # Monday 21 September, 01:50 through 03:05 local. The Sunday/27th
+    # clock must not displace the Monday tick when the daemon restarts.
+    start = datetime(2026, 9, 20, 13, 5, tzinfo=UTC)
+    end = start + timedelta(minutes=75)
+    ticks = schedule_execution_time_iterator(
+        start.timestamp(), timer.cron_schedule, timer.execution_timezone
+    )
+    due = list(takewhile(lambda t: t.timestamp() < end.timestamp(), ticks))
+    assert [at.astimezone(UTC) for at in due] == [start + timedelta(minutes=5)]
+    assert tick(timer, due[-1]).requests
+
+
+@pytest.mark.parametrize(
+    ("restricted", "expected"),
+    [
+        ({"weekdays": [7]}, datetime(2026, 9, 19, 14, 10, tzinfo=UTC)),
+        ({"monthDay": 27}, datetime(2027, 9, 26, 13, 10, tzinfo=UTC)),
+        ({"weekdays": [7, 1]}, datetime(2026, 9, 27, 13, 10, tzinfo=UTC)),
+    ],
+)
+def test_restricted_windows_keep_valid_starts_in_a_transition_month(
+    restricted: dict[str, object],
+    expected: datetime,
+) -> None:
+    timer = _timer(
+        {
+            "zone": "Pacific/Chatham",
+            "rules": [{"start": "02:55", **restricted}],
+        }
+    )
+    ticks = schedule_execution_time_iterator(
+        expected.timestamp() - 60, timer.cron_schedule, timer.execution_timezone
+    )
+    start = next(ticks)
+    assert start.astimezone(UTC) == expected
+    assert tick(timer, start).requests
+
+
+def test_sunday_windows_still_reach_the_real_chatham_start_on_the_gap_day() -> None:
+    timer = _timer(
+        {
+            "zone": "Pacific/Chatham",
+            "rules": [{"start": at, "weekdays": [7]} for at in ("02:55", "03:55")],
+        }
+    )
+    start = datetime(2026, 9, 26, 13, tzinfo=UTC)
+    expected = datetime(2026, 9, 26, 14, 10, tzinfo=UTC)
+    ticks = schedule_execution_time_iterator(
+        start.timestamp(), timer.cron_schedule, timer.execution_timezone
+    )
+    due = list(takewhile(lambda t: t.timestamp() <= expected.timestamp(), ticks))
     assert due[-1].astimezone(UTC) == expected
     assert tick(timer, due[-1]).requests

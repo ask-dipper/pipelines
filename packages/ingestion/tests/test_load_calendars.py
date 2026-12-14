@@ -329,8 +329,9 @@ def test_midnight_retires_only_unsubmitted_dependency_requests() -> None:
 
 @pytest.mark.parametrize("manual", [False, True])
 def test_an_excluded_day_does_not_leave_a_manual_refresh_blocked(manual: bool) -> None:
-    at = datetime(2026, 12, 25, 10, tzinfo=UTC)
-    timer = _timer({"after": ["items_load"], "except": ["2026-12-25"]})
+    at = datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
+    previous = at.replace(hour=0) - timedelta(minutes=1)
+    timer = _timer({"after": ["items_load"], "except": [at.date().isoformat()]})
     with dg.instance_for_test() as instance:
         _ = instance.add_run(
             dg.DagsterRun(
@@ -338,8 +339,8 @@ def test_an_excluded_day_does_not_leave_a_manual_refresh_blocked(manual: bool) -
                 run_id="orphan",
                 status=dg.DagsterRunStatus.NOT_STARTED,
                 tags={
-                    DEPENDENCY_DAY: f"{timer.name}:2026-12-24",
-                    SCHEDULED_EXECUTION_TIME_TAG: "2026-12-24T23:59:00+00:00",
+                    DEPENDENCY_DAY: f"{timer.name}:{previous.date()}",
+                    SCHEDULED_EXECUTION_TIME_TAG: previous.isoformat(),
                     SCHEDULE_NAME_TAG: timer.name,
                 },
             )
@@ -351,6 +352,30 @@ def test_an_excluded_day_does_not_leave_a_manual_refresh_blocked(manual: bool) -
             assert bool(timer.evaluate_tick(context).run_requests) is manual
             old = instance.get_run_by_id("orphan")
             assert old and old.status == dg.DagsterRunStatus.CANCELED
+
+
+def test_preview_of_tomorrow_cannot_retire_todays_pending_request() -> None:
+    at = datetime.now(UTC).replace(hour=23, minute=59, second=0, microsecond=0)
+    timer = _timer({"after": ["items_load"]})
+    with dg.instance_for_test() as instance:
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name="orders_load",
+                run_id="pending",
+                status=dg.DagsterRunStatus.NOT_STARTED,
+                tags={
+                    DEPENDENCY_DAY: f"{timer.name}:{at.date()}",
+                    SCHEDULED_EXECUTION_TIME_TAG: at.isoformat(),
+                    SCHEDULE_NAME_TAG: timer.name,
+                },
+            )
+        )
+        with dg.ScheduleEvaluationContext(
+            instance.get_ref(), at + timedelta(minutes=1), None, "repo", timer.name
+        ) as context:
+            assert not timer.evaluate_tick(context).run_requests
+            pending = instance.get_run_by_id("pending")
+            assert pending and pending.status == dg.DagsterRunStatus.NOT_STARTED
 
 
 def test_source_name_containing_audit_schedule_counts_as_a_regular_input() -> None:

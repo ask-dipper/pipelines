@@ -50,6 +50,14 @@ def _date_fields(rule: Window, shift: int) -> str:
     return "* * " + _field({(day + shift) % 7 for day in rule.weekdays})
 
 
+@dataclass(frozen=True)
+class _Gap:
+    month: int
+    weekday: int
+    days: frozenset[int]
+    minutes: range
+
+
 def _crons(calendar: Calendar, zone: str) -> list[str]:
     # A Cartesian product of hours and minutes alone invents ticks, e.g.
     # 08:15 and 09:45 would also run at 08:45 and 09:15.
@@ -67,14 +75,6 @@ def _crons(calendar: Calendar, zone: str) -> list[str]:
     for (days, hour), minutes in clocks.items():
         hours[days, _field(minutes)].add(hour)
     return [f"{at} {_field(group)} {days}" for (days, at), group in hours.items()]
-
-
-@dataclass(frozen=True)
-class _Gap:
-    month: int
-    weekday: int
-    days: frozenset[int]
-    minutes: range
 
 
 def _gap_minutes(day: datetime) -> range:
@@ -119,11 +119,16 @@ def _irregular_gaps(zone: str) -> tuple[_Gap, ...]:
     )
 
 
+def _on_weekdays(days: set[int]) -> str:
+    # A plain weekday field is ORed with the month-day field. Dagster's
+    # croniter instead filters the matching dates by weekday occurrence
+    # when the field is wildcard plus nth weekdays. Include all five
+    # possible occurrences, e.g. Sundays on days 1–23, not Sundays OR 1–23.
+    return "*," + ",".join(f"{d}#{n}" for d in sorted(days) for n in range(1, 6))
+
+
 def _existing_dates(dates: str, minute: int, gaps: tuple[_Gap, ...]) -> list[str]:
-    """Cron combines day-of-month and weekday with OR. Their complements
-    omit just the transition, e.g. the last Sunday of September in Chatham.
-    The calendar gate still applies the original weekday/month-day filter.
-    """
+    """Remove only nonexistent starts, never introduce ticks on other dates."""
     day, _, weekday = dates.split()
     weekdays = set(range(7)) if weekday == "*" else set(map(int, weekday.split(",")))
     affected = [
@@ -139,8 +144,16 @@ def _existing_dates(dates: str, minute: int, gaps: tuple[_Gap, ...]) -> list[str
     fields = [f"{day} {months} {weekday}"]
     for gap in affected:
         other = weekdays - {gap.weekday}
-        days = _field(set(range(1, 32)) - gap.days) if day == "*" else "*"
-        fields.append(f"{days} {gap.month} {_field(other) or '*'}")
+        days = _field(set(range(1, 32)) - gap.days)
+        if day != "*":
+            fields.append(f"{day} {gap.month} {_on_weekdays(other)}")
+        elif weekday == "*":
+            # Daily: any other day of the month OR any other weekday.
+            fields.append(f"{days} {gap.month} {_field(other)}")
+        else:
+            if other:
+                fields.append(f"* {gap.month} {_field(other)}")
+            fields.append(f"{days} {gap.month} {_on_weekdays({gap.weekday})}")
     return fields
 
 
@@ -262,10 +275,14 @@ class Timer:
         if rules is None:
             return None
         local = self._local(context)
+        manual = dry_run(context)
         if rules.after:
-            today = self._dependency_tags(local, name)[DEPENDENCY_DAY]
+            # A preview can ask about a future tick. It cannot expire
+            # a run the daemon can still submit today.
+            cutoff = min(local, datetime.now(local.tzinfo)) if manual else local
+            today = self._dependency_tags(cutoff, name)[DEPENDENCY_DAY]
             _retire_unsubmitted(context.instance, name, today)
-        if dry_run(context):
+        if manual:
             return None
         if rules.pause_until and local.astimezone(UTC) < rules.pause_until:
             return dg.SkipReason(f"Paused until {rules.pause_until.isoformat()}")
