@@ -100,6 +100,7 @@ def test_checks_follow_any_changed_or_unknown_input() -> None:
         "both": ["model.p.stg_a", "model.p.stg_o"],
         "ads": ["model.p.stg_a"],
         "dynamic": ["model.p.stg_a"],
+        "indirect": ["model.p.stg_a"],
         "untracked": [],
     }
     nodes = mapping(manifest["nodes"])
@@ -109,12 +110,21 @@ def test_checks_follow_any_changed_or_unknown_input() -> None:
         nodes[test] = {
             "resource_type": "test",
             "fqn": ["p", name],
-            "depends_on": {"nodes": parents},
+            "depends_on": {
+                "nodes": parents,
+                "macros": [WRAPPER] if name == "indirect" else [],
+            },
             "raw_code": "{{ run_query(sql) }}" if name == "dynamic" else "",
         }
         for parent in parents:
             children[parent] = [*sequence(children[parent]), test]
     manifest.update(nodes=nodes, child_map=children)
+    manifest["macros"] = {
+        WRAPPER: {"depends_on": {"macros": ["macro.p.read"]}},
+        "macro.p.read": {
+            "macro_sql": "{% if execute %}{{ adapter.get_relation(d,s,t) }}{% endif %}"
+        },
+    }
     kept = dbt_state.KeptBuild(Path("state"), (), loads=LOADS)
     # No load mark for orders, and no rebuilt view to select its tests indirectly.
     now = Unloaded(
@@ -129,6 +139,30 @@ def test_checks_follow_any_changed_or_unknown_input() -> None:
     }
     manual = dbt_after_loads.unchanged_views(manifest, kept, now)
     assert "resource_type:test" in manual.narrowing.select
+
+
+def test_a_generic_test_whose_failure_table_moves_runs_again() -> None:
+    manifest = _tables()
+    test = "test.p.unique_id"
+    node = {
+        "resource_type": "test",
+        "fqn": ["p", "unique_id"],
+        "depends_on": {"nodes": ["model.p.fct_a"]},
+        "config": {"store_failures": True},
+    }
+    kept = dbt_state.KeptBuild(
+        Path("state"),
+        (),
+        uncompared={test: ["model.p.fct_a", "failures:audit.unique_id"]},
+        loads=LOADS,
+    )
+    now = Unloaded(present_tables=TABLES, loads=LOADS)
+
+    for schema in ("audit", "new_audit"):
+        updated = {**node, "relation_name": f"{schema}.unique_id"}
+        manifest["nodes"] = {**mapping(manifest["nodes"]), test: updated}
+        chosen = dbt_after_loads.unchanged(manifest, kept, now).narrowing.select
+        assert ("fqn:p.unique_id" in chosen) == (schema == "new_audit")
 
 
 def test_a_dataset_with_no_load_log_counts_as_changed() -> None:

@@ -38,9 +38,12 @@ TABLES = ("table", "incremental")
 # dbt's materializations, whose writes are known. What another one writes on
 # each build is not.
 KNOWN = ("view", "ephemeral", *TABLES)
-# What a model's SQL names when it may query the warehouse as it renders. dbt
-# parses without running an ``execute`` branch, so lists no macro called there.
-UNSEEN = re.compile(r"\b(execute|run_query|statement|adapter)\b")
+# dbt parses without running an ``execute`` branch, so lists no macro called
+# there. Built-in generic tests use adapter.dispatch to choose SQL, not to
+# query the warehouse. Quoting names and asking the adapter type are pure too.
+UNSEEN = re.compile(
+    r"\b(execute|run_query|statement|adapter(?!\s*\.\s*(dispatch|quote|type)\s*\())\b"
+)
 
 
 @dataclass(frozen=True)
@@ -146,7 +149,13 @@ def _affected(manifest: object, kept: KeptBuild, skipped: Unloaded) -> set[str]:
         for id_ in mapping(mapping(manifest).get("sources") or {})
         if loads.get(id_) is None or loads[id_] != kept.loads.get(id_)
     }
-    readers = calling(manifest, UNION_CONNECTIONS, *QUERIES)
+    macros = mapping(mapping(manifest).get("macros") or {})
+    dynamic = {
+        id_
+        for id_, macro in macros.items()
+        if UNSEEN.search(str(mapping(macro).get("macro_sql") or ""))
+    }
+    readers = calling(manifest, UNION_CONNECTIONS, *QUERIES, *dynamic)
     changing |= moved(manifest, kept) | set(kept.skipped)
     changing |= {
         id_ for id_, node in found.items() if _path_seed(node) or _varies(node, readers)

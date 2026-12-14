@@ -720,8 +720,10 @@ have not.
   `DUCKLAKE_DATA_PATH=s3://bucket/client/prefix/` and mount its writer file.
 - The images install DuckDB's `ducklake`, `postgres` and `httpfs` extensions at build
   time, so runs never download them. The transformations image also installs
-  the signed community extension `cache_httpfs` 0.14.3. `smoke` checks that
-  they load.
+  the signed community extension `cache_httpfs` 0.14.3. The build checks
+  the SHA-256 of its Linux amd64 or arm64 binary. DuckDB's community
+  repository has no historical version selector, so review both hashes when
+  upgrading DuckDB or the extension. `smoke` checks that they load.
 
 With a bucket, dbt caches immutable DuckLake Parquet blocks under
 `/var/lib/analytics/working/ducklake-cache` on the stack's `working` volume.

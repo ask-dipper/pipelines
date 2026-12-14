@@ -250,12 +250,16 @@ def selector(node: object) -> str:
 
 
 def _uncompared(manifest: object) -> dict[str, list[str]]:
-    """What dbt's ``state:modified`` does not compare of each node: the nodes
-    it reads and its tags, which its SQL can read."""
-    return {
-        id_: [*depends_on(node, "nodes"), *(f"tag:{tag}" for tag in _tags(node))]
-        for id_, node in _nodes(manifest).items()
-    }
+    """dbt skips dependencies and tags. Generic tests also skip the output
+    relation for stored failures, even when the test moves to a new schema."""
+    found: dict[str, list[str]] = {}
+    for id_, node in _nodes(manifest).items():
+        values = [*depends_on(node, "nodes"), *(f"tag:{tag}" for tag in _tags(node))]
+        entry = mapping(node)
+        if entry.get("resource_type") == "test" and entry.get("relation_name"):
+            values.append(f"failures:{entry['relation_name']}")
+        found[id_] = values
+    return found
 
 
 def _tags(node: object) -> list[str]:
@@ -265,7 +269,7 @@ def _tags(node: object) -> list[str]:
 def moved(manifest: object, kept: KeptBuild) -> set[str]:
     """The nodes whose ``ref`` or ``source`` now resolves to another node than
     in ``kept``, as when a draft removes a model that shadowed a package's,
-    or whose tags changed: dbt's ``state:modified`` compares neither."""
+    or whose tags or test failure destination changed."""
     now = _uncompared(manifest)
     before = kept.uncompared
     return {id_ for id_, found in now.items() if before.get(id_, found) != found}

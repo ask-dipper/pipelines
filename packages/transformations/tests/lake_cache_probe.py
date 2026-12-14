@@ -1,6 +1,7 @@
 """Exercise the dbt run's cache on the disposable S3 fixture, never a provider."""
 
 import os
+import sys
 
 import duckdb
 
@@ -17,9 +18,7 @@ def attach(conn: duckdb.DuckDBPyConnection) -> None:
     )
 
 
-def main() -> None:
-    os.environ.update(dbt_env(os.environ))
-    assert os.environ["DBT_ENV_SECRET_DUCKLAKE_ENDPOINT"] == "http://object-store:9000"
+def warm() -> None:
     with duckdb.connect() as conn:
         attach(conn)
         # Read through DuckLake, as dbt did. A direct read_blob has different
@@ -48,8 +47,22 @@ def main() -> None:
             "INSERT INTO lake.main.cache_probe SELECT i FROM range(16384,24576) t(i)"
         )
 
+
+def verify() -> None:
     with duckdb.connect() as conn:
         attach(conn)
+        _ = conn.execute("SET cache_httpfs_profile_type = 'temp'")
+        # Only the original data file has rows in this range. A new process
+        # must hit its warmed block and still apply the positional deletes.
+        old = conn.execute(
+            "SELECT i FROM lake.main.cache_probe WHERE i < 16384 ORDER BY i"
+        ).fetchall()
+        assert old == [(i,) for i in range(1, 16384, 2)]
+        hits = conn.execute(
+            "SELECT cache_hit_count > 0 FROM cache_httpfs_cache_access_info_query() "
+            "WHERE cache_type = 'data'"
+        ).fetchone()
+        assert hits == (True,), "expected a warm read of the original data file"
         actual = conn.execute(
             "SELECT i FROM lake.main.cache_probe ORDER BY i"
         ).fetchall()
@@ -57,4 +70,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    os.environ.update(dbt_env(os.environ))
+    assert os.environ["DBT_ENV_SECRET_DUCKLAKE_ENDPOINT"] == "http://object-store:9000"
+    {"warm": warm, "verify": verify}[sys.argv[1]]()

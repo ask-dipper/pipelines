@@ -580,13 +580,14 @@ On the same reporting day, automatic builds run data tests of rebuilt models
 and tests downstream of any changed or unknown load mark, even through views
 left in place. A test comparing two sources runs when either changes. New and
 changed tests, tests with no declared inputs and tests that query the warehouse
-as they render also run ([ADR 0093](../../docs/adrs/0093-check-only-affected-data-after-loads.md)).
+as they render (including through a helper macro) also run ([ADR 0093](../../docs/adrs/0093-check-only-affected-data-after-loads.md)).
 Declare dependencies with `source()` and `ref()`: a test's direct SQL reads
 or dependence on the clock may not show up in the graph.
 
-The first build each day builds every table and runs every data test, as
-does every build started by hand or by Dipper, a build of a `ref`, and the
-build after a history trim. Start `dbt_build` by hand to rebuild and check all
+The first build each day builds all applicable tables and runs all applicable
+data tests, as does every build started by hand or by Dipper, a build of a
+`ref`, and the build after a history trim. The project's default selector
+and exclusions for unloaded sources still apply. Start `dbt_build` by hand to rebuild and check all
 tables. A table that reads raw data without `source()`, or whose rows depend on the
 time, is rebuilt only then or when its definition changes. The step's
 `kept_tables` output metadata counts the tables left in place.
