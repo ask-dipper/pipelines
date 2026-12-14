@@ -119,9 +119,14 @@ def test_a_recent_day_read_in_part_goes_before_an_old_gap(
         # not at all: its run failed.
         clock[0] = datetime(2026, 8, 11, 15, tzinfo=UTC)
         assert run(defs, instance, ("2026-08-05", "2026-08-11")).success
-        repair, recent = _ticks(
-            schedule, instance, datetime(2026, 8, 13, 15, tzinfo=UTC)
-        )
+        at = datetime(2026, 8, 13, 15, tzinfo=UTC)
+        repair, recent = _ticks(schedule, instance, at)
+        with dg.ScheduleEvaluationContext(
+            instance.get_ref(), at, None, "repo", schedule.name
+        ) as manual:
+            [requested] = schedule.evaluate_tick(manual).run_requests or []
+            assert _span(requested) == _span(recent)
+            assert requested.asset_selection == recent.asset_selection
 
     assert _span(repair) == ("2026-08-11", "2026-08-11")
     assert _span(recent) == ("2026-08-12", "2026-08-13")

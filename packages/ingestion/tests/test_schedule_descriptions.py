@@ -5,6 +5,8 @@ from dataclasses import replace
 from datetime import date, datetime
 
 from analytics_client_config import Refresh
+from analytics_client_config.reader import Reader
+from analytics_client_config.schedules import schedule
 from dlt.extract.source import DltSource
 
 from analytics_ingestion.kit.partitioned import Plan
@@ -71,6 +73,17 @@ def test_only_a_source_with_snapshot_tables_says_it_reloads_them() -> None:
     assert refresh_description(_source(LISTS), plan, narrow=False) == (
         "Reload snapshot tables."
     )
+
+
+def test_custom_audits_do_not_advertise_an_incorrect_day_or_frequency() -> None:
+    monthly = {"calendar": {"rules": [{"monthDay": 1, "start": "08:00"}]}}
+    config = {"refresh": "hourly", "audits": {"daily": monthly, "weekly": monthly}}
+    custom = schedule(
+        Reader("test", "schedule", config), "hourly", audits=("daily", "weekly")
+    )
+    plan = replace(PLAN, schedule=custom, slots=Slots(weekly=frozenset({"lists"})))
+    assert "once a day" not in daily_audit_description(_source(EVENTS), plan)
+    assert weekly_audit_description(plan) == "Reload lists."
 
 
 def test_the_weekly_audit_names_its_tables_and_their_days() -> None:

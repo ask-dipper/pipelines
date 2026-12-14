@@ -20,6 +20,7 @@ schedules and audit times. Dipper uses the index to discover sources.
 | `__init__.py` | `ClientConfig`, `Sources`, each source's connector (the outside tool it loads from), and `parse` and `load`, which return the typed config or raise `ConfigError` naming the file and the setting |
 | `yaml_loader.py` | Checks duplicate keys and reports YAML syntax locations |
 | `reader.py` | The reader that walks a mapping and names each setting's path in its errors |
+| `calendars.py` | Optional windows, pauses, exclusions and dependencies on a refresh or audit, checked against the lane across all windows |
 | `lanes.py` | The cadences each lane allows, fastest first ([ADR 0040](../../docs/adrs/0040-schedule-sources-by-lane.md)) |
 | `pipes.py` | The client's own pipes that load on a schedule ([ADR 0050](../../docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)) |
 | `pipe_repository.py` | Checks the client repository’s commit history for pipe names, including pipes since removed. `load` retains the repository path and pipes folder for this lookup; `parse` has no repository. |

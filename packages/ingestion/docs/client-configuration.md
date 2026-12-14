@@ -71,10 +71,10 @@ pipes:
   `raw_<source>_<name>`, job `<source>_<name>_load`. Connection names are scoped
   to their connector, so two connectors may reuse the same connection name, and
   a connection may share a toolkit source or connector name.
-- **Schedules.** A configured refresh schedule starts stopped and runs in the
-  client's `reporting_time_zone`. A source's daily and weekly audit schedules
-  start on and follow it: they run while the refresh schedule is on and skip
-  while it is off, so turning the refresh on is the one step
+- **Schedules.** A configured refresh schedule starts stopped. Unless a calendar
+  sets a different zone, it uses the client's `reporting_time_zone`. Daily and
+  weekly audits start enabled but skip while the refresh is off. An audit
+  you switch off stays off when the refresh resumes
   ([ADR 0088](../../../docs/adrs/0088-turn-audit-schedules-on-with-their-refresh.md)). See [schedules and lanes](#schedules-and-lanes).
 - **Options.** The example shows each shape of block, not every source. The
   [source guides](../README.md#source-guides) describe the settings for each
@@ -139,6 +139,60 @@ daily on windowed tables) and `schedule.audits.weekly.at` (on sources with a
 Sunday weekly audit, listed in `WEEKLY_AUDIT_SOURCES`) to override
 the audit schedule's start time; omitted, the toolkit runs daily audits at
 `06:xx` and Sunday weekly audits at `01:xx`.
+
+The optional `calendar` under `schedule` or an individual audit overrides its
+timing, not its job, table selection or on/off switch. The original
+`refresh` and `at` remain the defaults. For example:
+
+```yaml
+schedule:
+  refresh: hourly
+  calendar:
+    zone: America/New_York
+    rules:
+      - {start: "00:17", everyMinutes: 240, weekdays: [1, 2, 3, 4, 5]}
+      - {start: "09:00", weekdays: [6, 7]}
+    except: ["2027-01-01"]
+    pauseUntil: "2026-12-28T13:00:00Z"
+```
+
+- Each of up to 32 windows starts once or repeats until just before
+  `end` (default `"24:00"`). Split overnight windows at midnight.
+  Use `weekdays` (Monday 1 to Sunday 7) or `monthDay` (1 to 31 or
+  `firstWeekday`, Monday to Friday). Missing dates are skipped. Set
+  `enabled: false` to retain a window without scheduling it. An empty list
+  of rules removes every time without restoring the preset. Coincident
+  starts run once. The minimum interval applies to the combined local
+  starts, even across midnight. Daily and weekly audits use their own
+  minimum intervals. `offsetMinutes` shifts all starts by up to a week.
+- A named IANA zone changes the clock, not the reporting dates. Explicit
+  windows skip nonexistent local times and run repeated times only at the
+  later instant. `except` skips local dates after the shift. `pauseUntil`
+  is a quoted UTC instant with whole seconds and a final `Z`. A hold skips
+  starts without stopping the schedule, canceling work, or replaying ticks
+  at the end. A pause by itself keeps the preset clock: a missing daily or
+  weekly time can still run at the end of the gap after the pause expires.
+  Hourly and faster presets keep their interval through a clock change,
+  so they can run twice during a repeated hour.
+  A manual run from a schedule's dry run keeps the table selection but bypasses automatic
+  timing, pauses, exclusions and dependencies. A busy refresh still skips.
+  A manual refresh starts the current window and leaves separate repairs
+  to the scheduler. A manual audit can run with its refresh off. Neither
+  changes a switch or uses that schedule's daily dependency start.
+- Instead of time rules, `after: [orders_load, items_load]` waits for
+  each named load's latest regular run to succeed that local day. The
+  scheduler checks every minute and still waits for the source's minimum
+  interval if yesterday's start was close to midnight. Audits, repairs
+  and backfills do not count. An audit can wait for its own regular refresh.
+  The `analytics/dependency-day` tag identifies the schedule and local date.
+  Dagster can finish submitting an interrupted tick that day. After midnight
+  it retires requests that were never submitted, not queued or running work.
+  Retrying an input cannot start the schedule twice that day. Unknown inputs,
+  inputs outside this code location and cycles between regular loads fail
+  definition load.
+- The `analytics/calendar` schedule tag is `{}` for a preset. Otherwise
+  it gives the preset cron, reporting zone and validated calendar as
+  `cron`, `zone` and `value`. See `client_yaml.calendar` in `contract.json`.
 
 A lane is a floor. A client may name the lane's fastest cadence or any slower
 one; a faster one fails when `client.yaml` is parsed, and the error lists the

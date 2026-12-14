@@ -239,7 +239,8 @@
     "role": "analytics/schedule-role",
     "setting": "analytics/cadence-setting",
     "cadences": "analytics/cadences",
-    "time_setting": "analytics/time-setting"
+    "time_setting": "analytics/time-setting",
+    "calendar": "analytics/calendar"
   },
   "client_pipes": {
     "repository_variable": "ANALYTICS_CLIENT_REPO",

@@ -111,6 +111,7 @@ def test_the_example_blocks_are_valid() -> None:
 GOOD: list[tuple[str, Block]] = [
     ("sources.okendo", None),
     ("sources.okendo", {"schedule": {"refresh": "daily"}}),
+    ("sources.okendo", {"schedule": {"refresh": "daily", "calendar": {"rules": []}}}),
     (
         "sources.loop_returns",
         {"shop_id": "gid://shopify/Shop/1", "history_start": "2024-01-01"},
@@ -192,6 +193,42 @@ GOOD: list[tuple[str, Block]] = [
 ]
 
 BAD: list[tuple[str, Block]] = [
+    (
+        "sources.bigquery.<connection>",
+        {
+            **CONNECTION,
+            "schedule": {
+                "refresh": "daily",
+                "audits": {"weekly": {"calendar": {"after": ["items_load"]}}},
+            },
+        },
+    ),
+    ("sources.okendo", {"schedule": {"refresh": "daily", "calendar": {}}}),
+    *[
+        ("sources.okendo", {"schedule": {"refresh": "daily", "calendar": invalid}})
+        for invalid in (
+            {"pauseUntil": "2026-12-28T08:00:00-05:00"},
+            {"pauseUntil": "2026-12-28T13:00:00.500Z"},
+            {"rules": [{"start": "08:00", "end": "11:00"}]},
+            {"rules": [{"start": "08:00", "weekdays": [1], "monthDay": 1}]},
+            {"rules": [], "after": ["orders_load"]},
+            {"offsetMinutes": 20},
+        )
+    ],
+    (
+        "pipes.<pipe>",
+        {"schedule": {"refresh": "daily", "calendar": {"pausUntil": INSTANT}}},
+    ),
+    (
+        "sources.shopify_orders",
+        {
+            "history_start": "2024-01-01",
+            "schedule": {
+                "refresh": "hourly",
+                "audits": {"daily": {"calendar": {"rules": [{"start": "24:60"}]}}},
+            },
+        },
+    ),
     ("sources.klaviyo", {"history_start": "2024-01-01", "api_key": "x"}),
     ("sources.okendo", {"history_start": "2024-01-01"}),
     ("sources.okendo", {"schedule": {"refresh": "hourly"}}),

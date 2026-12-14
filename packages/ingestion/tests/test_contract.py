@@ -29,6 +29,7 @@ from analytics_client_config.pipe_repository import (
 from analytics_client_config.run_tags import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
+    CALENDAR,
     DATASET,
     RUN_LANE,
     SCHEDULE_ROLE,
@@ -407,6 +408,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
             "setting": CADENCE_SETTING,
             "cadences": CADENCES_ALLOWED,
             "time_setting": TIME_SETTING,
+            "calendar": CALENDAR,
         },
         "client_pipes": client_pipes(),
         "raw_look": raw_look_job(),

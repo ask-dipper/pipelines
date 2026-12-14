@@ -13,6 +13,7 @@ from dagster._core.definitions.unresolved_asset_job_definition import (
     UnresolvedAssetJobDefinition,
 )
 
+from analytics_ingestion.kit.calendar_ticks import Timer
 from analytics_ingestion.kit.dagster import (
     BACKGROUND_PRIORITY,
     NIGHTLY_HOUR,
@@ -75,10 +76,18 @@ def daily_audit_schedule(
     chosen = _non_weekly_selection(source, plan.slots.weekly)
     audited = _narrow_selection(source, plan.slots.weekly)
 
+    name = f"{job.removesuffix('_load')}_daily_audit_schedule"
+    audit = cadence.audits.daily
+    timer = Timer(
+        cron("daily", name, REFRESH_HOUR, at=audit.at if audit else None),
+        time_zone,
+        audit.calendar if audit else None,
+    )
+
     def evaluate(
         context: dg.ScheduleEvaluationContext,
     ) -> dg.RunRequest | dg.SkipReason:
-        if (skip := refresh_off(context, job)) is not None:
+        if skip := refresh_off(context, job) or timer.skip(context, name):
             return skip
         now = tick(context)
         keys = daily.get_partition_keys(current_time=now)
@@ -86,22 +95,24 @@ def daily_audit_schedule(
             return dg.SkipReason("Before the source's first day")
         days = TickDays(daily, keys, plan)
         first, last = days.daily_audit_range(context.instance, audited)
-        return dg.RunRequest(
+        request = dg.RunRequest(
             run_key=f"{job}:daily_audit:{now.isoformat()}",
             asset_selection=chosen,
             tags={RANGE_START: first, RANGE_END: last, **BACKGROUND_PRIORITY},
         )
+        return timer.request(context, name, request)
 
-    name = f"{job.removesuffix('_load')}_daily_audit_schedule"
-    at = cadence.audits.daily.at if cadence.audits.daily else None
     return dg.ScheduleDefinition(
         name=name,
         job_name=job,
         description=daily_audit_description(source, plan),
-        cron_schedule=cron("daily", name, REFRESH_HOUR, at=at),
-        execution_timezone=time_zone,
+        cron_schedule=timer.cron,
+        execution_timezone=timer.zone,
         execution_fn=evaluate,
-        tags=audit_schedule_tags(source.name, "daily", plan.schedule_setting),
+        tags={
+            **audit_schedule_tags(source.name, "daily", plan.schedule_setting),
+            **timer.tags,
+        },
         default_status=dg.DefaultScheduleStatus.RUNNING,
     )
 
@@ -131,10 +142,18 @@ def weekly_audit_schedule(
         **BACKGROUND_PRIORITY,
     }
 
+    name = f"{job.removesuffix('_load')}_weekly_audit_schedule"
+    audit = cadence.audits.weekly
+    timer = Timer(
+        cron("weekly", name, NIGHTLY_HOUR, at=audit.at if audit else None),
+        time_zone,
+        audit.calendar if audit else None,
+    )
+
     def evaluate(
         context: dg.ScheduleEvaluationContext,
     ) -> dg.RunRequest | dg.SkipReason:
-        if (skip := refresh_off(context, job)) is not None:
+        if skip := refresh_off(context, job) or timer.skip(context, name):
             return skip
         now = tick(context)
         run_key = f"{job}:weekly_audit:{now.isoformat()}"
@@ -148,22 +167,24 @@ def weekly_audit_schedule(
                 loaded = context.instance.get_materialized_partitions(key)
                 first = min(first, max(loaded, default=first))
             span = {RANGE_START: first, RANGE_END: keys[-1]}
-        return dg.RunRequest(
+        request = dg.RunRequest(
             run_key=run_key,
             asset_selection=list(weekly.values()),
             tags={**span, **tags},
         )
+        return timer.request(context, name, request)
 
-    name = f"{job.removesuffix('_load')}_weekly_audit_schedule"
-    at = cadence.audits.weekly.at if cadence.audits.weekly else None
     return dg.ScheduleDefinition(
         name=name,
         job_name=job,
         description=weekly_audit_description(plan),
-        cron_schedule=cron("weekly", name, NIGHTLY_HOUR, at=at),
-        execution_timezone=time_zone,
+        cron_schedule=timer.cron,
+        execution_timezone=timer.zone,
         execution_fn=evaluate,
-        tags=audit_schedule_tags(source.name, "weekly", plan.schedule_setting),
+        tags={
+            **audit_schedule_tags(source.name, "weekly", plan.schedule_setting),
+            **timer.tags,
+        },
         default_status=dg.DefaultScheduleStatus.RUNNING,
     )
 

@@ -80,6 +80,7 @@ def _read(path: Path) -> dict[str, object]:
 def build(root: Path) -> str:
     """The text ``contract.json`` must hold, from the records under ``root``."""
     ingestion = _read(root / RECORDS["ingestion"])
+    client = _read(root / RECORDS["client_config"])
     contract = {
         "format": FORMAT,
         "ducklake_relocation": _read(root / RECORDS["ducklake_relocation"]),
@@ -90,7 +91,7 @@ def build(root: Path) -> str:
         "startable_jobs": ingestion["startable_jobs"],
         "schedule_tags": ingestion["schedule_tags"],
         "dbt_jobs": _read(root / RECORDS["dbt_jobs"]),
-        "client_yaml": _read(root / RECORDS["client_config"]),
+        "client_yaml": client,
         "secrets_folder": ingestion["secrets_folder"],
         "client_pipes": ingestion["client_pipes"],
         "raw_look": ingestion["raw_look"],
@@ -98,7 +99,15 @@ def build(root: Path) -> str:
         "bigquery_estimate": ingestion["bigquery_estimate"],
         "drop_jobs": _drop_jobs(ingestion["drop_jobs"], root),
     }
-    return json.dumps(contract, indent=2) + "\n"
+    # Keep client_yaml.calendar readable, but print its identical copies
+    # under client_yaml.blocks.<block>.$defs on one line each.
+    definitions = {"calendar": client["calendar"]}
+    expanded = json.dumps(definitions, indent=2).replace("\n", "\n        ")
+    text = json.dumps(contract, indent=2)
+    return (
+        text.replace(f'"$defs": {expanded}', f'"$defs": {json.dumps(definitions)}')
+        + "\n"
+    )
 
 
 def _drop_jobs(ingestion: object, root: Path) -> dict[str, object]:

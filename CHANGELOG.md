@@ -14,6 +14,11 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Load schedules now support custom windows, local exceptions, pauses and
+  starts after other loads succeed. The optional `calendar` setting applies
+  to a refresh or an individual audit. Existing names, switches and timing
+  remain unchanged. Upgrade step: none.
+
 - The read-only `bigquery_estimate` job previews a table and its separate
   deletion scan without starting a load. Upgrade step: none.
 - Each load attempt logs recovery and dlt step times separately. Reopening

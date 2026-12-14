@@ -2,20 +2,18 @@
 faster than the source's lane (ADR 0040), and for a daily or weekly load or
 companion audit schedule the time of day it starts (ADRs 0063, 0077)."""
 
-import re
 from dataclasses import dataclass
 from datetime import time
 from typing import Literal
 
-from analytics_client_config.lanes import Cadence, Lane, in_lane
+from analytics_client_config.calendars import AT, MINUTES, Calendar, calendar
+from analytics_client_config.lanes import FASTEST, Cadence, Lane, in_lane
 from analytics_client_config.reader import Reader
 
 # The cadences that start once a day or less, and so may name a time of day.
 TIMED: tuple[Cadence, ...] = ("daily", "weekly")
 AuditSlot = Literal["daily", "weekly"]
 AUDIT_SLOTS: tuple[AuditSlot, ...] = ("daily", "weekly")
-# A time of day on the 24-hour clock, such as 00:00 or 18:30.
-AT = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 
 
 @dataclass(frozen=True)
@@ -23,6 +21,7 @@ class Audit:
     """Optional time-of-day override for a companion audit schedule (ADR 0077)."""
 
     at: time | None = None
+    calendar: Calendar | None = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +47,7 @@ class Refresh:
     refresh: Cadence
     at: time | None = None
     audits: Audits = Audits()
+    calendar: Calendar | None = None
 
 
 def allowed_audit_slots(
@@ -93,8 +93,9 @@ def _parse_audit_entry(audits: Reader, slot: AuditSlot, cadence: Cadence) -> Aud
     if not isinstance(audits.raw(slot), dict):
         raise audits.error("must be a mapping", slot)
     entry = audits.child(slot)
-    entry.only("at")
-    return Audit(_time_of_day(entry, "at") if entry.has("at") else None)
+    entry.only("at", "calendar")
+    at = _time_of_day(entry, "at") if entry.has("at") else None
+    return Audit(at, calendar(entry, MINUTES[slot]))
 
 
 def _parse_audits(
@@ -119,7 +120,7 @@ def schedule(
     """The ``schedule`` block ``reader`` reads: ``refresh``, an optional ``at``
     for a daily or weekly refresh, and optional ``audits`` time overrides."""
     allowed_keys = ("refresh", "at", "audits") if audits else ("refresh", "at")
-    reader.only(*allowed_keys)
+    reader.only(*allowed_keys, "calendar")
     cadence = reader.cadence("refresh", lane)
     at: time | None = None
     if reader.has("at"):
@@ -131,7 +132,7 @@ def schedule(
             )
         at = _time_of_day(reader, "at")
     parsed_audits = _parse_audits(reader, cadence, audits) if audits else Audits()
-    return Refresh(cadence, at, parsed_audits)
+    return Refresh(cadence, at, parsed_audits, calendar(reader, MINUTES[FASTEST[lane]]))
 
 
 def refresh(

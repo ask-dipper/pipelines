@@ -18,6 +18,7 @@ from analytics_client_config.schedules import Rules, allowed_audit_slots
 from analytics_client_config.schema import (
     PIPE_SCHEMA,
     Schema,
+    calendar_schema,
     refreshed_schema,
     windowed_schema,
 )
@@ -187,9 +188,12 @@ class SourceRegistry:
                     f"{item.name}: connector {item.connector!r} takes named "
                     "connections, so every source of it must too"
                 )
-        blocks: dict[str, Schema] = {"pipes.<pipe>": PIPE_SCHEMA}
+        # Each block can be validated on its own. Its schedules all refer
+        # to the same definition, even on individual tables and audits.
+        definitions = {"$defs": {"calendar": calendar_schema()}}
+        blocks: dict[str, Schema] = {"pipes.<pipe>": {**PIPE_SCHEMA, **definitions}}
         for item in ordered:
-            blocks[item.block_path] = item.block
+            blocks[item.block_path] = {**item.block, **definitions}
         return cls(
             declarations=declarations,
             source_names=tuple(declarations),

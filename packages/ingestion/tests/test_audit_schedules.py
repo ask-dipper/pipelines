@@ -70,6 +70,7 @@ def test_sub_daily_windowed_source_pairs_narrow_refresh_with_daily_audit(
 
     assert refresh.tags[SCHEDULE_ROLE] == REFRESH_ROLE
     assert daily.tags == {
+        "analytics/calendar": "{}",
         SCHEDULE_ROLE: DAILY_AUDIT_ROLE,
         TIME_SETTING: "sources.roster.schedule.audits.daily.at",
     }
@@ -133,6 +134,7 @@ def test_midnight_boundary_recovery_and_audit_time_overrides(
     assert daily.cron_schedule == "15 4 * * *"
     assert weekly.cron_schedule == "45 2 * * 0"
     assert weekly.tags == {
+        "analytics/calendar": "{}",
         SCHEDULE_ROLE: WEEKLY_AUDIT_ROLE,
         TIME_SETTING: "sources.roster.schedule.audits.weekly.at",
     }
@@ -237,6 +239,15 @@ def test_audit_schedules_start_on_and_run_only_while_the_refresh_is_on(
             ) as context,
         ):
             off = audit.evaluate_tick(context)
+            with dg.ScheduleEvaluationContext(
+                instance.get_ref(), at, None, "repo", name
+            ) as manual:
+                [request] = audit.evaluate_tick(manual).run_requests or []
+            assert (
+                request.asset_selection
+                == evaluate_schedule(audit, at).requests[0].asset_selection
+            )
+            assert not audit.evaluate_tick(context).run_requests
         assert not off.run_requests
         assert off.skip_message == "fake_refresh_schedule is off"
         assert len(evaluate_schedule(audit, at).requests) == 1
