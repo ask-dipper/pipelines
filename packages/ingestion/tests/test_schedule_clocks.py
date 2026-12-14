@@ -138,16 +138,27 @@ def test_restart_keeps_the_last_real_window(
     assert tick(timer, due[-1]).requests
 
 
-@pytest.mark.parametrize("restricted", [{"weekdays": [7]}, {"monthDay": 27}])
+@pytest.mark.parametrize(
+    ("restricted", "shift"),
+    [
+        ({"weekdays": [7]}, 0),
+        ({"monthDay": 27}, 0),
+        ({"monthDay": "firstWeekday"}, 0),
+        ({"monthDay": 26}, 180),
+    ],
+)
 def test_gap_mask_never_adds_a_later_tick_on_an_unrelated_day(
-    restricted: dict[str, object],
+    restricted: dict[str, object], shift: int
 ) -> None:
     timer = _timer(
         {
             "zone": "Pacific/Chatham",
+            "offsetMinutes": shift,
             "rules": [
-                {"start": "02:55", **restricted},
-                {"start": "01:55", "weekdays": [1]},
+                {"start": "23:55" if shift else "02:55", **restricted},
+                {"start": "22:55", "weekdays": [7]}
+                if shift
+                else {"start": "01:55", "weekdays": [1]},
             ],
         }
     )
@@ -187,6 +198,33 @@ def test_restricted_windows_keep_valid_starts_in_a_transition_month(
     start = next(ticks)
     assert start.astimezone(UTC) == expected
     assert tick(timer, start).requests
+
+
+@pytest.mark.parametrize(
+    ("day", "offset", "expected"),
+    [
+        ("firstWeekday", 0, datetime(2026, 8, 3, 9, tzinfo=UTC)),
+        ("firstWeekday", -600, datetime(2026, 2, 1, 23, tzinfo=UTC)),
+        (31, 960, datetime(2026, 2, 1, 1, tzinfo=UTC)),
+        (1, -600, datetime(2028, 2, 29, 23, tzinfo=UTC)),
+    ],
+)
+def test_monthly_clocks_emit_the_shifted_date_with_no_daily_polling(
+    day: str | int, offset: int, expected: datetime
+) -> None:
+    timer = _timer(
+        {
+            "rules": [{"start": "09:00", "monthDay": day}],
+            "offsetMinutes": offset,
+        }
+    )
+    ticks = schedule_execution_time_iterator(
+        (expected - timedelta(days=10)).timestamp(),
+        timer.cron_schedule,
+        timer.execution_timezone,
+    )
+    assert next(ticks) == expected
+    assert tick(timer, expected).requests
 
 
 def test_sunday_windows_still_reach_the_real_chatham_start_on_the_gap_day() -> None:

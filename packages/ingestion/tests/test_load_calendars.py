@@ -1,6 +1,6 @@
 """Evaluate the same Dagster schedules the daemon runs, without a chat process."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 
 import dagster as dg
 import pytest
@@ -327,9 +327,24 @@ def test_midnight_retires_only_unsubmitted_dependency_requests() -> None:
             assert request.tags[DEPENDENCY_DAY] == f"{timer.name}:{today.date()}"
 
 
+@pytest.fixture
+def today(monkeypatch: pytest.MonkeyPatch) -> datetime:
+    at = datetime(2026, 12, 25, 10, tzinfo=UTC)
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> datetime:
+            return at.astimezone(tz)
+
+    monkeypatch.setattr("analytics_ingestion.kit.calendar_ticks.datetime", Frozen)
+    return at
+
+
 @pytest.mark.parametrize("manual", [False, True])
-def test_an_excluded_day_does_not_leave_a_manual_refresh_blocked(manual: bool) -> None:
-    at = datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
+def test_an_excluded_day_does_not_leave_a_manual_refresh_blocked(
+    manual: bool, today: datetime
+) -> None:
+    at = today
     previous = at.replace(hour=0) - timedelta(minutes=1)
     timer = _timer({"after": ["items_load"], "except": [at.date().isoformat()]})
     with dg.instance_for_test() as instance:
@@ -354,8 +369,10 @@ def test_an_excluded_day_does_not_leave_a_manual_refresh_blocked(manual: bool) -
             assert old and old.status == dg.DagsterRunStatus.CANCELED
 
 
-def test_preview_of_tomorrow_cannot_retire_todays_pending_request() -> None:
-    at = datetime.now(UTC).replace(hour=23, minute=59, second=0, microsecond=0)
+def test_preview_of_tomorrow_cannot_retire_todays_pending_request(
+    today: datetime,
+) -> None:
+    at = today.replace(hour=23, minute=59)
     timer = _timer({"after": ["items_load"]})
     with dg.instance_for_test() as instance:
         _ = instance.add_run(

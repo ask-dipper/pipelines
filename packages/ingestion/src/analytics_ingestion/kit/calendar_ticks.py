@@ -9,7 +9,7 @@ import json
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from graphlib import CycleError, TopologicalSorter
 from typing import cast
@@ -39,17 +39,6 @@ def _field(values: set[int]) -> str:
     return ",".join(map(str, sorted(values)))
 
 
-def _date_fields(rule: Window, shift: int) -> str:
-    if rule.month_day is not None:
-        # Shifts across a month boundary and first weekdays need a date check.
-        if shift or rule.month_day == "firstWeekday":
-            return "* * *"
-        return f"{rule.month_day} * *"
-    if len(rule.weekdays) == 7:
-        return "* * *"
-    return "* * " + _field({(day + shift) % 7 for day in rule.weekdays})
-
-
 @dataclass(frozen=True)
 class _Gap:
     month: int
@@ -68,8 +57,8 @@ def _crons(calendar: Calendar, zone: str) -> list[str]:
             for minute in rule.minutes:
                 shift, when = divmod(minute + calendar.offset, 1440)
                 hour, at = divmod(when, 60)
-                dates = _date_fields(rule, shift)
-                for fields in _existing_dates(dates, when, gaps):
+                missing = tuple(gap for gap in gaps if when in gap.minutes)
+                for fields in _date_fields(rule, shift, missing):
                     clocks[fields, hour].add(at)
     hours: dict[tuple[str, str], set[int]] = defaultdict(set)
     for (days, hour), minutes in clocks.items():
@@ -127,27 +116,56 @@ def _on_weekdays(days: set[int]) -> str:
     return "*," + ",".join(f"{d}#{n}" for d in sorted(days) for n in range(1, 6))
 
 
-def _existing_dates(dates: str, minute: int, gaps: tuple[_Gap, ...]) -> list[str]:
-    """Remove only nonexistent starts, never introduce ticks on other dates."""
-    day, _, weekday = dates.split()
-    weekdays = set(range(7)) if weekday == "*" else set(map(int, weekday.split(",")))
-    affected = [
-        gap
-        for gap in gaps
-        if minute in gap.minutes
-        and gap.weekday in weekdays
-        and (day == "*" or int(day) in gap.days)
+def _month_starts(month_day: str | int) -> list[tuple[int, set[int]]]:
+    if isinstance(month_day, int):
+        return [(month_day, set(range(7)))]
+    # First weekday: the 1st if Mon–Fri, otherwise the following Monday.
+    return [(1, {1, 2, 3, 4, 5}), (2, {1}), (3, {1})]
+
+
+@cache
+def _monthly_dates(
+    month_day: str | int, shift: int, gaps: tuple[_Gap, ...]
+) -> list[str]:
+    # Project the original month into the actual start month. Cover both
+    # February lengths; the calendar gate still checks the original date.
+    months: dict[tuple[str, str], set[int]] = defaultdict(set)
+    for day, weekdays in _month_starts(month_day):
+        for year in (2023, 2024):
+            for month in range(1, 13):
+                source = date(year, month, 1) + timedelta(days=day - 1)
+                if source.month != month:
+                    continue
+                start = source + timedelta(days=shift)
+                allowed = {(d + shift) % 7 for d in weekdays}
+                for gap in gaps:
+                    if gap.month == start.month and start.day in gap.days:
+                        allowed.discard(gap.weekday)
+                if allowed:
+                    on = "*" if len(allowed) == 7 else _on_weekdays(allowed)
+                    at = "L" if day + shift == 0 else str(start.day)
+                    months[at, on].add(start.month)
+    return [
+        f"{at} {'*' if len(group) == 12 else _field(group)} {on}"
+        for (at, on), group in months.items()
     ]
+
+
+def _date_fields(rule: Window, shift: int, gaps: tuple[_Gap, ...]) -> list[str]:
+    """Keep calendar restrictions in the iterator, not just the tick gate."""
+    if rule.month_day is not None:
+        return _monthly_dates(rule.month_day, shift, gaps)
+    weekdays = {(day + shift) % 7 for day in rule.weekdays}
+    weekday = "*" if len(weekdays) == 7 else _field(weekdays)
+    affected = [gap for gap in gaps if gap.weekday in weekdays]
     if not affected:
-        return [dates]
+        return [f"* * {weekday}"]
     months = _field(set(range(1, 13)) - {gap.month for gap in affected})
-    fields = [f"{day} {months} {weekday}"]
+    fields = [f"* {months} {weekday}"]
     for gap in affected:
         other = weekdays - {gap.weekday}
         days = _field(set(range(1, 32)) - gap.days)
-        if day != "*":
-            fields.append(f"{day} {gap.month} {_on_weekdays(other)}")
-        elif weekday == "*":
+        if weekday == "*":
             # Daily: any other day of the month OR any other weekday.
             fields.append(f"{days} {gap.month} {_field(other)}")
         else:
