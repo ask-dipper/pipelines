@@ -20,6 +20,9 @@ schedules and audit times. Dipper uses the index to discover sources.
 | `__init__.py` | `ClientConfig`, `Sources`, each source's connector (the outside tool it loads from), and `parse` and `load`, which return the typed config or raise `ConfigError` naming the file and the setting |
 | `yaml_loader.py` | Checks duplicate keys and reports YAML syntax locations |
 | `reader.py` | The reader that walks a mapping and names each setting's path in its errors |
+| `__main__.py` | The `analytics-client-config check` command below |
+| `schedules.py` | A source's `schedule` block: its cadence within the lane, `at`, companion audit times and the `calendar` on each ([ADR 0063](../../docs/adrs/0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md), [ADR 0077](../../docs/adrs/0077-pair-source-refreshes-with-described-audit-schedules.md)) |
+| `schema.py` | The JSON Schema helpers source and pipe blocks share, including the `schedule` and `calendar` schemas |
 | `calendars.py` | Optional windows, pauses, exclusions and dependencies on a refresh or audit, checked against the lane across all windows |
 | `lanes.py` | The cadences each lane allows, fastest first ([ADR 0040](../../docs/adrs/0040-schedule-sources-by-lane.md)) |
 | `pipes.py` | The client's own pipes that load on a schedule ([ADR 0050](../../docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)) |
@@ -31,6 +34,8 @@ schedules and audit times. Dipper uses the index to discover sources.
 | `tables.py` | A SQL connection reads each `SqlTable` as a `SqlSnapshot` (replace or keep history) or a `SqlWindowedTable` (merge on a key and optionally prune deletions) |
 | `migrations.py` | Canonical raw dataset/target names and resolution of the ordered renames in each source's `legacy_raw_schemas`, including `<connection>` templates (`SchemaRename`, `renames_for_source`, `renames_for_config`, `migration_fingerprint`) |
 | `legacy_state.py` | Payload-free detection of pending legacy dlt load packages and atomic status-file helpers (`pending_legacy_roots`, `pending_migration_sources`, `write_pending_status`, `read_pending_status`) |
+| `ducklake_storage.py` | Where a DuckLake keeps its Parquet data, a folder or a bucket, and the bucket's writer file, for writers and dbt alike |
+| `environments.py` | The `ANALYTICS_ENVIRONMENT` values, listed once for every package |
 | `run_tags.py` | The run and job tags every code location spells the same way |
 
 For Shopify Orders, inventory history, sessions, and landing pages, `retain_from` is the date set by a
