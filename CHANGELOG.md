@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 7.1.0
+
 - Automatic dbt builds check affected data after a load instead of testing
   unrelated sources again. The first build each reporting day and manual builds
   still run all applicable data tests. Upgrade step: none.
