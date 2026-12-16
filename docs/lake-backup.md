@@ -76,6 +76,8 @@ before removing their unique prefixes.
    `ducklake_reader` logins, using that stack's password files. Supply the
    archive settings and, for an S3 target, writer settings for the new data
    prefix. PostgreSQL admin access is local to the selected stack.
+   Never restore the [DuckLake read cache](../deploy/compose/README.md#ducklake-read-cache).
+   Clear it first if reusing a recovery stack's `working` volume.
 2. Select a completed generation. Use its UUID from the successful Dagster
    run, the CLI, or its completion record in the archive's `complete/`
    directory. For disk, Compose supplies a persistent recovery volume shared

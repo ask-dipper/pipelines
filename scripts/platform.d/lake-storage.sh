@@ -137,10 +137,10 @@ for lake_mode in disk bucket; do
     lake_compose exec -T ingestion python - < scripts/lake_storage_probe.py
     if [ "$lake_mode" = bucket ] && [ -z "$lake_provider" ]; then
         # Exercise deletes only after measuring the same files in both modes.
-        for phase in warm verify; do
-            lake_compose exec -T transformations python - "$phase" < packages/transformations/tests/lake_cache_probe.py
-        done
-        echo "Verified a DuckLake cache hit across containers."
+        lake_compose exec -T transformations python - warm < packages/transformations/tests/lake_cache_probe.py
+        lake_compose exec -T ingestion python - < packages/ingestion/tests/lake_cache_probe.py
+        lake_compose exec -T transformations python - verify < packages/transformations/tests/lake_cache_probe.py
+        echo "Verified DuckLake cache hits and deletes across dbt and ingestion."
         for lake_service in ingestion transformations; do
             lake_compose exec -T "$lake_service" python - "$lake_service" < scripts/lake_error_probe.py
         done

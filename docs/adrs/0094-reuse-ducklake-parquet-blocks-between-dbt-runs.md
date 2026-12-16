@@ -6,6 +6,7 @@ Date: 2026-12-14
 
 Accepted. Extends
 [0084](0084-store-ducklake-data-in-a-bucket.md).
+[0095](0095-share-ducklake-blocks-between-loads-and-builds.md) extends this cache to loads.
 
 ## Context
 

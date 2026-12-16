@@ -4,8 +4,8 @@ from pathlib import Path
 from typing import override
 
 import duckdb
+from analytics_client_config.ducklake_cache import BucketCache
 from analytics_client_config.ducklake_storage import (
-    BUCKET_READ_SETTINGS,
     URL_STYLE,
     Bucket,
     read_settings,
@@ -59,8 +59,20 @@ class _BucketSqlClient(DuckLakeSqlClient):
     def open_connection(self) -> duckdb.DuckDBPyConnection:
         try:
             conn = super().open_connection()
-            for setting, value in BUCKET_READ_SETTINGS:
-                _ = conn.execute(f"SET GLOBAL {setting} = {value}")
+            storage = self.credentials.storage
+            writer = storage.credentials
+            # Use the credentials dlt attached, never reread a rotated settings file.
+            if (
+                isinstance(writer, AwsCredentials)
+                and writer.endpoint_url
+                and writer.region_name
+            ):
+                BucketCache(
+                    storage.bucket_url,
+                    writer.endpoint_url,
+                    writer.region_name,
+                    writer.aws_access_key_id,
+                ).configure(conn, duckdb.Error)
             return conn
         except duckdb.Error as error:
             _redact_http(error)

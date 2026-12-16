@@ -6,6 +6,7 @@ from pathlib import Path
 
 import dlt
 import pytest
+from analytics_client_config import ducklake_cache
 from analytics_client_config.ducklake_storage import Bucket
 from dlt.destinations.exceptions import DatabaseException
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
@@ -42,7 +43,11 @@ def test_unreachable_endpoint_stays_out_of_dlt_errors(tmp_path: Path) -> None:
         assert value not in trace
 
 
-def test_bucket_destination_enables_remote_caches(tmp_path: Path) -> None:
+def test_bucket_destination_enables_remote_caches(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(ducklake_cache, "CACHE_ROOT", cache)
     settings = {
         "endpoint_url": "http://127.0.0.1:9000",
         "region": "us-east-1",
@@ -64,4 +69,20 @@ def test_bucket_destination_enables_remote_caches(tmp_path: Path) -> None:
             " current_setting('parquet_metadata_cache'),"
             " current_setting('validate_external_file_cache')"
         )
+        assert client.execute_sql(
+            "select current_setting('cache_httpfs_type'),"
+            " current_setting('cache_httpfs_enable_glob_cache')"
+        ) == [("on_disk", False)]
     assert rows == [(True, True, True, "NO_VALIDATION")]
+    (folder,) = cache.iterdir()
+    assert folder.is_dir() and not any(
+        value in folder.name for value in settings.values()
+    )
+
+    # Unavailable local storage must not prevent the writer from attaching.
+    monkeypatch.setattr(ducklake_cache, "CACHE_ROOT", file)
+    with dlt.dataset(destination, "raw").sql_client as client:
+        assert client.execute_sql(
+            "select loaded from duckdb_extensions() where extension_name='cache_httpfs'"
+        ) == [(False,)]
+        assert client.execute_sql("select current_database()") == [("lake",)]

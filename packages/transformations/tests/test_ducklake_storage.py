@@ -1,21 +1,22 @@
 """DuckLake bucket connections cache immutable remote Parquet metadata and ranges."""
 
 import os
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import duckdb
 import pytest
+from analytics_client_config import ducklake_cache
 
-from analytics_transformations import ducklake_storage
 from analytics_transformations.ducklake_storage import Plugin
 
 
 @pytest.fixture
 def bucket(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     root = tmp_path / "cache"
-    monkeypatch.setattr(ducklake_storage, "CACHE_ROOT", root)
+    monkeypatch.setattr(ducklake_cache, "CACHE_ROOT", root)
     uri = "s3://fixture/client/lake/"
     for name, value in {
         "DUCKLAKE_DATA_PATH": uri,
@@ -73,18 +74,42 @@ def test_cache_budget_never_spends_the_filesystems_reserved_space(
         assert row == (floor * gib,)
 
 
+def test_full_cache_makes_room_for_new_loads(
+    bucket: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A rotated key and the current writer share one budget, not one per key.
+    cold = _directory() / f"{'a' * 64}-ducklake-deadbeef.parquet-0-8192"
+    _ = cold.write_bytes(b"a" * 8192)
+    earlier = time.time() - 7200
+    os.utime(cold, (earlier, earlier))
+    monkeypatch.setenv("DBT_ENV_SECRET_DUCKLAKE_ACCESS_ID", "rotated")
+    hot = _directory() / f"{'b' * 64}-ducklake-feedface-delete.parquet-0-8192"
+    _ = hot.write_bytes(b"b" * 8192)
+    used = (cold.stat().st_blocks + hot.stat().st_blocks) * 512
+    monkeypatch.setattr(ducklake_cache, "CACHE_BYTES", used)
+
+    assert _directory().parent == bucket
+    assert not cold.exists() and hot.exists()
+
+
 def test_cache_expires_only_its_own_blocks(bucket: Path) -> None:
     folder = _directory()
-    old = folder / "block-ducklake-deadbeef.parquet-0-8"
-    unrelated = folder / "do-not-remove"
+    old = folder / f"{'a' * 64}-ducklake-deadbeef.parquet-0-8"
+    unrelated = folder / "notes-ducklake-report.parquet-2026-archive"
     for path in (old, unrelated):
         path.touch()
         os.utime(path, (1, 1))
-    new = folder / "block-ducklake-feedface.parquet-0-8"
+    new = folder / f"{'b' * 64}-ducklake-feedface.parquet-0-8"
     new.touch()
+    other = folder / f"{'c' * 64}-ducklake-aaa.parquet-0-8"
+    other.mkdir()
+    os.utime(other, (1, 1))
+    link = folder / f"{'d' * 64}-ducklake-bbb.parquet-0-8"
+    link.symlink_to(unrelated)
 
     assert _directory().parent == bucket
     assert not old.exists() and new.exists() and unrelated.exists()
+    assert other.is_dir() and link.is_symlink()
 
 
 def test_unavailable_cache_does_not_prevent_bucket_access(bucket: Path) -> None:
