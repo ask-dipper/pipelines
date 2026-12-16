@@ -738,7 +738,9 @@ do not use this cache.
 The cache targets 8 GiB total across both services and all identities.
 It reserves at least 5% of the filesystem for other uses. These are free-space
 thresholds, not a filesystem quota. Connections remove blocks not touched
-for a day; with no runs, they stay on disk. For immediate removal, or before
+for a day. At capacity they also remove the oldest blocks until 10% of the
+budget is available again. With no runs, blocks stay on disk.
+For immediate removal, or before
 reusing a volume for another client or restoring a lake, stop ingestion and
 dbt runs and clear **only** `ducklake-cache` on that volume. The next load
 or build repopulates it. See [ADR 0095](../../docs/adrs/0095-share-ducklake-blocks-between-loads-and-builds.md).

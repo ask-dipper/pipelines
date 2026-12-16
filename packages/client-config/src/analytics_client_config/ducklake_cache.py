@@ -7,8 +7,8 @@ import re
 import shutil
 import tempfile
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
-from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Protocol
 
@@ -20,14 +20,18 @@ CACHE_BYTES = 8 * 1024**3
 DAY = 24 * 60 * 60
 
 
-def _used(folder: str, cutoff: float) -> int:
+_BLOCK = re.compile(
+    r"[0-9a-f]{64}-ducklake-[0-9a-f-]+(?:-delete)?\.parquet-[0-9]+-[0-9]+"
+)
+
+
+def _blocks(folder: str, cutoff: float) -> Iterator[tuple[float, str, int]]:
     # dlt opens many connections per load. Directory entries let us check file
     # types without another stat for each block or following directory links.
-    used = 0
     with os.scandir(folder) as blocks:
         for block in blocks:
-            if not block.is_file(follow_symlinks=False) or not fnmatchcase(
-                block.name, "*-ducklake-*.parquet-*-*"
+            if not block.is_file(follow_symlinks=False) or not _BLOCK.fullmatch(
+                block.name
             ):
                 continue
             try:
@@ -35,10 +39,9 @@ def _used(folder: str, cutoff: float) -> int:
                 if info.st_mtime < cutoff:
                     os.unlink(block.path)
                 else:
-                    used += info.st_blocks * 512
+                    yield info.st_mtime, block.path, info.st_blocks * 512
             except FileNotFoundError:
                 continue  # Another connection evicted it.
-    return used
 
 
 def _reserve() -> int:
@@ -46,11 +49,20 @@ def _reserve() -> int:
     all identities, including blocks left by a move or a key rotation."""
     cutoff = time.time() - DAY
     with os.scandir(CACHE_ROOT) as folders:
-        used = sum(
-            _used(folder.path, cutoff)
+        blocks = [
+            block
             for folder in folders
             if folder.is_dir(follow_symlinks=False)
-        )
+            for block in _blocks(folder.path, cutoff)
+        ]
+    used = sum(size for _, _, size in blocks)
+    if used >= CACHE_BYTES:
+        # Free a batch so each new connection need not evict one more block.
+        for _, path, size in sorted(blocks):
+            Path(path).unlink(missing_ok=True)
+            used -= size
+            if used <= CACHE_BYTES * 9 // 10:
+                break
     disk = shutil.disk_usage(CACHE_ROOT)
     # cache_httpfs uses all free blocks (f_bfree). Our allowance must come
     # only from space available to this unprivileged user (f_bavail).
