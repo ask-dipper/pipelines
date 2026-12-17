@@ -104,7 +104,8 @@ rules for implementing those choices.
 | 0091 | [Encrypt source settings for ingestion](0091-encrypt-source-settings-for-ingestion.md) | Accepted |
 | 0092 | [Restrict system calls in Python pipe processes](0092-restrict-system-calls-in-python-pipe-processes.md) | Accepted |
 | 0093 | [Check only affected data after loads](0093-check-only-affected-data-after-loads.md) | Accepted |
-| 0094 | [Reuse DuckLake Parquet blocks between dbt runs](0094-reuse-ducklake-parquet-blocks-between-dbt-runs.md) | Accepted |
+| 0094 | [Reuse DuckLake Parquet blocks between dbt runs](0094-reuse-ducklake-parquet-blocks-between-dbt-runs.md) | Accepted; extended by 0095 |
+| 0095 | [Share DuckLake blocks between loads and builds](0095-share-ducklake-blocks-between-loads-and-builds.md) | Accepted |
 
 ## Convention
 

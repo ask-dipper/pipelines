@@ -94,6 +94,7 @@ services:
       - *s3-settings
       - *lake
       - *recovery
+      - working:/var/lib/analytics/working
       - type: bind
         source: ${DUCKLAKE_MOVE_READER_PASSWORD_HOST_PATH:-/dev/null}
         target: /run/secrets/ducklake_reader_password

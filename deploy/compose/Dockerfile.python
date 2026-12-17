@@ -31,7 +31,6 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev \
 FROM dependencies AS duckdb-extensions
 RUN /opt/venv/bin/python - <<'PY'
 import hashlib
-import os
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -42,19 +41,18 @@ if find_spec('duckdb'):
     with duckdb.connect(config={'extension_directory': str(folder)}) as conn:
         for name in ('ducklake', 'postgres', 'httpfs'):
             conn.install_extension(name)
-        if os.environ['PROJECT_DIR'] == 'packages/transformations':
-            conn.execute('INSTALL cache_httpfs FROM community')
-            # The community repository publishes per DuckDB version and platform,
-            # not per extension release. Pin the signed 0.14.3 binaries themselves.
-            hashes = {
-                'linux_amd64': '2c0bd9ca513ed901579a83fb8822b3c853318ab9d7fc3c973f0500e7885b0071',
-                'linux_arm64': 'e4ebe46ed03fc7225ec2f88b423383c8a852e855ecadb6d496c57a7fa46bb37b',
-            }
-            binary, = folder.glob('*/*/cache_httpfs.duckdb_extension')
-            with binary.open('rb') as f:
-                digest = hashlib.file_digest(f, 'sha256').hexdigest()
-            if digest != hashes[binary.parent.name]:
-                raise RuntimeError(f'Unexpected cache_httpfs 0.14.3 binary: {digest}')
+        conn.execute('INSTALL cache_httpfs FROM community')
+        # The community repository publishes per DuckDB version and platform,
+        # not per extension release. Pin the signed 0.14.3 binaries themselves.
+        hashes = {
+            'linux_amd64': '2c0bd9ca513ed901579a83fb8822b3c853318ab9d7fc3c973f0500e7885b0071',
+            'linux_arm64': 'e4ebe46ed03fc7225ec2f88b423383c8a852e855ecadb6d496c57a7fa46bb37b',
+        }
+        binary, = folder.glob('*/*/cache_httpfs.duckdb_extension')
+        with binary.open('rb') as f:
+            digest = hashlib.file_digest(f, 'sha256').hexdigest()
+        if digest != hashes[binary.parent.name]:
+            raise RuntimeError(f'Unexpected cache_httpfs 0.14.3 binary: {digest}')
 PY
 
 FROM dependencies AS lineage

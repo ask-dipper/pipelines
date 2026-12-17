@@ -35,17 +35,13 @@ def warm() -> None:
         ).fetchone()
         assert hits == (True, 0), f"expected warm blocks from dbt, got {hits}"
 
-        # Warm a data file, then add both a positional delete and a new file.
+        # Warm a data file before the ingestion container changes its rows.
         _ = conn.execute(
             "CREATE TABLE lake.main.cache_probe AS SELECT i FROM range(16384) t(i)"
         )
         assert conn.execute(
             "SELECT min(i) FROM lake.main.cache_probe WHERE i%2=0"
         ).fetchone() == (0,)
-        _ = conn.execute("DELETE FROM lake.main.cache_probe WHERE i%2=0")
-        _ = conn.execute(
-            "INSERT INTO lake.main.cache_probe SELECT i FROM range(16384,24576) t(i)"
-        )
 
 
 def verify() -> None:
@@ -58,15 +54,15 @@ def verify() -> None:
             "SELECT i FROM lake.main.cache_probe WHERE i < 16384 ORDER BY i"
         ).fetchall()
         assert old == [(i,) for i in range(1, 16384, 2)]
-        hits = conn.execute(
-            "SELECT cache_hit_count > 0 FROM cache_httpfs_cache_access_info_query() "
-            "WHERE cache_type = 'data'"
-        ).fetchone()
-        assert hits == (True,), "expected a warm read of the original data file"
         actual = conn.execute(
             "SELECT i FROM lake.main.cache_probe ORDER BY i"
         ).fetchall()
         assert actual == [(i,) for i in (*range(1, 16384, 2), *range(16384, 24576))]
+        hits = conn.execute(
+            "SELECT cache_hit_count > 0, cache_miss_count "
+            "FROM cache_httpfs_cache_access_info_query() WHERE cache_type = 'data'"
+        ).fetchone()
+        assert hits == (True, 0), f"expected warm blocks from ingestion, got {hits}"
 
 
 if __name__ == "__main__":

@@ -84,9 +84,17 @@ import json
 import sys
 
 with open(sys.argv[1]) as file:
-    env = json.load(file)["services"]["ingestion"]["environment"]
-context = json.loads(env["DAGSTER_CONTAINER_CONTEXT"])["docker"]
-assert "LOAD__WORKERS=1" in context["env_vars"], "DuckLake runs must load one job at a time"
+    services = json.load(file)["services"]
+working = set()
+for name in ("ingestion", "transformations"):
+    env = services[name]["environment"]
+    context = json.loads(env["DAGSTER_CONTAINER_CONTEXT"])["docker"]
+    if name == "ingestion":
+        assert "LOAD__WORKERS=1" in context["env_vars"], "DuckLake runs must load one job at a time"
+    mounts = context["container_kwargs"]["volumes"]
+    [volume] = [m for m in mounts if m.endswith((":/var/lib/analytics/working", ":/var/lib/analytics/working:rw"))]
+    working.add(volume.split(":")[0])
+assert len(working) == 1, "DuckLake loads and builds need the same writable working volume"
 PYTHON
 verify_ducklake_rc=$?
 rm -r "$verify_ducklake"

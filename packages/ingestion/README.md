@@ -82,6 +82,10 @@ Until reopening, protect scratch as raw data. A committed write can predate
 its coverage record: replay the unconfirmed interval, not just the next one.
 The interruption tests exercise DuckDB, not a serving warehouse.
 
+For a bucket-backed DuckLake, merges reuse immutable Parquet blocks from
+earlier loads and dbt runs. New files and writes still go to the bucket.
+See [cache storage and recovery](../../deploy/compose/README.md#ducklake-read-cache).
+
 ## Published coverage
 
 Every source records how far its raw data is complete in `pipelines.coverage`,
