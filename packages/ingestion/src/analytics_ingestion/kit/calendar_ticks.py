@@ -25,6 +25,7 @@ from analytics_client_config.run_tags import (
     SCHEDULE_ROLE,
     WEEKLY_AUDIT_ROLE,
 )
+from analytics_client_config.schedules import AUDIT_SLOTS, AuditSlot
 from dagster._core.storage.tags import (
     BACKFILL_ID_TAG,
     RUN_KEY_TAG,
@@ -33,6 +34,14 @@ from dagster._core.storage.tags import (
 )
 
 from analytics_ingestion.kit.parse import json_object
+
+
+def audit_schedule_name(job: str, slot: AuditSlot) -> str:
+    """``<job without _load>_<slot>_audit_schedule``: the audit of ``job``."""
+    return f"{job.removesuffix('_load')}_{slot}_audit_schedule"
+
+
+_AUDIT_SUFFIXES = tuple(audit_schedule_name("", slot) for slot in AUDIT_SLOTS)
 
 
 def _field(values: set[int]) -> str:
@@ -218,9 +227,7 @@ def _succeeded(instance: dg.DagsterInstance, job: str, local: datetime) -> bool:
     for record in instance.get_run_records(filters=filters):
         run = record.dagster_run
         name = run.tags.get(SCHEDULE_NAME_TAG, "")
-        if BACKFILL_ID_TAG in run.tags or name.endswith(
-            ("_daily_audit_schedule", "_weekly_audit_schedule")
-        ):
+        if BACKFILL_ID_TAG in run.tags or name.endswith(_AUDIT_SUFFIXES):
             continue
         if _repair(run):
             continue

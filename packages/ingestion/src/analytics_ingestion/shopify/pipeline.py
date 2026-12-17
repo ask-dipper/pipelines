@@ -11,14 +11,10 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 import dlt
-from dlt.common.schema.typing import (
-    TColumnSchema,
-    TSchemaContract,
-    TTableSchemaColumns,
-)
+from dlt.common.schema.typing import TSchemaContract, TTableSchemaColumns
 from dlt.extract.resource import DltResource
 
-from analytics_ingestion.kit.schema import DECIMAL_PRECISION, DECIMAL_SCALE
+from analytics_ingestion.kit.schema import column
 from analytics_ingestion.kit.windowed import Table
 
 ColumnType = Literal["text", "timestamp", "date", "bool", "bigint", "decimal"]
@@ -43,18 +39,7 @@ class Column:
 
 def column_hints(columns: Sequence[Column]) -> TTableSchemaColumns:
     """dlt column hints; decimals use the fixed raw precision on every target."""
-    hints: TTableSchemaColumns = {}
-    for item in columns:
-        column: TColumnSchema = {
-            "name": item.name,
-            "data_type": item.data_type,
-            "nullable": item.nullable,
-        }
-        if item.data_type == "decimal":
-            column["precision"] = DECIMAL_PRECISION
-            column["scale"] = DECIMAL_SCALE
-        hints[item.name] = column
-    return hints
+    return {c.name: column(c.name, c.data_type, nullable=c.nullable) for c in columns}
 
 
 # A table's nested tables: each one's path under it and its columns.
