@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 7.2.0
+
 - Bucket-backed DuckLake loads and dbt builds now reuse each other's local
   Parquet blocks on the stack's private `working` volume. The shared cache
   targets 8 GiB and needs no backup. Upgrade step: none.
