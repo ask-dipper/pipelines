@@ -49,6 +49,8 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
 - `client_identifiers.py` fails a tracked file that names a client listed, as
   a SHA-256, in `client-identifiers.sha256` (`--add` reads a new one from
   standard input); `platform ci check` and the commit hook run it.
+- `run_tag_spellings.py` fails a run tag that package or control-plane code
+  spells outside `run_tags.py`; `platform ci check` runs it.
 - `staged_files.py` blocks staged data files and files over 500 KB; the
   `.githooks/pre-commit` hook runs it after gitleaks.
 - `run_context.py` renders Dagster run-container context from resolved Compose

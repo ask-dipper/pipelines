@@ -62,5 +62,8 @@ CALENDAR = "analytics/calendar"
 DEPENDENCY_DAY = "analytics/dependency-day"
 # The loads the dbt build sensor saw.
 AFTER_LOADS = "analytics/after-loads"
+# A windowed table's scheduled refresh reads its partitions from this instant
+# on (``kit.incremental`` in ingestion).
+READ_FROM = "analytics/read_from"
 # The migration plan requested by the raw upgrade sensor.
 FINGERPRINT_TAG = "analytics/raw-upgrade-fingerprint"
