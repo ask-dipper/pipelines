@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 7.3.0
+
 - Every startable Dagster job now declares its role in `analytics/job-role`.
   Tools can distinguish source loads and model builds from lookups, checks and
   maintenance even when those jobs have schedules. Upgrade step: none.
