@@ -646,6 +646,11 @@ as Dipper may start it through Dagster's API. Its optional `ref` setting is
 listed in `contract.json` under `dbt_jobs`. With no `ref`, manual and sensor
 runs use the usual project and mounted client settings.
 
+Of the jobs marked startable, only `dbt_build` carries `analytics/job-role: build`.
+Draft and history trim checks carry `check`, and jobs that drop models or
+scratch schemas carry `maintenance`. These roles describe the job independently
+of the lane it queues in.
+
 To build an approved revision, set `executionParams.runConfigData` in
 Dagster's GraphQL launch request to:
 

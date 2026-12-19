@@ -12,7 +12,7 @@ import os
 from dataclasses import asdict
 
 import dagster as dg
-from analytics_client_config.run_tags import CHECK_LANE, DATASET, STARTABLE
+from analytics_client_config.run_tags import CHECK_LANE, DATASET, startable_tags
 from pydantic import Field
 
 from analytics_ingestion.kit.raw_look import LookFailed, Report, look_at
@@ -41,8 +41,12 @@ class RawLookConfig(dg.Config):
 
 def loaded_datasets(repository: dg.RepositoryDefinition) -> set[str]:
     """Every dataset a load in ``repository`` names, in lowercase."""
-    tags = (job.tags.get(DATASET) for job in repository.get_all_jobs())
-    return {tag.lower() for tag in tags if tag}
+    load = startable_tags("load")
+    return {
+        job.tags[DATASET].lower()
+        for job in repository.get_all_jobs()
+        if load.items() <= job.tags.items() and job.tags.get(DATASET)
+    }
 
 
 def refusal(allowed: set[str], dataset: str) -> str | None:
@@ -89,7 +93,7 @@ job = dg.JobDefinition(
     ),
     executor_def=dg.in_process_executor,
     tags={
-        **STARTABLE,
+        **startable_tags("lookup"),
         **CHECK_LANE,
         "dagster/max_retries": "0",
         "dagster/max_runtime": str(MAX_SECONDS),

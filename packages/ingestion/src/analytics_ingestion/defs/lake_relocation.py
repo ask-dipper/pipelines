@@ -5,7 +5,7 @@ from collections.abc import Mapping
 
 import dagster as dg
 from analytics_client_config import ClientConfig
-from analytics_client_config.run_tags import DBT_PROJECT, STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import DBT_PROJECT, WORK_LANE, startable_tags
 from pydantic import Field
 
 from analytics_ingestion.client import client_config
@@ -64,7 +64,12 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
             graph_def=dg.GraphDefinition(name=name, node_defs=[prepare_lake_files]),
             description=description,
             executor_def=dg.in_process_executor,
-            tags={**WORK_LANE, **STARTABLE, **DBT_PROJECT, "dagster/max_retries": "0"},
+            tags={
+                **WORK_LANE,
+                **startable_tags("maintenance"),
+                **DBT_PROJECT,
+                "dagster/max_retries": "0",
+            },
         )
         for name, description in (
             (

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import dagster as dg
 from analytics_client_config import HISTORY_TRIM_SOURCES, raw_dataset_name
-from analytics_client_config.run_tags import RULES_LANE, STARTABLE
+from analytics_client_config.run_tags import RULES_LANE, startable_tags
 
 from analytics_transformations.client_project import ProjectError, client_project
 from analytics_transformations.dbt_runs import Where, parse_build
@@ -100,7 +100,7 @@ job = dg.JobDefinition(
         "Check the dbt models that a history trim would affect without building them."
     ),
     executor_def=dg.in_process_executor,
-    tags={**STARTABLE, **RULES_LANE, "dagster/max_runtime": "600"},
+    tags={**startable_tags("check"), **RULES_LANE, "dagster/max_runtime": "600"},
 )
 
 

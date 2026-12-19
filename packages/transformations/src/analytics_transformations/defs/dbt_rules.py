@@ -17,7 +17,7 @@ import os
 from collections.abc import Mapping
 
 import dagster as dg
-from analytics_client_config.run_tags import RULES_LANE, STARTABLE
+from analytics_client_config.run_tags import RULES_LANE, startable_tags
 
 from analytics_transformations.defs.dbt_check import CheckConfig, Report, run_check
 
@@ -61,7 +61,7 @@ job = dg.JobDefinition(
         "repository mounted."
     ),
     executor_def=dg.in_process_executor,
-    tags={**STARTABLE, **RULES_LANE, "dagster/max_retries": "0"},
+    tags={**startable_tags("check"), **RULES_LANE, "dagster/max_retries": "0"},
 )
 
 defs = dg.Definitions(jobs=[job])

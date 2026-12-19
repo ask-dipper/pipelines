@@ -31,6 +31,7 @@ from analytics_client_config.run_tags import (
     CADENCES_ALLOWED,
     CALENDAR,
     DATASET,
+    JOB_ROLE,
     RUN_LANE,
     SCHEDULE_ROLE,
     STARTABLE,
@@ -80,12 +81,12 @@ CONNECTIONS = {
 # Startable jobs that no source's entry in client.yaml brings; the record
 # lists each source's own under ``startable_jobs.by_source``.
 SHARED_STARTABLE_JOBS = {
-    bigquery_estimate.JOB_NAME,
-    "google_sheets_tabs",
-    "raw_look",
-    "source_drop",
-    "source_history_trim",
-    "source_table_drop",
+    bigquery_estimate.JOB_NAME: "lookup",
+    sheet_tabs_defs.JOB_NAME: "lookup",
+    raw_look_defs.JOB_NAME: "lookup",
+    source_drop.JOB_NAME: "maintenance",
+    source_history_trim.JOB_NAME: "maintenance",
+    source_table_drop.JOB_NAME: "maintenance",
 }
 
 
@@ -160,22 +161,23 @@ def describe(loaded: dg.Definitions, name: str) -> Described:
     }
 
 
-def test_only_loads_the_lookups_and_source_drop_are_marked_startable(
+def test_every_startable_job_distinguishes_loads_from_lookups_and_maintenance(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Reconciliation marks and purges records, history loads need a
-    partition and the recovery trial is a development tool; none is marked.
-    ``raw_look`` and ``google_sheets_tabs`` only read, and ``source_drop``
-    refuses a source still on."""
+    """Only a source's own jobs should be offered as loads."""
     record = cast(
         dict[str, dict[str, dict[str, dict[str, object]]]],
         json.loads(SNAPSHOT.read_text()),
     )
     by_source = record["startable_jobs"]["by_source"]
     owned = {job for jobs in by_source.values() for job in jobs}
-    found = {general(name) for name in startable(load(monkeypatch, tmp_path))}
+    loaded = load(monkeypatch, tmp_path)
+    found = startable(loaded)
     assert all(job.endswith("_load") for job in owned)
-    assert found - owned == SHARED_STARTABLE_JOBS
+    assert {general(name) for name in found} == owned | SHARED_STARTABLE_JOBS.keys()
+    for name in found:
+        expected = "load" if general(name) in owned else SHARED_STARTABLE_JOBS[name]
+        assert loaded.resolve_job_def(name).tags.get(JOB_ROLE) == expected, name
 
 
 def test_a_startable_job_says_what_it_does_and_what_each_setting_means(
@@ -239,13 +241,7 @@ def client_pipes() -> dict[str, object]:
         "check_job": {
             "name": source_check.JOB_NAME,
             "tag": STARTABLE,
-            "settings": {
-                op: {
-                    field: {"type": found["type"], "required": found["required"]}
-                    for field, found in fields.items()
-                }
-                for op, fields in settings.items()
-            },
+            "settings": typed(settings),
             "dataset": pipe_check.dataset_name("<pipe>"),
             "max_rows_per_resource": pipe_check.MAX_ROWS,
             "max_seconds": pipe_check.MAX_SECONDS,
@@ -330,16 +326,23 @@ def drop_jobs() -> dict[str, object]:
 
 
 @pytest.mark.parametrize(
-    ("build", "name"),
+    ("build", "name", "role"),
     [
-        (source_check.build_definitions, source_check.JOB_NAME),
-        (source_check_drop.build_definitions, source_check_drop.JOB_NAME),
+        (source_check.build_definitions, source_check.JOB_NAME, "check"),
+        (
+            source_check_drop.build_definitions,
+            source_check_drop.JOB_NAME,
+            "maintenance",
+        ),
     ],
 )
 def test_a_client_repository_job_says_what_it_does_and_what_each_setting_means(
-    build: Callable[[Mapping[str, str]], dg.Definitions], name: str
+    build: Callable[[Mapping[str, str]], dg.Definitions], name: str, role: str
 ) -> None:
-    described = describe(build({REPO_VARIABLE: "/srv/client"}), name)
+    loaded = build({REPO_VARIABLE: "/srv/client"})
+    assert startable(loaded) == {name}
+    assert loaded.resolve_job_def(name).tags.get(JOB_ROLE) == role
+    described = describe(loaded, name)
     assert str(described["description"] or "").strip()
     for fields in described["settings"].values():
         assert all(str(found["description"] or "").strip() for found in fields.values())
@@ -399,6 +402,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
         },
         "startable_jobs": {
             "tag": STARTABLE,
+            "role_tag": JOB_ROLE,
             "dataset_tag": DATASET,
             "by_source": jobs,
             "history": history(loaded),

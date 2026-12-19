@@ -21,6 +21,7 @@
     "tag": {
       "analytics/startable": "true"
     },
+    "role_tag": "analytics/job-role",
     "dataset_tag": "analytics/dataset",
     "by_source": {
       "bigquery": {
