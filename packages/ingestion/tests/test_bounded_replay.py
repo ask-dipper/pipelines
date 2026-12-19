@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import dagster as dg
 import pytest
+from analytics_client_config.run_tags import READ_FROM
 from dlt.common.storages.load_storage import LoadStorage
 from dlt.pipeline.exceptions import PipelineStepFailed
 
@@ -62,7 +63,7 @@ def test_daily_progress_and_a_widening_retry() -> None:
             incremental.held_back_windowed(instance, {KEYS[-1]: False}, DAY, LATER)
             == earliest
         )
-        tags[incremental.READ_FROM] = (earliest - incremental.OVERLAP).isoformat()
+        tags[READ_FROM] = (earliest - incremental.OVERLAP).isoformat()
         assert partitioned.run_window(
             cast(dg.AssetExecutionContext, context), LATER
         ) == (earliest - incremental.OVERLAP, LATER)

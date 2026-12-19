@@ -92,7 +92,7 @@ from zoneinfo import ZoneInfo
 
 import dagster as dg
 from analytics_client_config import raw_dataset_name, raw_target_name
-from analytics_client_config.run_tags import API_BUDGET
+from analytics_client_config.run_tags import API_BUDGET, READ_FROM
 
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.kit import coverage, incremental, windowed
@@ -256,7 +256,7 @@ def run_window(
     on when an incremental refresh names it."""
     partitions = context.partition_time_window
     start = partitions.start.astimezone(UTC)
-    if (resumed := context.run.tags.get(incremental.READ_FROM)) is not None:
+    if (resumed := context.run.tags.get(READ_FROM)) is not None:
         start = max(start, datetime.fromisoformat(resumed))
     return start, min(partitions.end.astimezone(UTC), started)
 

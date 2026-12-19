@@ -12,9 +12,9 @@ from zoneinfo import ZoneInfo
 import dagster as dg
 import pytest
 from analytics_client_config import Refresh
+from analytics_client_config.run_tags import READ_FROM
 
 from analytics_ingestion.kit.dagster import BACKGROUND_PRIORITY
-from analytics_ingestion.kit.incremental import READ_FROM
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import Table, WindowedSource

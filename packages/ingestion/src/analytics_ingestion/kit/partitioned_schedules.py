@@ -9,6 +9,7 @@ from datetime import UTC, timedelta
 
 import dagster as dg
 from analytics_client_config import TIMED, Refresh
+from analytics_client_config.run_tags import READ_FROM
 from dagster._core.definitions.unresolved_asset_job_definition import (
     UnresolvedAssetJobDefinition,
 )
@@ -28,7 +29,7 @@ from analytics_ingestion.kit.dagster import (
     refresh_schedule,
     tick,
 )
-from analytics_ingestion.kit.incremental import READ_FROM, read_on_from
+from analytics_ingestion.kit.incremental import read_on_from
 from analytics_ingestion.kit.plan import Plan, table_keys, windowed_keys
 from analytics_ingestion.kit.recovery import TickDays
 from analytics_ingestion.kit.schedule_descriptions import (
