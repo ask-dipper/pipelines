@@ -45,8 +45,8 @@ from analytics_client_config.run_tags import (
     AFTER_LOADS,
     DBT_PROJECT,
     LOADS_RAW,
-    STARTABLE,
     WORK_LANE,
+    startable_tags,
 )
 
 # Dagster's implicit asset job and backfills are internal to Dagster.
@@ -417,7 +417,7 @@ def build_definitions(build_after_loads: bool) -> dg.Definitions:
         ),
         executor_def=dg.in_process_executor,
         tags={
-            **STARTABLE,
+            **startable_tags("build"),
             **WORK_LANE,
             **DBT_PROJECT,
             "dagster/max_runtime": str(int(MAX_RUNTIME.total_seconds())),

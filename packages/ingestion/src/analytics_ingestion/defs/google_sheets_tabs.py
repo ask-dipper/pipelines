@@ -16,7 +16,7 @@ import re
 from dataclasses import asdict
 
 import dagster as dg
-from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
+from analytics_client_config.run_tags import CHECK_LANE, startable_tags
 from google.auth.exceptions import GoogleAuthError
 from pydantic import Field
 
@@ -98,7 +98,7 @@ job = dg.JobDefinition(
     ),
     executor_def=dg.in_process_executor,
     tags={
-        **STARTABLE,
+        **startable_tags("lookup"),
         **CHECK_LANE,
         "dagster/max_retries": "0",
         "dagster/max_runtime": str(MAX_SECONDS),

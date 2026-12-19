@@ -16,7 +16,7 @@ from collections.abc import Mapping
 import dagster as dg
 from analytics_client_config.pipe_repository import REPO_VARIABLE
 from analytics_client_config.pipes import NAME
-from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
+from analytics_client_config.run_tags import CHECK_LANE, startable_tags
 from pydantic import Field
 
 from analytics_ingestion.client_pipes.check import dataset_name, drop_check
@@ -94,7 +94,7 @@ job = dg.JobDefinition(
     ),
     executor_def=dg.in_process_executor,
     tags={
-        **STARTABLE,
+        **startable_tags("maintenance"),
         **CHECK_LANE,
         "dagster/max_retries": "0",
         "dagster/max_runtime": str(MAX_SECONDS),

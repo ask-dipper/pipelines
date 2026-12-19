@@ -4,7 +4,7 @@ import os
 from datetime import datetime
 
 import dagster as dg
-from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
+from analytics_client_config.run_tags import CHECK_LANE, startable_tags
 from dlt.extract.exceptions import ResourceExtractionError
 from google.auth.exceptions import GoogleAuthError
 from google.cloud.exceptions import GoogleCloudError
@@ -58,7 +58,7 @@ job = dg.JobDefinition(
     "deletion scan with dry runs. Does not load rows or change schedules.",
     executor_def=dg.in_process_executor,
     tags={
-        **STARTABLE,
+        **startable_tags("lookup"),
         **CHECK_LANE,
         "dagster/max_retries": "0",
         "dagster/max_runtime": str(MAX_SECONDS),

@@ -6,6 +6,7 @@ from typing import cast
 
 import pytest
 from analytics_client_config import parse
+from analytics_client_config.run_tags import JOB_ROLE, STARTABLE
 
 from analytics_ingestion.backup.store import Disk
 from analytics_ingestion.defs.lake_relocation import Approval, build_definitions
@@ -49,7 +50,8 @@ def test_only_configured_ducklake_clients_offer_the_confirmed_jobs() -> None:
     defs = build_definitions(config, env)
     for key in ("move_job", "rollback_job"):
         job = defs.resolve_job_def(contract[key])
-        assert job.tags["analytics/startable"] == "true"
+        assert STARTABLE.items() <= job.tags.items()
+        assert job.tags.get(JOB_ROLE) == "maintenance"
         assert Approval.model_fields[contract["confirmation_setting"]].is_required()
         # The tag promises a description and described run settings, and
         # the shared contract test loads a client without a move bucket.

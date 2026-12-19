@@ -21,11 +21,7 @@ from collections.abc import Mapping
 import dagster as dg
 from analytics_client_config import ClientConfig, load
 from analytics_client_config.pipe_repository import PipeFileError
-from analytics_client_config.run_tags import (
-    DBT_PROJECT,
-    STARTABLE,
-    WORK_LANE,
-)
+from analytics_client_config.run_tags import DBT_PROJECT, WORK_LANE, startable_tags
 from pydantic import Field
 
 from analytics_ingestion import source_data
@@ -186,7 +182,7 @@ job = dg.JobDefinition(
     ),
     executor_def=dg.in_process_executor,
     tags={
-        **STARTABLE,
+        **startable_tags("maintenance"),
         **WORK_LANE,
         # Serialize with builds and other drops until all deletion is complete.
         **DBT_PROJECT,

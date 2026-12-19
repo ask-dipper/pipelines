@@ -39,10 +39,10 @@ from analytics_client_config.run_tags import (
     LOADS_RAW,
     REFRESH_ROLE,
     SCHEDULE_ROLE,
-    STARTABLE,
     TIME_SETTING,
     WEEKLY_AUDIT_ROLE,
     WORK_LANE,
+    startable_tags,
 )
 from dagster._core.definitions.run_request import InstigatorType
 from dagster._core.definitions.unresolved_asset_job_definition import (
@@ -165,7 +165,7 @@ def load_job(
         name=name,
         selection=assets,
         description=description,
-        tags={**tags, **STARTABLE, **LOADS_RAW},
+        tags={**tags, **startable_tags("load"), **LOADS_RAW},
         executor_def=dg.in_process_executor,
     )
 

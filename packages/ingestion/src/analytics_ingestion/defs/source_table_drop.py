@@ -29,7 +29,7 @@ from analytics_client_config import (
     raw_target_name,
     renames_for_source,
 )
-from analytics_client_config.run_tags import STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import WORK_LANE, startable_tags
 from pydantic import Field
 
 from analytics_ingestion.kit.dagster import hold
@@ -188,7 +188,7 @@ job = dg.JobDefinition(
     ),
     executor_def=dg.in_process_executor,
     tags={
-        **STARTABLE,
+        **startable_tags("maintenance"),
         **WORK_LANE,
         "dagster/max_retries": "0",
         "dagster/max_runtime": str(MAX_SECONDS),

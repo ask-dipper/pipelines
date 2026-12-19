@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 from typing import cast
 
-from analytics_client_config.run_tags import RUN_LANE, STARTABLE
+from analytics_client_config.run_tags import JOB_ROLE, RUN_LANE, STARTABLE
 from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
@@ -67,6 +67,21 @@ def jobs() -> dict[str, dict[str, dict[str, dict[str, object]]]]:
         ops = {node.name: settings(node) for node in job.all_node_defs}
         found[job.name] = {op: fields for op, fields in ops.items() if fields}
     return dict(sorted(found.items()))
+
+
+def test_only_the_project_build_is_offered_as_a_build() -> None:
+    assert {
+        job.name: job.tags.get(JOB_ROLE)
+        for job in defs().resolve_all_job_defs()
+        if STARTABLE.items() <= job.tags.items()
+    } == {
+        "dbt_build": "build",
+        "dbt_check": "check",
+        "dbt_rules": "check",
+        "dbt_history_trim_check": "check",
+        "dbt_check_drop": "maintenance",
+        "dbt_model_drop": "maintenance",
+    }
 
 
 def test_the_jobs_record_matches_the_code() -> None:

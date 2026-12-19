@@ -44,7 +44,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import dagster as dg
-from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
+from analytics_client_config.run_tags import CHECK_LANE, startable_tags
 from pydantic import Field
 
 from analytics_transformations.client_project import client_project
@@ -334,7 +334,7 @@ job = dg.JobDefinition(
         "client repository mounted."
     ),
     executor_def=dg.in_process_executor,
-    tags={**STARTABLE, **CHECK_LANE, "dagster/max_retries": "0"},
+    tags={**startable_tags("check"), **CHECK_LANE, "dagster/max_retries": "0"},
 )
 
 defs = dg.Definitions(jobs=[job])

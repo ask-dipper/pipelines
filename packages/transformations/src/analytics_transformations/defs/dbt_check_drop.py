@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import dagster as dg
-from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
+from analytics_client_config.run_tags import CHECK_LANE, startable_tags
 from pydantic import Field
 
 from analytics_transformations.client_project import ProjectError, client_project
@@ -100,7 +100,7 @@ job = dg.JobDefinition(
         "it finds nothing to drop and says so."
     ),
     executor_def=dg.in_process_executor,
-    tags={**STARTABLE, **CHECK_LANE, "dagster/max_retries": "0"},
+    tags={**startable_tags("maintenance"), **CHECK_LANE, "dagster/max_retries": "0"},
 )
 
 defs = dg.Definitions(jobs=[job])

@@ -10,6 +10,8 @@ from analytics_client_config.pipe_repository import PipeFileError
 from analytics_client_config.run_tags import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
+    JOB_ROLE,
+    STARTABLE,
     TIME_SETTING,
 )
 from dulwich import porcelain
@@ -223,7 +225,9 @@ def test_each_listed_pipe_gets_a_startable_job_that_never_overlaps_itself(
 
     jobs = {job.name: job.tags or {} for job in loaded.jobs or []}
     assert set(jobs) == {"pipe_helpdesk_load", "pipe_wiki_load"}
-    assert jobs["pipe_helpdesk_load"]["analytics/startable"] == "true"
+    for tags in jobs.values():
+        assert STARTABLE.items() <= tags.items()
+        assert tags.get(JOB_ROLE) == "load"
     assert jobs["pipe_helpdesk_load"]["analytics/exclusive-resource"] == "pipe-helpdesk"
     assert jobs["pipe_wiki_load"]["analytics/exclusive-resource"] == "pipe-wiki"
 

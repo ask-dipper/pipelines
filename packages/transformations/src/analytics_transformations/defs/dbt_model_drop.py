@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import dagster as dg
-from analytics_client_config.run_tags import DBT_PROJECT, STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import DBT_PROJECT, WORK_LANE, startable_tags
 from pydantic import Field
 
 from analytics_transformations.client_project import ProjectError, client_project
@@ -145,7 +145,12 @@ job = dg.JobDefinition(
         "runs during a build. Run again, it finds nothing to drop and says so."
     ),
     executor_def=dg.in_process_executor,
-    tags={**STARTABLE, **WORK_LANE, **DBT_PROJECT, "dagster/max_retries": "0"},
+    tags={
+        **startable_tags("maintenance"),
+        **WORK_LANE,
+        **DBT_PROJECT,
+        "dagster/max_retries": "0",
+    },
 )
 
 defs = dg.Definitions(jobs=[job])

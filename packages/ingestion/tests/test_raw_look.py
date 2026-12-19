@@ -3,7 +3,7 @@ from pathlib import Path
 import dagster as dg
 import dlt
 import pytest
-from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
+from analytics_client_config.run_tags import CHECK_LANE, STARTABLE, startable_tags
 from dlt.destinations.impl.duckdb.factory import duckdb
 
 from analytics_ingestion.defs.raw_look import job, loaded_datasets, refusal
@@ -108,9 +108,13 @@ def _nothing() -> None:
 def _repository() -> dg.RepositoryDefinition:
     load = dg.JobDefinition(
         graph_def=dg.GraphDefinition(name="helpdesk_load", node_defs=[_nothing]),
-        tags={**STARTABLE, **dataset_tag("RAW_Helpdesk")},
+        tags={**startable_tags("load"), **dataset_tag("RAW_Helpdesk")},
     )
-    return dg.Definitions(jobs=[job, load]).get_repository_def()
+    maintenance = dg.JobDefinition(
+        graph_def=dg.GraphDefinition(name="compact", node_defs=[_nothing]),
+        tags={**startable_tags("maintenance"), **dataset_tag("marts")},
+    )
+    return dg.Definitions(jobs=[job, load, maintenance]).get_repository_def()
 
 
 def test_the_job_reads_only_a_dataset_a_load_writes() -> None:

@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import dagster as dg
 from analytics_client_config import raw_target_name
-from analytics_client_config.run_tags import STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import WORK_LANE, startable_tags
 from dagster._core.execution.backfill import BulkActionsFilter, BulkActionStatus
 from dlt.destinations.exceptions import DatabaseException
 from dulwich.errors import NotGitRepository
@@ -270,7 +270,7 @@ job = dg.JobDefinition(
     description="Preview or apply a reviewed cutoff to one source's history.",
     executor_def=dg.in_process_executor,
     tags={
-        **STARTABLE,
+        **startable_tags("maintenance"),
         **WORK_LANE,
         "dagster/max_runtime": "3600",
         "dagster/max_retries": "0",
