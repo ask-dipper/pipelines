@@ -84,8 +84,8 @@ ROOT_SETTINGS = (
     "pipes",
 )
 
-Warehouse = Literal["ducklake", "snowflake"]
-WAREHOUSES: tuple[Warehouse, ...] = ("ducklake", "snowflake")
+Warehouse = Literal["ducklake", "motherduck", "snowflake"]
+WAREHOUSES: tuple[Warehouse, ...] = ("ducklake", "motherduck", "snowflake")
 
 _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 
@@ -154,7 +154,8 @@ class ClientConfig:
     sources: Sources
     alerts: Alerts
     dbt: Dbt
-    # How long a DuckLake keeps its history; None on Snowflake (ADR 0078).
+    # How long a DuckLake keeps its history; None on MotherDuck and Snowflake
+    # (ADR 0078, ADR 0096).
     ducklake: DuckLakeSettings | None
     # The client's own pipes that load on their own, by name (ADR 0050).
     pipes: Mapping[str, Pipe]

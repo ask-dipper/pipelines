@@ -1,5 +1,5 @@
 # The Dagster instance for
-# DuckLake and Snowflake targets.
+# DuckLake, MotherDuck and Snowflake targets.
 # scripts/dagster_instances.py builds it from deploy/dagster/instance.yaml,
 # where every instance's settings are written once: edit that file, then run
 # the script with --write. Compose picks an instance through DAGSTER_HOME

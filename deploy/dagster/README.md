@@ -16,7 +16,7 @@ limits. `instance.yaml` holds the settings once and
 the repository check fails when they differ ([ADR 0060](../../docs/adrs/0060-check-a-drafts-rules-beside-any-run.md)).
 `instances/duckdb/` admits one run that opens the warehouse at a time, because
 a DuckDB target's runs share a working file. `instances/concurrent-writers/`,
-for DuckLake and Snowflake, admits four, so loads of different sources, a
+for DuckLake, MotherDuck and Snowflake, admits four, so loads of different sources, a
 build and a check of a draft run together
 ([ADR 0057](../../docs/adrs/0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md),
 [ADR 0059](../../docs/adrs/0059-run-ducklake-loads-together.md)). Both admit

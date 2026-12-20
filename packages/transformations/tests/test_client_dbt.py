@@ -39,7 +39,7 @@ def test_no_enabled_sources_is_an_empty_list(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("environment", ["local", "ci"])
-@pytest.mark.parametrize("warehouse", ["ducklake", "snowflake"])
+@pytest.mark.parametrize("warehouse", ["ducklake", "motherduck", "snowflake"])
 def test_local_environments_use_local_duckdb_files(
     tmp_path: Path, environment: str, warehouse: str
 ) -> None:
@@ -47,6 +47,7 @@ def test_local_environments_use_local_duckdb_files(
     env = dbt_env({"ANALYTICS_ENVIRONMENT": environment, **client})
     assert env["DBT_TARGET"] == "local"
     assert "PGPASSWORD" not in env
+    assert "MOTHERDUCK_TOKEN" not in env
 
 
 @pytest.mark.parametrize("environment", ["development", "production"])
@@ -116,6 +117,56 @@ def test_ducklake_password_path_must_be_absolute(
     with pytest.raises(
         ConfigError, match="DUCKLAKE_CATALOG_PASSWORD_PATH must be an absolute"
     ):
+        _ = dbt_env(env)
+
+
+@pytest.mark.parametrize("environment", ["development", "production"])
+def test_remote_environments_read_the_motherduck_token_file(
+    tmp_path: Path, environment: str
+) -> None:
+    token = tmp_path / "motherduck_token"
+    _ = token.write_text("md-secret\n")
+    env = dbt_env(
+        {
+            "ANALYTICS_ENVIRONMENT": environment,
+            "MOTHERDUCK_TOKEN_PATH": str(token),
+            **write_client(tmp_path, warehouse="motherduck"),
+        }
+    )
+    assert env["DBT_TARGET"] == "motherduck"
+    assert env["MOTHERDUCK_TOKEN"] == "md-secret"
+    assert "PGPASSWORD" not in env
+
+
+@pytest.mark.parametrize(
+    ("contents", "message"),
+    [
+        (None, "MOTHERDUCK_TOKEN_PATH: .* must be readable"),
+        ("  \n", "MOTHERDUCK_TOKEN_PATH: .* is empty"),
+    ],
+)
+def test_motherduck_token_file_must_hold_a_token(
+    tmp_path: Path, contents: str | None, message: str
+) -> None:
+    token = tmp_path / "motherduck_token"
+    if contents is not None:
+        _ = token.write_text(contents)
+    env = {
+        "ANALYTICS_ENVIRONMENT": "production",
+        "MOTHERDUCK_TOKEN_PATH": str(token),
+        **write_client(tmp_path, warehouse="motherduck"),
+    }
+    with pytest.raises(ConfigError, match=message):
+        _ = dbt_env(env)
+
+
+def test_motherduck_token_path_must_be_absolute(tmp_path: Path) -> None:
+    env = {
+        "ANALYTICS_ENVIRONMENT": "development",
+        "MOTHERDUCK_TOKEN_PATH": "relative/token",
+        **write_client(tmp_path, warehouse="motherduck"),
+    }
+    with pytest.raises(ConfigError, match="MOTHERDUCK_TOKEN_PATH must be an absolute"):
         _ = dbt_env(env)
 
 

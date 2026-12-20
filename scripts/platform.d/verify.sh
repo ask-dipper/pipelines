@@ -129,6 +129,37 @@ PYTHON
 verify_snowflake_rc=$?
 rm -r "$verify_snowflake"
 [ "$verify_snowflake_rc" -eq 0 ] || exit "$verify_snowflake_rc"
+# And for a MotherDuck client.
+verify_motherduck=$(mktemp -d)
+printf 'version: 1\nclient: config-check\nwarehouse: motherduck\n' > "$verify_motherduck/client.yaml"
+CLIENT_DIR=$verify_motherduck \
+    ANALYTICS_ENV_FILE=deploy/compose/.env.development.example \
+    DAGSTER_POSTGRES_PASSWORD=config-check \
+    SOURCE_SETTINGS_HOST_DIR=/nonexistent/sources \
+    CLIENT_REPO_HOST_DIR=/nonexistent/client-repo \
+    MOTHERDUCK_DATABASE=config_check \
+    MOTHERDUCK_TOKEN_HOST_PATH=/nonexistent/motherduck-token \
+    ./scripts/platform development compose --profile toolkit config --format json > "$verify_motherduck/config.json" && \
+    python3 - "$verify_motherduck/config.json" <<'PYTHON'
+import json
+import sys
+
+with open(sys.argv[1]) as file:
+    services = json.load(file)["services"]
+for name in ("ingestion", "transformations"):
+    env = services[name]["environment"]
+    context = json.loads(env["DAGSTER_CONTAINER_CONTEXT"])["docker"]
+    assert "MOTHERDUCK_DATABASE=config_check" in context["env_vars"]
+    assert "MOTHERDUCK_TOKEN_PATH=/run/secrets/motherduck_token" in context["env_vars"]
+    assert "/nonexistent/motherduck-token:/run/secrets/motherduck_token:ro" in context["container_kwargs"]["volumes"]
+    assert not any(key.startswith(("DUCKLAKE_", "SNOWFLAKE_")) for key in env)
+    assert not any("ducklake" in value for value in context["container_kwargs"]["volumes"])
+for name in ("webserver", "daemon"):
+    assert services[name]["environment"]["DAGSTER_HOME"] == "/opt/dagster/instances/concurrent-writers"
+PYTHON
+verify_motherduck_rc=$?
+rm -r "$verify_motherduck"
+[ "$verify_motherduck_rc" -eq 0 ] || exit "$verify_motherduck_rc"
 # Integration does not make unrelated packages relevant. With no base, in CI,
 # this still runs every package and every dbt test.
 [ -n "$verify_stack_only" ] || ./scripts/platform ci check "$@" || exit $?

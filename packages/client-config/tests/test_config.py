@@ -352,7 +352,7 @@ def test_invalid_settings_name_the_field(extra: str, message: str) -> None:
     [
         (MINIMAL.replace("version: 1", "version: 2"), r"version must be 1"),
         (MINIMAL.replace("America/New_York", "Mars/Base"), r"IANA time zone"),
-        (MINIMAL.replace("ducklake", "motherduck"), r"warehouse must be one of"),
+        (MINIMAL.replace("ducklake", "bigquery"), r"warehouse must be one of"),
         (MINIMAL.replace("sample-brand", "Sample Brand"), r"client must match"),
         ("- a\n- list\n", r"client\.yaml: file must be a mapping"),
         ("key: [unclosed\n", r"not valid YAML"),

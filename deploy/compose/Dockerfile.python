@@ -39,7 +39,7 @@ folder.mkdir()
 if find_spec('duckdb'):
     import duckdb
     with duckdb.connect(config={'extension_directory': str(folder)}) as conn:
-        for name in ('ducklake', 'postgres', 'httpfs'):
+        for name in ('ducklake', 'postgres', 'httpfs', 'motherduck'):
             conn.install_extension(name)
         conn.execute('INSTALL cache_httpfs FROM community')
         # The community repository publishes per DuckDB version and platform,

@@ -43,6 +43,17 @@ analytics:
           options:
             data_path: "{{ env_var('DUCKLAKE_DATA_PATH', '') }}"
             metadata_schema: lake
+    # A DuckLake database on MotherDuck's storage and compute (ADR 0096).
+    # DuckDB's MotherDuck extension reads the token from MOTHERDUCK_TOKEN,
+    # which analytics-dbt sets, so it never appears in the path. One
+    # account's connections share MotherDuck's compute, which orders their
+    # commits, so the lake target's retry settings have no place here.
+    motherduck:
+      type: duckdb
+      path: "md:{{ env_var('MOTHERDUCK_DATABASE', '') }}"
+      is_ducklake: true
+      schema: main
+      threads: 1
     snowflake:
       type: snowflake
       account: "{{ env_var('SNOWFLAKE_ACCOUNT', '') }}"
