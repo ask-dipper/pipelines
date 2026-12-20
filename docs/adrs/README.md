@@ -106,6 +106,7 @@ rules for implementing those choices.
 | 0093 | [Check only affected data after loads](0093-check-only-affected-data-after-loads.md) | Accepted |
 | 0094 | [Reuse DuckLake Parquet blocks between dbt runs](0094-reuse-ducklake-parquet-blocks-between-dbt-runs.md) | Accepted; extended by 0095 |
 | 0095 | [Share DuckLake blocks between loads and builds](0095-share-ducklake-blocks-between-loads-and-builds.md) | Accepted |
+| 0096 | [Add MotherDuck as a serving warehouse](0096-add-motherduck-as-a-serving-warehouse.md) | Proposed for Pipelines #487 |
 
 ## Convention
 
