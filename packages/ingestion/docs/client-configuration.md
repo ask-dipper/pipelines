@@ -294,6 +294,7 @@ differ by environment or hold secrets:
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | Folder of settings files such as `shopify.json` or `bigquery_<connection>.json` (default `/run/secrets/sources`) |
 | `SLACK_WEBHOOK_PATH` | File holding the Slack incoming-webhook URL. Required when `alerts.slack` is set; not read otherwise |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | The DuckLake's Postgres catalog, the file holding the catalog password, and the absolute directory or canonical `s3://bucket/prefix/` for its Parquet files (a bucket also needs the mounted writer JSON at `DUCKLAKE_S3_SETTINGS_PATH`), when `warehouse: ducklake` |
+| `MOTHERDUCK_DATABASE`, `MOTHERDUCK_TOKEN_PATH` | The DuckLake database on MotherDuck and the file holding its access token, when `warehouse: motherduck` ([ADR 0096](../../../docs/adrs/0096-add-motherduck-as-a-serving-warehouse.md)). The token reaches DuckDB as `MOTHERDUCK_TOKEN`, never in the connection string |
 | `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path, when `warehouse: snowflake` |
 
 The webhook URL is a secret, so it lives in a mounted file rather than an
