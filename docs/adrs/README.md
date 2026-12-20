@@ -48,7 +48,7 @@ rules for implementing those choices.
 | 0035 | [Send data to operational tools with dlt](0035-send-data-to-operational-tools-with-dlt.md) | Accepted |
 | 0036 | [Upgrade clients one at a time on pinned toolkit versions](0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md) | Accepted; extended by 0066 and 0073; release flow amended by 0082 |
 | 0037 | [Build marts in place in the serving warehouse](0037-build-marts-in-place-in-the-serving-warehouse.md) | Accepted; scheduling amended by 0044 and 0064; amended by 0079 |
-| 0038 | [Serve each client from DuckLake or Snowflake](0038-serve-each-client-from-ducklake-or-snowflake.md) | Accepted; extended by 0078 |
+| 0038 | [Serve each client from DuckLake or Snowflake](0038-serve-each-client-from-ducklake-or-snowflake.md) | Accepted; extended by 0078; amended by 0096 |
 | 0039 | [Focus the toolkit on source pipelines](0039-focus-the-toolkit-on-source-pipelines.md) | Accepted; narrowed by 0049 |
 | 0040 | [Schedule sources by lane](0040-schedule-sources-by-lane.md) | Accepted; extended by 0063 and 0077 |
 | 0041 | [Publish source coverage from ingestion](0041-publish-source-coverage-from-ingestion.md) | Accepted; amended by 0061 |
@@ -106,6 +106,7 @@ rules for implementing those choices.
 | 0093 | [Check only affected data after loads](0093-check-only-affected-data-after-loads.md) | Accepted |
 | 0094 | [Reuse DuckLake Parquet blocks between dbt runs](0094-reuse-ducklake-parquet-blocks-between-dbt-runs.md) | Accepted; extended by 0095 |
 | 0095 | [Share DuckLake blocks between loads and builds](0095-share-ducklake-blocks-between-loads-and-builds.md) | Accepted |
+| 0096 | [Add MotherDuck as a serving warehouse](0096-add-motherduck-as-a-serving-warehouse.md) | Accepted |
 
 ## Convention
 

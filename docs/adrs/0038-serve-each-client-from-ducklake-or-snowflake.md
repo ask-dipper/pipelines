@@ -5,6 +5,8 @@ Date: 2026-11-12
 ## Status
 
 Accepted by the owner on 2026-11-12.
+Amended by [0096](0096-add-motherduck-as-a-serving-warehouse.md), which adds
+MotherDuck back as a third serving warehouse.
 Supersedes [0031](0031-serve-each-client-from-motherduck-or-snowflake.md).
 Keeps 0031's target isolation rules and its replacement of the Snowflake
 serving target in [0028](0028-develop-locally-before-shared-snowflake-release.md).
