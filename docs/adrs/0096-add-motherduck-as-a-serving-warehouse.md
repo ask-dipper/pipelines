@@ -141,3 +141,29 @@ brand's own bucket, or a DuckDB client that commits to the catalog itself.
   Compose overlay now accept `motherduck`. The live check under Decision has
   not run, so nothing has loaded or built against a real MotherDuck database.
   A history trim is refused on MotherDuck until that check covers it.
+
+## Addendum, 2026-12-19: live check
+
+The owner ran a live check of the first build (commit `824cd92`) from an
+operator workstation against a trial MotherDuck account, on a DuckLake
+database on MotherDuck's storage. It used the toolkit's own code outside the
+containers: `kit.runtime.target` with dlt's `motherduck` destination, and
+`analytics-dbt` with the toolkit's profile.
+
+| Check | Result |
+| --- | --- |
+| dlt merge loads, three sources at once, six overlapping rounds each | 19 of 19 passed; 25 s for the concurrent phase |
+| Merge replaced rows instead of duplicating | 45,000 unique orders per source, as expected |
+| A column added mid-history, nested rows and appends | Passed |
+| `analytics-dbt build` beside the loads (view, table, incremental, tests) | 4 of 4 passed |
+| Snapshots | 176 created |
+
+So dlt's `motherduck` destination and dbt-duckdb work on a DuckLake-type
+database, and loads and builds from separate processes commit together.
+
+Still open from the Decision's acceptance list: a real source's load and
+history load, the Compose stack with its run containers, and a read with a
+read scaling token. The check's time travel read failed on its own query,
+which put a subquery inside `AT`; time travel is untested. Snapshot retention
+stays open.
+

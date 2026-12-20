@@ -20,8 +20,8 @@ first whether an upgrade needs any step.
   `MOTHERDUCK_DATABASE` and `MOTHERDUCK_TOKEN_HOST_PATH` in the env file.
   Loads and dbt builds run four at once, as on DuckLake and Snowflake. The
   lake's backup, relocation, compaction and maintenance jobs are not defined
-  on a MotherDuck client, and a history trim is refused. Not yet run against
-  a real MotherDuck database. `contract.json` lists the new value under
+  on a MotherDuck client, and a history trim is refused. Checked live with
+  synthetic loads and builds; no real source has loaded this way yet. `contract.json` lists the new value under
   `client_yaml.warehouses`. Upgrade step: none.
 
 ## 7.3.0
