@@ -86,23 +86,6 @@ read is one BigQuery query with the query cache off. A keys read projects only
 the key columns but scans all dates. See [choosing a merge key](../sql-keys.md)
 before enabling merge or pruning.
 
-## Read estimates
-
-Start `bigquery_estimate`, op `estimate`, with a configured `connection`,
-`table` and offset-bearing ISO 8601 instants `start` (inclusive) and `end`
-(exclusive). It submits only dry runs using the same account, location,
-billing project, reflected columns and bound parameters. It estimates **one**
-requested window, not all the separate queries of a history load. Shortening the
-window may not reduce a scan, especially for a view.
-A full read ignores the window but still requires valid input bounds.
-
-The `estimate` JSON output names the connection and table, `read` (window or
-snapshot), effective `start`, `end` and `time_zone`, and
-separate `data` and `keys` scans. Snapshot bounds are null. Each scan
-has `bytes` and `accuracy` (PRECISE, UPPER_BOUND, LOWER_BOUND or UNKNOWN);
-missing figures are null, not zero. A null `keys` means no deletion scan.
-A dry run is not an invoice or permission to start a load.
-
 ## Reference Dagster consumer
 
 `defs/sources.py` wires each connection from `bigquery/source_declaration.py`

@@ -45,17 +45,16 @@ from analytics_ingestion.client_pipes import failure as pipe_failure
 from analytics_ingestion.client_pipes import load as pipe_load
 from analytics_ingestion.client_pipes.code_rules import ALLOWED_IMPORTS
 from analytics_ingestion.client_pipes.code_run import Limits
+from analytics_ingestion.defs import client_pipes as pipe_defs
+from analytics_ingestion.defs import google_sheets_tabs as sheet_tabs_defs
+from analytics_ingestion.defs import raw_look as raw_look_defs
 from analytics_ingestion.defs import (
-    bigquery_estimate,
     source_check,
     source_check_drop,
     source_drop,
     source_history_trim,
     source_table_drop,
 )
-from analytics_ingestion.defs import client_pipes as pipe_defs
-from analytics_ingestion.defs import google_sheets_tabs as sheet_tabs_defs
-from analytics_ingestion.defs import raw_look as raw_look_defs
 from analytics_ingestion.kit import coverage, raw_look
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.kit.source_encryption import encryption_contract
@@ -81,7 +80,6 @@ CONNECTIONS = {
 # Startable jobs that no source's entry in client.yaml brings; the record
 # lists each source's own under ``startable_jobs.by_source``.
 SHARED_STARTABLE_JOBS = {
-    bigquery_estimate.JOB_NAME: "lookup",
     sheet_tabs_defs.JOB_NAME: "lookup",
     raw_look_defs.JOB_NAME: "lookup",
     source_drop.JOB_NAME: "maintenance",
@@ -417,16 +415,6 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
         "client_pipes": client_pipes(),
         "raw_look": raw_look_job(),
         "google_sheets_tabs": google_sheets_tabs_job(),
-        "bigquery_estimate": {
-            "name": bigquery_estimate.JOB_NAME,
-            "tag": STARTABLE,
-            "settings": typed(describe(loaded, bigquery_estimate.JOB_NAME)["settings"]),
-            "metadata": ["estimate"],
-            "estimate": list(bigquery_estimate.FIELDS),
-            "scan": ["bytes", "accuracy"],
-            "accuracy": list(bigquery_estimate.ACCURACY),
-            "max_seconds": bigquery_estimate.MAX_SECONDS,
-        },
         "drop_jobs": drop_jobs(),
         "secrets_folder": {
             "variable": SECRETS_ROOT_VARIABLE,

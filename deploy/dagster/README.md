@@ -32,7 +32,8 @@ the jobs.
 
 Every job but the diagnostic declares a lane, the `analytics/run-lane` run
 tag: `work` for warehouse changes such as loads, history trims, builds, docs,
-`source_drop`, `dbt_model_drop`, `lake_maintenance` and `lake_compaction`, `check` for `source_check`, `raw_look`, `google_sheets_tabs`, `bigquery_estimate`, `dbt_check` and
+`source_drop`, `dbt_model_drop`, `lake_maintenance` and `lake_compaction`, `check` for
+`source_check`, `raw_look`, `google_sheets_tabs`, `dbt_check` and
 the drops of their scratch (`source_check_drop`, `dbt_check_drop`), and
 `rules` for parse-only checks, including `dbt_rules` and `dbt_staging_owners`. The queued coordinator admits three work runs, one
 check and one rules check, so long loads never hold every place against a

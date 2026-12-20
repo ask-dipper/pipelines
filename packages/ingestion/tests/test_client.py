@@ -25,7 +25,6 @@ def test_only_listed_sources_register(
         monkeypatch.setenv(name, value)
     loaded = defs()
     assert {job.name for job in loaded.jobs or []} == {
-        "bigquery_estimate",
         "loop_returns_load",
         "raw_upgrade",
         "source_table_drop",
@@ -63,7 +62,6 @@ def test_no_listed_source_leaves_the_jobs_that_load_nothing(
     """Maintenance job definitions stay even without any configured source."""
     _ = write_client(monkeypatch, tmp_path)
     assert {job.name for job in defs().jobs or []} == {
-        "bigquery_estimate",
         "source_table_drop",
         "google_sheets_tabs",
         "raw_look",

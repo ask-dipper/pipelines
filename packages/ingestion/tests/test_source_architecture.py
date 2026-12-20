@@ -35,7 +35,6 @@ _INFRASTRUCTURE_PACKAGES = frozenset({"backup", "client_pipes", "defs", "kit"})
 # Named, read-only lookup jobs are not source loads (ADR 0068).
 _ALLOWED_CONNECTOR_IMPORTS = {
     "defs/google_sheets_tabs.py": {"google_sheets"},
-    "defs/bigquery_estimate.py": {"bigquery"},
 }
 _DATASET_ENV_PATTERN = re.compile(r"[A-Z0-9_]+_DATASET")
 # Sources whose Dagster definitions have custom orchestration beyond defs/sources.py.

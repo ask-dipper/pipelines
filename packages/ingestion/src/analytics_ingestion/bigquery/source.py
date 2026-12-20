@@ -44,7 +44,7 @@ def source(
 
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         engine, schema = connect(env, name, connection)
-        database = sql.Database(engine, schema, instant)
+        database = sql.Database(engine, schema, _instant)
         return sql.read_tables(database, tables, (start, end), time_zone)
 
     label = f"{SOURCE}.{name}"
@@ -62,7 +62,7 @@ def connect(
     return engine, f"{connection.project}.{connection.dataset}"
 
 
-def instant(sql_type: TypeEngineAny) -> TypeEngineAny:
+def _instant(sql_type: TypeEngineAny) -> TypeEngineAny:
     """BigQuery TIMESTAMP is an absolute instant; the driver reflects it naive."""
     if isinstance(sql_type, sa.TIMESTAMP):
         return sa.TIMESTAMP(timezone=True)
@@ -73,22 +73,13 @@ def engine_from_info(
     billing_project: str, location: str, info: dict[str, object]
 ) -> sa.Engine:
     """Never use generic Google credentials or an implicit billing project."""
-    return query_engine(client_from_info(billing_project, location, info))
-
-
-def client_from_info(
-    billing_project: str, location: str, info: dict[str, object]
-) -> bigquery.Client:
     credentials = service_account_credentials(info, SCOPE, "BigQuery")
-    return bigquery.Client(
+    client = bigquery.Client(
         project=billing_project,
         credentials=credentials,
         location=location,
         default_query_job_config=bigquery.QueryJobConfig(use_query_cache=False),
     )
-
-
-def query_engine(client: object) -> sa.Engine:
     # The BigQuery Storage client is not installed, so read through the REST
     # API rather than warn on every connection that it falls back to it.
     return sa.create_engine(
