@@ -4,7 +4,7 @@ Date: 2026-12-19
 
 ## Status
 
-Proposed for Pipelines #487. Amends
+Accepted by the owner on 2026-12-19 for Pipelines #487. Amends
 [0038](0038-serve-each-client-from-ducklake-or-snowflake.md), which removed
 MotherDuck from the toolkit: DuckLake stays the default and Snowflake stays.
 Nothing here is built.
