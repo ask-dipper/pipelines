@@ -1,67 +1,134 @@
-# Analytics platform
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/pipelines-dark.png">
+    <img src="docs/pipelines.png" width="232" alt="Pipelines">
+  </picture>
+</h1>
 
-A container-first analytics platform using dlt for ingestion, Dagster for
-orchestration, dbt Core for transformations and a client-chosen DuckLake or
-Snowflake warehouse. Single-user development and offline checks use local
-DuckDB files.
+<p align="center"><strong>Source connectors, raw loading and staging for direct-to-consumer brands.</strong></p>
 
-The repository includes source connectors (the
-[sources list](packages/ingestion/README.md#source-guides)), dbt staging
-models, a local Docker Compose stack and independent package checks. It ships
-local, CI and DuckLake development targets; running it on a shared host needs
-your own deployment.
+<p align="center">
+  Load Shopify, Klaviyo, Google Ads and more than 20 other tools into DuckLake or Snowflake.<br>
+  Built on dlt, Dagster and dbt Core, with one server and one warehouse per brand.
+</p>
 
-The platform is becoming a reusable toolkit for small D2C brands, with one VM
-and one DuckLake, MotherDuck or Snowflake warehouse per client. The [roadmap](ROADMAP.md)
-describes the phases. The current focus is raw data pipelines and their
-staging models: dlt loading with Dagster assets and schedules, proven on
-local DuckDB. Server deployment is paused, and the toolkit has no reporting
-layer.
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="packages/ingestion/docs/sources/">Browse the sources</a> ·
+  <a href="ROADMAP.md">Read the roadmap</a> ·
+  <a href="https://github.com/ask-dipper/dipper">Meet Dipper</a>
+</p>
+
+> [!WARNING]
+> **Public preview.** Pipelines is early software that changes quickly. Expect bugs, edge
+> cases and frequent breaking changes between releases, and read the
+> [changelog](CHANGELOG.md) before you upgrade. When something breaks or looks wrong,
+> please [open an issue](https://github.com/ask-dipper/pipelines/issues/new).
+
+## What Pipelines does
+
+- **Loads each source.** [dlt](https://dlthub.com) pulls raw data from each tool into your
+  warehouse, with history backfills and incremental updates.
+- **Cleans it into staging models.** dbt Core turns raw tables into staging tables with
+  consistent names and types. Your own models read staging, never raw tables.
+- **Schedules and runs the work.** Dagster runs each load on the schedule your client
+  settings name, in the brand's reporting time zone.
+- **Runs where you choose.** Each brand gets its own Docker server and its own DuckLake or
+  Snowflake warehouse. Local development and offline checks use DuckDB files.
+
+Pipelines stops at staging. It builds no metrics, dashboards or business marts
+([ADR 0039](docs/adrs/0039-focus-the-toolkit-on-source-pipelines.md)).
+
+## Sources
+
+| Area | Sources |
+| --- | --- |
+| Store | Shopify orders, customers, products, inventory, discounts, sessions, costs, gift cards, store credit, subscriptions and landing pages |
+| Marketing | Google Ads, Meta Ads, TikTok Ads, Klaviyo, Postscript, Impact Radius, Northbeam |
+| Analytics | Google Analytics 4, Google Search Console |
+| Customer experience | Gorgias, Okendo, Fairing, Loop Returns, Rivo, Roster |
+| Fulfillment | Extensiv, VeraCore |
+| Warehouses and files | BigQuery, Snowflake, Google Sheets |
+
+Each source has a guide in [`packages/ingestion/docs/sources/`](packages/ingestion/docs/sources/).
+`contract.json` lists every source name under `client_yaml.lanes`.
 
 ## Pipelines and Dipper
 
-This repository works on its own: a client can load, stage and build its dbt
-project with nothing else. [Dipper](https://github.com/ask-dipper/dipper) is
-the reporting layer built on top. It reads the staging tables, and drives a
-client's loads, schedules, custom pipes and dbt checks through this toolkit's
-Dagster. What Dipper relies on is written down:
+Pipelines works on its own: a brand can load, stage and build its dbt project with nothing
+else. [Dipper](https://github.com/ask-dipper/dipper) is the reporting layer built on top. It
+reads the staging tables and starts a brand's loads, schedules, custom pipes and dbt checks
+through this toolkit's Dagster. In Dipper, a person does all of that from chat or the app.
 
-- `contract.json` lists the staging models, the jobs that are safe to start by
-  hand, the jobs that delete data by name, the shape of each `client.yaml`
-  block and settings file, each source's connector (the outside tool it loads
-  from, such as Shopify), and where a client's own pipes live
+What Dipper relies on is written down, so either side can change safely:
+
+- `contract.json` lists the staging models, the jobs that are safe to start by hand, the jobs
+  that delete data by name, the shape of each `client.yaml` block and settings file, each
+  source's connector, and where a client's own pipes live
   ([ADR 0042](docs/adrs/0042-ship-a-contract-with-each-release.md),
   [ADR 0061](docs/adrs/0061-delete-data-through-named-jobs.md)).
   `python3 scripts/contract.py` keeps it equal to the code.
-- Job, schedule and run tags name what Dipper may start, each
-  [startable job's role](packages/ingestion/README.md#jobs-that-may-be-started-by-hand)
-  (`load`, [`build`](packages/transformations/README.md#where-a-run-reads-the-project),
-  `lookup`, `check` or `maintenance`), the dataset a load writes, a schedule's
-  cadence and time-of-day settings and a run's lane
+- Job, schedule and run tags name what Dipper may start, the dataset a load writes, a
+  schedule's cadence and time of day, and a run's lane
   ([ADR 0046](docs/adrs/0046-tag-the-schedules-client-yaml-times.md),
   [ADR 0063](docs/adrs/0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md),
   [ADR 0053](docs/adrs/0053-name-each-loads-dataset-on-its-job.md),
   [ADR 0060](docs/adrs/0060-check-a-drafts-rules-beside-any-run.md)).
 
-Dipper's own docs cover what a person does in Dipper; running this toolkit by
-hand is described here.
+Dipper's docs cover what a person does in Dipper. This repository covers running the
+toolkit by hand.
 
-- [Roadmap](ROADMAP.md)
-- [Architecture decisions](docs/adrs/README.md)
-- [Engineering standards](engineering-standards.md)
-- [Delivery policy](docs/delivery-policy.md) — outcomes, acceptance, focus, and tracking
-- [Shared terminology](GLOSSARY.md)
-- [Shopify order raw field contract](docs/specs/20261009-shopify-raw-ingestion.md)
+## Quickstart
 
-Accepted ADRs and engineering standards define the current direction.
+Install Python 3.10 or newer and Docker with Compose. Then, from a local copy of this repo:
 
-## Repository structure
+```sh
+./scripts/platform local check
+```
+
+This checks what your copy changes compared with `main`. It runs at low priority, and waits
+up to ten minutes while another check, Dagster run or dbt build is running on the machine.
+Set `HEAVY_CHECKS_FULL_SPEED=1` to run it right away at full speed
+([checks](deploy/compose/README.md)). Only CI runs every package with every dbt test.
+
+To start the local services and check that they come up:
+
+```sh
+./scripts/platform local up
+./scripts/platform local smoke
+```
+
+Dagster opens at [localhost:3000](http://localhost:3000). The smoke check waits for each
+Dagster code location to load, launches `scaffold_check` in both, and builds the
+password-protected dbt docs site. It serves no fixture data and doesn't prove a full business
+pipeline. Snowflake behavior needs a separate development Snowflake check.
+
+```sh
+./scripts/platform local check ingestion  # Or another folder of packages/, or sample-client
+./scripts/platform local logs --tail 100
+./scripts/platform local down             # Keeps named volumes
+./scripts/platform help
+```
+
+Run `local up` again after source or dependency changes to rebuild the installed packages.
+See [deployment and state](deploy/compose/README.md) for environment settings.
+
+## Configure for your business
+
+Each business keeps its own client repository, and the
+[sample client](examples/sample-client/README.md) is the template. Its `client.yaml` names the
+sources to run, their schedules, the warehouse and the reporting time zone. Its `.env` holds
+passwords and the host folder of source settings files, such as `shopify.json` or
+`google_sheets_<connection>.json`. See
+[settings each service reads](deploy/compose/README.md#settings-each-service-reads).
+
+## Repository map
 
 ```text
 packages/
   client-config/     # client.yaml parsing, cadence lanes and shared run tags
-  ingestion/         # dlt + ingestion Dagster code location
-  transformations/   # dbt project + transformation code location
+  ingestion/         # dlt sources and the ingestion Dagster code location
+  transformations/   # dbt project and the transformation code location
 deploy/
   dagster/           # Control-plane configuration
   compose/           # Local, CI and development Compose configuration
@@ -71,78 +138,35 @@ scripts/             # Platform dispatcher and shared validation
 docs/
   adrs/              # Accepted architecture decisions
   specs/             # Implementation specifications
-.agents/             # Canonical shared agent configuration
+.agents/             # Shared agent configuration
 contract.json        # What users of the toolkit may rely on
 ```
 
-Each folder with its own rules has an `AGENTS.md` (and a `CLAUDE.md` link to
-it) for coding agents.
+Each folder with its own rules has an `AGENTS.md`, with a `CLAUDE.md` link to it, for coding
+agents. Python packages use `src/` and `tests/`, each with its own dependencies, uv lockfile
+and build environment.
 
-Python packages use `src/` and `tests/`, with independent dependency declarations,
-uv lockfiles, and build environments. Shared packages are added when a concrete
-shared contract exists.
+## Contributing
 
-## Quickstart
+Pipelines isn't accepting outside pull requests right now, but
+[issues](https://github.com/ask-dipper/pipelines/issues) are welcome. The team works from the
+[contributing guide](CONTRIBUTING.md) and these references:
 
-Install Python 3.10 or newer and Docker with Compose, then run
-from the checkout:
+- [Development setup](docs/development.md): Worktrunk worktrees, two local stacks side by
+  side, and the agents' MCP configuration
+- [Architecture decisions](docs/adrs/README.md) and
+  [engineering standards](engineering-standards.md), which set the current direction
+- [Delivery policy](docs/delivery-policy.md): outcomes, acceptance, focus and tracking
+- [Shared terminology](GLOSSARY.md)
 
-```sh
-./scripts/platform local check
-```
-
-This checks what the checkout changes compared with `main`, and waits while
-another check runs on the machine. It runs at low priority and first waits,
-for up to ten minutes, while any stack on the machine runs Dagster runs or
-dbt; `HEAVY_CHECKS_FULL_SPEED=1` runs it at once at full speed
-([checks](deploy/compose/README.md)). Every package with every dbt test, the
-full check, runs only in CI.
-
-Enable the commit hook, which blocks secrets, data files and files over
-500 KB, once per clone (needs
-[gitleaks](https://github.com/gitleaks/gitleaks)):
+Enable the commit hook once per clone. It blocks secrets, data files and files over 500 KB,
+and needs [gitleaks](https://github.com/gitleaks/gitleaks):
 
 ```sh
 git config core.hooksPath .githooks
 ```
 
-For optional service-scaffold checks, run `local up` and `local smoke`.
-These do not serve fixture data. Dagster is available at
-[localhost:3000](http://localhost:3000). Initial builds download dependencies;
-the ordinary package checks then run with networking disabled. Host Python renders
-run-container settings using only its standard library.
-
-The smoke check waits for each Dagster code location to load, then launches
-`scaffold_check` in both code locations and builds the password-protected dbt
-docs site. It does not serve fixture data. Snowflake behavior requires explicit development Snowflake
-acceptance; local smoke checks do not prove an end-to-end business pipeline.
-
-```sh
-./scripts/platform local check ingestion  # Or another folder of packages/, or sample-client
-./scripts/platform local logs --tail 100
-./scripts/platform local down             # Retains named volumes
-./scripts/platform help
-```
-
-Run `local up` again after source or dependency changes to rebuild the installed
-packages.
-
-See [deployment and state](deploy/compose/README.md) for environment
-configuration.
-
-## Configure for your business
-
-Each business keeps its own client repository; the
-[sample client](examples/sample-client/README.md) is the template. Its
-`client.yaml` names the sources to run, their schedules, the warehouse and the
-reporting time zone. Its `.env` holds passwords and the host folder of source
-settings files, such as `shopify.json` or `google_sheets_<connection>.json`. See
-[settings each service reads](deploy/compose/README.md#settings-each-service-reads).
-
-## Development setup
-
-[Development setup](docs/development.md) covers Worktrunk worktrees, running
-two local stacks side by side, and the agents' MCP configuration.
+See [what's changed](CHANGELOG.md).
 
 ## License
 
