@@ -12,7 +12,7 @@ local, CI and DuckLake development targets; running it on a shared host needs
 your own deployment.
 
 The platform is becoming a reusable toolkit for small D2C brands, with one VM
-and one DuckLake or Snowflake warehouse per client. The [roadmap](ROADMAP.md)
+and one DuckLake, MotherDuck or Snowflake warehouse per client. The [roadmap](ROADMAP.md)
 describes the phases. The current focus is raw data pipelines and their
 staging models: dlt loading with Dagster assets and schedules, proven on
 local DuckDB. Server deployment is paused, and the toolkit has no reporting

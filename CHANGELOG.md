@@ -14,6 +14,16 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- `client.yaml` accepts `warehouse: motherduck`: a DuckLake database on
+  MotherDuck's storage and compute
+  ([ADR 0096](docs/adrs/0096-add-motherduck-as-a-serving-warehouse.md)). Set
+  `MOTHERDUCK_DATABASE` and `MOTHERDUCK_TOKEN_HOST_PATH` in the env file.
+  Loads and dbt builds run four at once, as on DuckLake and Snowflake. The
+  lake's backup, relocation, compaction and maintenance jobs are not defined
+  on a MotherDuck client, and a history trim is refused. Not yet run against
+  a real MotherDuck database. `contract.json` lists the new value under
+  `client_yaml.warehouses`. Upgrade step: none.
+
 ## 7.3.0
 
 - Every startable Dagster job now declares its role in `analytics/job-role`.

@@ -10,11 +10,14 @@ argument through, with generated variables:
 - ``ANALYTICS_REPORTING_TIME_ZONE``: the client's reporting time zone;
 - ``DBT_TARGET``: the profile output. ``ANALYTICS_ENVIRONMENT`` ``local`` and
   ``ci`` select ``local`` (DuckDB files); ``development`` and ``production``
-  select the client's ``warehouse``, ``ducklake`` or ``snowflake``.
-  That environment's credentials select its database;
+  select the client's ``warehouse``, ``ducklake``, ``motherduck`` or
+  ``snowflake``. That environment's credentials select its database;
 - ``PGPASSWORD``: on DuckLake, the Postgres catalog password read from the
   file at ``DUCKLAKE_CATALOG_PASSWORD_PATH``. libpq reads it, so the password
-  stays out of the profile's attach string, which DuckDB repeats in errors.
+  stays out of the profile's attach string, which DuckDB repeats in errors;
+- ``MOTHERDUCK_TOKEN``: on MotherDuck, the access token read from the file
+  at ``MOTHERDUCK_TOKEN_PATH``. DuckDB's MotherDuck extension reads it, so
+  the token stays out of the profile's path, for the same reason.
 
 The dbt project and profile read them with no default, so plain dbt fails. A
 caller that sets any is refused: the file is the only source of these settings.
@@ -42,32 +45,39 @@ ENABLED_SOURCES = "ANALYTICS_ENABLED_SOURCES"
 REPORTING_TIME_ZONE = "ANALYTICS_REPORTING_TIME_ZONE"
 TARGET = "DBT_TARGET"
 CATALOG_PASSWORD = "PGPASSWORD"
-GENERATED = (ENABLED_SOURCES, REPORTING_TIME_ZONE, TARGET, CATALOG_PASSWORD)
+MOTHERDUCK_TOKEN = "MOTHERDUCK_TOKEN"
+GENERATED = (
+    ENABLED_SOURCES,
+    REPORTING_TIME_ZONE,
+    TARGET,
+    CATALOG_PASSWORD,
+    MOTHERDUCK_TOKEN,
+)
 
 
-def _catalog_password(env: Mapping[str, str]) -> str:
-    """The password in the file ``DUCKLAKE_CATALOG_PASSWORD_PATH`` names;
-    errors omit it."""
-    name = "DUCKLAKE_CATALOG_PASSWORD_PATH"
+def _secret(env: Mapping[str, str], name: str) -> str:
+    """The secret in the file that the variable ``name`` names; errors omit
+    it."""
     value = env.get(name, "").strip()
     path = Path(value)
     if not value or not path.is_absolute():
         raise ConfigError(f"{name} must be an absolute path")
     try:
-        password = path.read_text().strip()
+        secret = path.read_text().strip()
     except OSError:
         raise ConfigError(f"{name}: {path} must be readable") from None
-    if not password:
+    if not secret:
         raise ConfigError(f"{name}: {path} is empty")
-    return password
+    return secret
 
 
 def dbt_env(env: Mapping[str, str]) -> dict[str, str]:
     """``env`` plus the variables generated from its client configuration.
 
     Raises ``ConfigError`` if the configuration does not load, if ``env``
-    selects no environment or lacks the DuckLake catalog password file, or if ``env``
-    already sets a generated variable.
+    selects no environment or lacks the warehouse's secret file (the DuckLake
+    catalog password or the MotherDuck token), or if ``env`` already sets a
+    generated variable.
     """
     preset = [name for name in GENERATED if name in env]
     if preset:
@@ -87,8 +97,10 @@ def dbt_env(env: Mapping[str, str]) -> dict[str, str]:
         REPORTING_TIME_ZONE: config.reporting_time_zone,
         TARGET: target,
     }
+    if target == "motherduck":
+        generated[MOTHERDUCK_TOKEN] = _secret(env, "MOTHERDUCK_TOKEN_PATH")
     if target == "ducklake":
-        generated[CATALOG_PASSWORD] = _catalog_password(env)
+        generated[CATALOG_PASSWORD] = _secret(env, "DUCKLAKE_CATALOG_PASSWORD_PATH")
         # Parse-only tools render projects without opening the lake. The
         # connection plugin always validates the root before a live attach.
         location = storage_location(env) if env.get(DATA_PATH) else None

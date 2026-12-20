@@ -13,6 +13,7 @@ import pytest
 from dlt.destinations.sql_client import SqlClientBase
 
 from analytics_ingestion.kit import migrations as module
+from analytics_ingestion.kit.migration_gates import uncreated_local_duckdb
 from analytics_ingestion.kit.migrations import (
     MigrationConflictError,
     PendingMigrationError,
@@ -289,3 +290,18 @@ def test_local_duckdb_migration_verifies_receipt_before_post_cutover_cleanup(
     assert raw_rows(
         clean_new.duckdb_path, "select id from raw_veracore_oms.orders"
     ) == [(1,)]
+
+
+def test_a_motherduck_database_is_never_an_uncreated_local_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A MotherDuck database's name is not a file path, so the gate must ask
+    the warehouse and never skip it as a local file no load has made yet."""
+    monkeypatch.setenv("MOTHERDUCK_TOKEN", "fixture-test-only")
+    pipeline = dlt.pipeline(
+        "gate",
+        pipelines_dir=str(tmp_path),
+        destination=dlt.destinations.motherduck(credentials="md:brand_development"),
+        dataset_name="raw_shopify_orders",
+    )
+    assert not uncreated_local_duckdb(pipeline.sql_client())

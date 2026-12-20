@@ -5,8 +5,8 @@ Its credentials and settings live in one plain or encrypted JSON object at
 ``<secrets root>/<source>.json``. The local target loads
 ``<state root>/<source>/local/<source>.duckdb``, which local dbt attaches
 (ADR 0029); development and production load the client's serving warehouse,
-DuckLake or Snowflake, as client.yaml's ``warehouse`` names. A DuckLake
-connection retries a commit that lost the race for the lake's next snapshot
+DuckLake, MotherDuck or Snowflake, as client.yaml's ``warehouse`` names. A
+DuckLake connection retries a commit that lost the race for the lake's next snapshot
 to another writer (``DUCKLAKE_RETRIES``).
 CI uses fixtures only.
 """
@@ -33,6 +33,7 @@ from dlt.common.configuration.specs.connection_string_credentials import (
 )
 from dlt.destinations.impl.duckdb.configuration import DuckDbCredentials
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
+from dlt.destinations.impl.motherduck.configuration import MotherDuckCredentials
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.ducklake_storage import BucketDestination, dlt_storage
@@ -43,6 +44,9 @@ STATE_ROOT = "/var/lib/analytics/ingestion"
 SECRETS_ROOT = "/run/secrets/sources"
 SECRETS_ROOT_VARIABLE = "ANALYTICS_SOURCE_SECRETS_ROOT"
 CATALOG_PASSWORD_VARIABLE = "DUCKLAKE_CATALOG_PASSWORD_PATH"
+MOTHERDUCK_TOKEN_VARIABLE = "MOTHERDUCK_TOKEN_PATH"
+# DuckDB's MotherDuck extension reads the token from this variable.
+MOTHERDUCK_TOKEN = "MOTHERDUCK_TOKEN"
 NAME = re.compile(r"[a-z][a-z0-9_]*")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # The DuckLake attach name and Postgres metadata schema, shared with dbt.
@@ -205,6 +209,40 @@ class DuckLake:
 
 
 @dataclass(frozen=True)
+class MotherDuck:
+    """A DuckLake database that MotherDuck stores and computes (ADR 0096).
+
+    The access token is in the file at ``token_path``. One account's
+    connections share MotherDuck's compute, which orders their commits, so
+    there is no catalog to attach and no retry setting to pass.
+    """
+
+    database: str
+    token_path: Path
+
+    def token(self) -> str:
+        """The token, read when a load starts; errors never include it."""
+        try:
+            token = self.token_path.read_text().strip()
+        except OSError:
+            raise ValueError(
+                f"{MOTHERDUCK_TOKEN_VARIABLE}: {self.token_path} must be readable"
+            ) from None
+        if not token:
+            raise ValueError(f"{MOTHERDUCK_TOKEN_VARIABLE}: {self.token_path} is empty")
+        return token
+
+    def credentials(self) -> MotherDuckCredentials:
+        """Credentials for dlt. The token goes to DuckDB through
+        ``MOTHERDUCK_TOKEN``, never into the connection string: DuckDB
+        repeats that string in connection errors, which runs log. It is set
+        for the whole process; a run process writes to one target, so it
+        holds one token."""
+        os.environ[MOTHERDUCK_TOKEN] = self.token()
+        return MotherDuckCredentials(f"md:{self.database}")
+
+
+@dataclass(frozen=True)
 class Target:
     """Where one source loads in this environment, and its dlt state directory."""
 
@@ -212,7 +250,7 @@ class Target:
     environment: str
     root: Path
     # None selects the local DuckDB file; otherwise client.yaml's warehouse.
-    warehouse: Snowflake | DuckLake | None = field(repr=False)
+    warehouse: Snowflake | DuckLake | MotherDuck | None = field(repr=False)
 
     @property
     def duckdb_path(self) -> Path:
@@ -228,6 +266,8 @@ class Target:
                 return (account, database)
             case DuckLake(host=host, port=port, database=database):
                 return ("ducklake", f"{host}:{port}/{database}")
+            case MotherDuck(database=database):
+                return ("motherduck", database)
 
     def credential_files(self) -> list[tuple[str, Path]]:
         match self.warehouse:
@@ -239,6 +279,8 @@ class Target:
                 return [(CATALOG_PASSWORD_VARIABLE, path), (SETTINGS_PATH, settings)]
             case DuckLake(password_path=path):
                 return [(CATALOG_PASSWORD_VARIABLE, path)]
+            case MotherDuck(token_path=path):
+                return [(MOTHERDUCK_TOKEN_VARIABLE, path)]
 
     def pipeline_name(self, dataset: str, scope: str) -> str:
         """A pipeline name for state that keeps cursors, such as a client
@@ -267,6 +309,7 @@ class Target:
         dlt.destinations.duckdb
         | dlt.destinations.snowflake
         | dlt.destinations.ducklake
+        | dlt.destinations.motherduck
         | None
     ):
         """``destination()`` for work that must find data, never make it: None
@@ -279,7 +322,10 @@ class Target:
     def destination(
         self,
     ) -> (
-        dlt.destinations.duckdb | dlt.destinations.snowflake | dlt.destinations.ducklake
+        dlt.destinations.duckdb
+        | dlt.destinations.snowflake
+        | dlt.destinations.ducklake
+        | dlt.destinations.motherduck
     ):
         """The dlt destination of this target. On the local target, opening
         it creates the DuckDB file when there is none; ``existing`` doesn't."""
@@ -304,6 +350,10 @@ class Target:
                 if isinstance(self.warehouse.data_path, Bucket):
                     return BucketDestination(credentials=lake)
                 return dlt.destinations.ducklake(credentials=lake)
+            case MotherDuck():
+                return dlt.destinations.motherduck(
+                    credentials=self.warehouse.credentials()
+                )
 
 
 def _required(env: Mapping[str, str], name: str) -> str:
@@ -345,6 +395,13 @@ def _ducklake(env: Mapping[str, str]) -> DuckLake:
     )
 
 
+def _motherduck(env: Mapping[str, str]) -> MotherDuck:
+    return MotherDuck(
+        database=_identifier(env, "MOTHERDUCK_DATABASE"),
+        token_path=_file(env, MOTHERDUCK_TOKEN_VARIABLE),
+    )
+
+
 def _snowflake(env: Mapping[str, str]) -> Snowflake:
     key = _file(env, "SNOWFLAKE_PRIVATE_KEY_PATH")
     return Snowflake(
@@ -372,8 +429,11 @@ def target(env: Mapping[str, str], source: str) -> Target:
     root = root / source / environment
     if environment == "local":
         return Target(source, environment, root, None)
-    if load(env).warehouse == "ducklake":
+    warehouse = load(env).warehouse
+    if warehouse == "ducklake":
         return Target(source, environment, root, _ducklake(env))
+    if warehouse == "motherduck":
+        return Target(source, environment, root, _motherduck(env))
     return Target(source, environment, root, _snowflake(env))
 
 

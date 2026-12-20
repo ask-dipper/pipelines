@@ -291,10 +291,11 @@ that deferred gate.
 - Incremental models are introduced only on measured need, with keys, deletion
   behavior, and full-refresh recovery defined.
 
-## DuckDB, DuckLake and Snowflake
+## DuckDB, DuckLake, MotherDuck and Snowflake
 
 [ADR 0028](docs/adrs/0028-develop-locally-before-shared-snowflake-release.md),
-[ADR 0038](docs/adrs/0038-serve-each-client-from-ducklake-or-snowflake.md).
+[ADR 0038](docs/adrs/0038-serve-each-client-from-ducklake-or-snowflake.md),
+[ADR 0096](docs/adrs/0096-add-motherduck-as-a-serving-warehouse.md).
 
 - Single-user development uses local DuckDB files. Deterministic CI fixtures
   remain separate from private real-data experiments.

@@ -1,0 +1,36 @@
+# MotherDuck (ADR 0096): a DuckLake database that MotherDuck stores and
+# computes. Loads and dbt builds use one access token, which can create
+# schemas in that database. The token is a file on the host, mounted
+# read-only; its contents never enter an environment value here.
+# One account's connections share MotherDuck's compute, which takes
+# concurrent writers, so loads of different sources, a build and a check of a
+# draft run together: four runs at once (ADR 0057), and a rules check of a
+# draft beside them (ADR 0060).
+x-runs-at-once: &runs-at-once
+  DAGSTER_HOME: /opt/dagster/instances/concurrent-writers
+
+x-motherduck-settings: &motherduck-settings
+  <<: *runs-at-once
+  MOTHERDUCK_DATABASE: ${MOTHERDUCK_DATABASE:?Set the MotherDuck database}
+  MOTHERDUCK_TOKEN_PATH: /run/secrets/motherduck_token
+
+x-token: &token
+  type: bind
+  source: ${MOTHERDUCK_TOKEN_HOST_PATH:?Set the MotherDuck token file}
+  target: /run/secrets/motherduck_token
+  read_only: true
+
+services:
+  ingestion:
+    environment: *motherduck-settings
+    volumes: [*token]
+
+  transformations:
+    environment: *motherduck-settings
+    volumes: [*token]
+
+  webserver:
+    environment: *runs-at-once
+
+  daemon:
+    environment: *runs-at-once

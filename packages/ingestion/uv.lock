@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 
 [[package]]
@@ -54,7 +54,7 @@ dependencies = [
     { name = "dagster" },
     { name = "dagster-docker" },
     { name = "dagster-postgres" },
-    { name = "dlt", extra = ["duckdb", "ducklake", "snowflake"] },
+    { name = "dlt", extra = ["duckdb", "ducklake", "motherduck", "snowflake"] },
     { name = "duckdb" },
     { name = "dulwich" },
     { name = "google-auth" },
@@ -91,7 +91,7 @@ requires-dist = [
     { name = "dagster", specifier = "==1.13.25" },
     { name = "dagster-docker", specifier = "==0.29.25" },
     { name = "dagster-postgres", specifier = "==0.29.25" },
-    { name = "dlt", extras = ["duckdb", "ducklake", "snowflake"], specifier = "==1.31.0" },
+    { name = "dlt", extras = ["duckdb", "ducklake", "motherduck", "snowflake"], specifier = "==1.31.0" },
     { name = "duckdb", specifier = "==1.5.6" },
     { name = "dulwich", specifier = "==1.2.21" },
     { name = "google-auth", specifier = "==2.49.1" },
@@ -633,6 +633,10 @@ duckdb = [
     { name = "duckdb" },
 ]
 ducklake = [
+    { name = "duckdb" },
+    { name = "pyarrow" },
+]
+motherduck = [
     { name = "duckdb" },
     { name = "pyarrow" },
 ]

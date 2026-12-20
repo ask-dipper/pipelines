@@ -43,7 +43,13 @@ def _catalog(env: Mapping[str, str]) -> str:
         return Path(
             env.get("DUCKDB_PATH", "/var/lib/analytics/working/warehouse.duckdb")
         ).stem
-    return "lake" if load(env).warehouse == "ducklake" else env["SNOWFLAKE_DATABASE"]
+    match load(env).warehouse:
+        case "ducklake":
+            return "lake"
+        case "motherduck":
+            return env["MOTHERDUCK_DATABASE"]
+        case "snowflake":
+            return env["SNOWFLAKE_DATABASE"]
 
 
 def inspect_project(env: Mapping[str, str]) -> dict[str, object]:

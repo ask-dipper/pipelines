@@ -21,6 +21,7 @@ from dlt.common.destination import TDestinationReferenceArg
 from dlt.common.schema import Schema
 from dlt.destinations.impl.duckdb.sql_client import DuckDbSqlClient
 from dlt.destinations.impl.ducklake.sql_client import DuckLakeSqlClient
+from dlt.destinations.impl.motherduck.sql_client import MotherDuckSqlClient
 from dlt.destinations.sql_client import SqlClientBase
 from dlt.pipeline.pipeline import Pipeline
 
@@ -108,9 +109,11 @@ def _legacy_local_files(
     return found
 
 
-def _uncreated_local_duckdb(client: SqlClientBase[object]) -> bool:
+def uncreated_local_duckdb(client: SqlClientBase[object]) -> bool:
+    # DuckLake's and MotherDuck's clients extend DuckDB's, and neither's
+    # database is a file on this disk.
     if isinstance(client, DuckDbSqlClient) and not isinstance(
-        client, DuckLakeSqlClient
+        client, DuckLakeSqlClient | MotherDuckSqlClient
     ):
         db = str(client.credentials.database)
         return db != ":memory:" and not Path(db).is_file()
@@ -158,7 +161,7 @@ def require_migrated(
     if env is not None and env.get("ANALYTICS_ENVIRONMENT") in RUNTIME_ENVIRONMENTS:
         _check_env_migrated(env, source, renames)
     sql = pipeline.sql_client()
-    if _uncreated_local_duckdb(sql):
+    if uncreated_local_duckdb(sql):
         return
     with sql as client:
         _raise_if_legacy_schema(client, source, renames)

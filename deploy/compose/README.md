@@ -82,12 +82,13 @@ services receive their original settings.
 ## Run concurrency
 
 Dagster runs one run that opens the warehouse at a time on a DuckDB target,
-which protects its shared DuckDB file, and four on DuckLake and Snowflake
-targets, where loads of different sources, a build and a check of a draft run
+which protects its shared DuckDB file, and four on DuckLake, MotherDuck and
+Snowflake targets, where loads of different sources, a build and a check of a draft run
 together. On every target a rules check of a draft (`dbt_rules`), which opens
 no warehouse, runs beside them. `DAGSTER_HOME` picks the instance file that
 sets these numbers: `compose.yaml` gives `instances/duckdb`, and
-`ducklake.yaml` and `snowflake.yaml` give `instances/concurrent-writers`
+`ducklake.yaml`, `motherduck.yaml` and `snowflake.yaml` give
+`instances/concurrent-writers`
 ([ADR 0059](../../docs/adrs/0059-run-ducklake-loads-together.md),
 [ADR 0060](../../docs/adrs/0060-check-a-drafts-rules-beside-any-run.md)). Increasing it requires a measured, reviewed change.
 Each run also queues in a lane: `work` takes at most three places and `check`
@@ -478,6 +479,8 @@ dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
 | `DUCKLAKE_READER_PASSWORD_HOST_PATH` | DuckLake on `development` | `postgres` | Host file holding the password of `ducklake_reader`, the catalog's read-only login, one line |
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE` | Snowflake on `development` | `ingestion`, `transformations` | The Snowflake identity loads and dbt builds sign in with, and the database they write |
 | `SNOWFLAKE_PRIVATE_KEY_HOST_PATH` | Snowflake on `development` | `ingestion`, `transformations` | Host file holding that user's private key, mounted at `/run/secrets/snowflake_private_key` |
+| `MOTHERDUCK_DATABASE` | MotherDuck on `development` | `ingestion`, `transformations` | The DuckLake database on MotherDuck that loads and dbt builds write |
+| `MOTHERDUCK_TOKEN_HOST_PATH` | MotherDuck on `development` | `ingestion`, `transformations` | Host file holding the MotherDuck access token, one line, mounted at `/run/secrets/motherduck_token` |
 | `DAGSTER_PORT`, `DOCS_PORT` | No | Local and development targets | Host ports (defaults 3000 and 8080) |
 
 ### Inside each container
@@ -508,6 +511,7 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 | `ANALYTICS_INGESTION_STATE_ROOT` | `ingestion` | `/var/lib/analytics/ingestion` | Durable state of every source |
 | `ANALYTICS_MIGRATION_STATUS_FILE` | `ingestion`, `transformations` | `/var/lib/analytics/artifacts/raw-migrations-pending.json` | Payload-free list of enabled sources blocked by pending legacy load packages |
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | Set by `snowflake.yaml` | Snowflake identity; the key is a mounted file |
+| `MOTHERDUCK_DATABASE`, `MOTHERDUCK_TOKEN_PATH` | `ingestion`, `transformations` | Set by `motherduck.yaml` | MotherDuck database; the token is a mounted file |
 | `SNOWFLAKE_SCHEMA`, `DBT_STATEMENT_TIMEOUT_SECONDS` | `transformations` | See the [transformations guide](../../packages/transformations/README.md) | dbt's Snowflake target |
 | `ANALYTICS_DBT_STATE_PATH` | `transformations` | `/var/lib/analytics/artifacts/dbt-state` | Each namespace's last successful dbt build, which later builds and checks compare with ([ADR 0079](../../docs/adrs/0079-build-only-what-changed-since-the-last-build.md)) |
 | `DUCKDB_PATH` | `transformations` and local `ingestion` | `/var/lib/analytics/working/warehouse.duckdb` | dbt's local warehouse file; set the same path for both services |
@@ -685,8 +689,19 @@ Generate one with the `docs` service's own Caddy image:
 `development` runs the whole stack on this machine against the client's real
 warehouse and real source credentials. Its stack is separate from the
 checkout's local one. The dispatcher reads `warehouse` from the client's
-`client.yaml` and adds that warehouse's overlay, `ducklake.yaml` or
-`snowflake.yaml`.
+`client.yaml` and adds that warehouse's overlay, `ducklake.yaml`,
+`motherduck.yaml` or `snowflake.yaml`.
+
+`motherduck.yaml` gives `ingestion`, `transformations` and their runs
+`MOTHERDUCK_DATABASE` from the env file and mounts the token file that
+`MOTHERDUCK_TOKEN_HOST_PATH` names, read-only
+([ADR 0096](../../docs/adrs/0096-add-motherduck-as-a-serving-warehouse.md)).
+Loads and dbt builds share that one token. Create the database outside the
+toolkit first, as a DuckLake on MotherDuck's storage:
+`CREATE DATABASE <name> (TYPE DUCKLAKE)`. The lake's own jobs (backup,
+relocation, compaction and maintenance) are not defined on a MotherDuck
+client, and a history trim is refused there. No load or build has run this
+way against a real MotherDuck database yet.
 
 `snowflake.yaml` gives `ingestion`, `transformations` and their runs the
 client's Snowflake identity from the env file: `SNOWFLAKE_ACCOUNT`,

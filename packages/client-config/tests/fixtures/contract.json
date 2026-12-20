@@ -6,6 +6,7 @@
   },
   "warehouses": [
     "ducklake",
+    "motherduck",
     "snowflake"
   ],
   "cadences": [

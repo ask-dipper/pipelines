@@ -130,3 +130,14 @@ brand's own bucket, or a DuckDB client that commits to the catalog itself.
   credentials from every client, which is the work this option removes.
 - **Our own DuckDB as the compute.** Deferred: it needs the brand's bucket,
   and it is where MotherDuck's limit on concurrent DDL is untested.
+
+## Addendum, 2026-12-19
+
+- **Preview status.** MotherDuck itself is generally available. Its managed
+  DuckLake was announced in public preview in April 2026, and no general
+  availability announcement was found on this date. Check its status before
+  a client's production data depends on it.
+- **First build.** `client.yaml`, the loaders, the dbt profile and the
+  Compose overlay now accept `motherduck`. The live check under Decision has
+  not run, so nothing has loaded or built against a real MotherDuck database.
+  A history trim is refused on MotherDuck until that check covers it.
