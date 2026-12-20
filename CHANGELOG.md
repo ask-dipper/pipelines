@@ -14,6 +14,10 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Breaking: Removed the `bigquery_estimate` Dagster job and its entry in
+  `contract.json`. BigQuery table loads and deletion checks are unchanged.
+  Upgrade step: remove calls to this job from scripts and integrations.
+
 ## 7.4.0
 
 - `client.yaml` accepts `warehouse: motherduck`: a DuckLake database on

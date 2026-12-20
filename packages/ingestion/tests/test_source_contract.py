@@ -20,13 +20,12 @@ DIAGNOSTIC = "scaffold_check"
 # A history trim names its source's resource when launched, not in its definition.
 NOT_LOADS = {
     DIAGNOSTIC,
-    "bigquery_estimate",
     "google_sheets_tabs",
     "raw_look",
     "source_history_trim",
 }
 # Lookup and removal jobs exist even when a source isn't enabled.
-ALWAYS = {"bigquery_estimate", "google_sheets_tabs", "source_table_drop"}
+ALWAYS = {"google_sheets_tabs", "source_table_drop"}
 # Jobs each of whose runs takes its source's exclusive-resource tag.
 PER_RUN_RESOURCE = {"raw_upgrade", "source_table_drop"}
 
