@@ -700,8 +700,11 @@ Loads and dbt builds share that one token. Create the database outside the
 toolkit first, as a DuckLake on MotherDuck's storage:
 `CREATE DATABASE <name> (TYPE DUCKLAKE)`. The lake's own jobs (backup,
 relocation, compaction and maintenance) are not defined on a MotherDuck
-client, and a history trim is refused there. No load or build has run this
-way against a real MotherDuck database yet.
+client, and a history trim is refused there. A live check on 2026-12-19 ran
+synthetic dlt loads and dbt builds together against a real MotherDuck
+database through the toolkit's target and profile; no real source and no
+Compose stack has run this way yet
+([ADR 0096](../../docs/adrs/0096-add-motherduck-as-a-serving-warehouse.md)).
 
 `snowflake.yaml` gives `ingestion`, `transformations` and their runs the
 client's Snowflake identity from the env file: `SNOWFLAKE_ACCOUNT`,
