@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 7.4.0
+
 - `client.yaml` accepts `warehouse: motherduck`: a DuckLake database on
   MotherDuck's storage and compute
   ([ADR 0096](docs/adrs/0096-add-motherduck-as-a-serving-warehouse.md)). Set
