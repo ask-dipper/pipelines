@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 8.0.0
+
 - Breaking: Removed the `bigquery_estimate` Dagster job and its entry in
   `contract.json`. BigQuery table loads and deletion checks are unchanged.
   Upgrade step: remove calls to this job from scripts and integrations.
