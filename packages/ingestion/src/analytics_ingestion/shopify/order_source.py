@@ -41,7 +41,7 @@ from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.shopify.client import ExecutionLimits, ShopifyClient, Transport
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.extract import REQUIRED_SCOPES, Shop
-from analytics_ingestion.shopify.graphql import rest
+from analytics_ingestion.shopify.graphql import follow, rest
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
@@ -224,19 +224,9 @@ class Reader:
         self, order_id: str, name: str, root: JsonObject, document: str
     ) -> list[JsonObject] | None:
         """Every node of one order connection, or None if the order vanished."""
-
-        def fetch(cursor: str) -> JsonObject | None:
-            data = self.client.query(
-                document, {"id": order_id, "after": cursor}, path=f"order_page:{name}"
-            )
-            if data.get("order") is None:
-                return None
-            parent = as_object(data.get("order"), "order page")
-            if parent.get("id") != order_id:
-                raise SourceError("Order page returned another identity")
-            return parent
-
-        nodes = rest(root, name, fetch)
+        nodes = follow(
+            self.client, order_id, name, root, document, f"order_page:{name}"
+        )
         if nodes is not None:
             unique(nodes, "index" if name == "discountApplications" else "id", name)
         return nodes
@@ -308,18 +298,11 @@ class Reader:
     def _refund_pages(
         self, refund_id: str, name: str, refund: JsonObject
     ) -> list[JsonObject]:
-
-        def fetch(cursor: str) -> JsonObject:
-            data = self.client.query(
-                refund_child_page_query(name),
-                {"id": refund_id, "after": cursor},
-                path=f"refund_page:{name}",
-            )
-            return as_object(data.get("node"), "refund")
-
-        nodes = rest(refund, name, fetch)
-        assert nodes is not None  # A refund that is gone fails in ``fetch``.
-        identities = [str(node["id"]) for node in nodes if node.get("id") is not None]
-        if len(set(identities)) != len(identities):
-            raise SourceError("Duplicate refund child identity")
+        document = refund_child_page_query(name)
+        nodes = follow(
+            self.client, refund_id, name, refund, document, f"refund_page:{name}"
+        )
+        if nodes is None:
+            raise SourceError("A refund vanished while its children were read")
+        unique(nodes, "id", f"refund {name}")
         return nodes

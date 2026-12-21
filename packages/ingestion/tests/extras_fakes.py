@@ -264,7 +264,7 @@ def _lines_page(
             if owner["id"] == variables["id"]:
                 lines = objects(owner[name], name)
                 page = nodes_page(lines, int(str(variables["after"])), 100)
-                return {"node": {name: page}}
+                return {"node": {"id": variables["id"], name: page}}
     return {"node": None}
 
 

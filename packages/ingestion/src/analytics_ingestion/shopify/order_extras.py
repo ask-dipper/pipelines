@@ -17,7 +17,7 @@ from itertools import batched
 from analytics_ingestion.shopify.client import ShopifyClient
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.extract import nodes
-from analytics_ingestion.shopify.graphql import rest
+from analytics_ingestion.shopify.graphql import follow, rest
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
@@ -174,18 +174,14 @@ class _Extras:
     def _lines(self, kind: str, owner: JsonObject) -> list[JsonObject]:
         name = EXTRA_LINES[kind][0]
         identity = required_str(owner, "id")
-
-        def fetch(cursor: str) -> JsonObject:
-            data = self.client.query(
-                extra_lines_query(kind),
-                {"id": identity, "after": cursor},
-                path=f"order_extras:{name}",
-            )
-            if data.get("node") is None:
-                raise _Moved
-            return as_object(data.get("node"), kind)
-
-        return _pages(owner, name, fetch)
+        document = extra_lines_query(kind)
+        lines = follow(
+            self.client, identity, name, owner, document, f"order_extras:{name}"
+        )
+        if lines is None:
+            raise _Moved
+        unique(lines, "id", name)
+        return lines
 
 
 def _pages(
