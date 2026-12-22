@@ -98,3 +98,14 @@ def test_excluded_lists_keep_their_definition_but_not_their_members(
     assert report["list_members_rows"] == (LISTS - 2) * 4
     read = {p for p in klaviyo.paths() if p.endswith("/profiles")}
     assert not read & {"lists/L0/profiles", "lists/L1/profiles"}
+
+
+def test_repeated_parent_fails_before_starting_member_requests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = pages()
+    found["lists"] = [[record("list", "L1")], [record("list", "L1")]]
+    fake = FakeKlaviyo(found).install(monkeypatch)
+    with pytest.raises(PipelineStepFailed, match="repeated Klaviyo membership"):
+        _ = load(KLAVIYO, environment(tmp_path), WINDOW, ["list_members"])
+    assert set(fake.paths()) == {"/api/lists"}

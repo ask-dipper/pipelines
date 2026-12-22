@@ -81,11 +81,11 @@ def test_dated_tables_ask_roster_for_the_window_and_contacts_for_everything(
     report = load(ROSTER, environment(tmp_path), (start, END))
 
     [first, *_] = roster.asked(REWARDS)
-    # Recent rewards are slow, so pages are small.
+    # Request the largest supported reward page.
     assert (first["updatedAtMin"], first["updatedAtMax"], first["pageSize"]) == (
         "2026-01-09T00:00:00.000Z",
         "2026-01-11T00:00:00.000Z",
-        "10",
+        "250",
     )
     assert roster.asked("/v2/clicks")[0]["createdAtMin"] == "2026-01-09T00:00:00.000Z"
     assert roster.asked("/v2/attributions")[0]["pageSize"] == "5000"
@@ -292,3 +292,13 @@ def test_a_record_without_its_key_fails_the_window(
 
     with pytest.raises(PipelineStepFailed, match="without contact_id"):
         _ = load(ROSTER, environment(tmp_path), (START, END))
+
+
+def test_slow_rewards_retry_at_small_page_size(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    api = FakeRoster().install(throttled_adapter)
+    api.failures[REWARDS] = [504, 504]
+    result = load(ROSTER, environment(tmp_path), (START, END), ["referral_rewards"])
+    assert result["referral_rewards_rows"] == 10
+    assert [p["pageSize"] for p in api.asked(REWARDS)] == ["250", "250", "10"]

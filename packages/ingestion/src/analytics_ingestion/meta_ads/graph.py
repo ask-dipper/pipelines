@@ -25,11 +25,21 @@ class MetaApiError(RuntimeError):
     """Meta rejected a request; the message is Meta's, without the request URL."""
 
     def __init__(
-        self, message: str, code: object = None, subcode: object = None
+        self,
+        message: str,
+        code: object = None,
+        subcode: object = None,
+        *,
+        http_status: int | None = None,
     ) -> None:
         super().__init__(message)
         self.code: object = code
         self.subcode: object = subcode
+        self.http_status = http_status
+
+
+class MetaRateLimit(MetaApiError):
+    """Meta explicitly limited requests rather than denying access."""
 
 
 def body(response: requests.Response) -> object:
@@ -63,7 +73,11 @@ def check(response: requests.Response) -> None:
         return
     fields = error_fields(response)
     if fields is None:
-        raise MetaApiError(f"Meta API returned HTTP {response.status_code}")
+        failure = MetaRateLimit if response.status_code == 429 else MetaApiError
+        raise failure(
+            f"Meta API returned HTTP {response.status_code}",
+            http_status=response.status_code,
+        )
     code = fields.get("code")
     subcode = fields.get("error_subcode")
     message = (
@@ -71,9 +85,11 @@ def check(response: requests.Response) -> None:
         f"(code {code}, subcode {subcode}, "
         f"trace {fields.get('fbtrace_id')})"
     )
-    if code in THROTTLED:
+    message = redact_request(message, response.request)
+    if code in THROTTLED or response.status_code == 429:
         message += ". Meta is throttling this ad account; retry the window later"
-    raise MetaApiError(redact_request(message, response.request), code, subcode)
+        raise MetaRateLimit(message, code, subcode, http_status=response.status_code)
+    raise MetaApiError(message, code, subcode, http_status=response.status_code)
 
 
 def transient(response: requests.Response | None, _: BaseException | None) -> bool:

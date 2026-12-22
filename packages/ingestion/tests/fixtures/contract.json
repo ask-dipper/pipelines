@@ -863,6 +863,26 @@
             "required": false,
             "pattern": "[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
             "rule": "Klaviyo list ids separated by commas"
+          },
+          {
+            "name": "profile_readers",
+            "label": "Profile ID readers",
+            "description": "One (default) or two concurrent readers for a full profile ID snapshot. Both scans must meet before the snapshot can be used for deletion checks.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[12]",
+            "rule": "1 or 2"
+          },
+          {
+            "name": "event_readers",
+            "label": "Event readers",
+            "description": "One (default), two or three concurrent readers for larger event windows. Does not change the time range, the selected metrics or the number of writers.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[123]",
+            "rule": "1, 2 or 3"
           }
         ]
       },

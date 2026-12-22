@@ -20,13 +20,18 @@ Gorgias writes times in UTC without an offset, and is asked for them so.
 
 import base64
 import json
+import re
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
+from threading import Lock
+from time import monotonic, sleep
 
 from dlt.extract.source import DltSource
 from dlt.sources.helpers.requests import Client
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
+from requests import Response
+from requests.adapters import HTTPAdapter
 
 from analytics_ingestion.gorgias.source_declaration import SETTINGS
 from analytics_ingestion.gorgias.tables import FILTERED, SPECS, SYNCED_AT
@@ -40,6 +45,38 @@ SOURCE = "gorgias"
 PAGE_SIZE = 100
 # The manifest: what this source can load, for any orchestrator.
 TABLES = tuple(spec.manifest for spec in SPECS)
+
+
+def _paced[**P](send: Callable[P, Response]) -> Callable[P, Response]:
+    """Pace every HTTP attempt on this load, including dlt's own retries.
+
+    API keys share 40 calls per 20 seconds on standard accounts. Leave room
+    for other users and pause sooner when the account reports a busy bucket.
+    https://developers.gorgias.com/reference/limitations
+    """
+
+    lock = Lock()
+    next_call = 0.0
+
+    def attempt(*args: P.args, **kwargs: P.kwargs) -> Response:
+        nonlocal next_call
+        with lock:
+            wait = next_call - monotonic()
+            if wait > 0:
+                sleep(wait)
+            next_call = monotonic() + 20 / 32
+            response = send(*args, **kwargs)
+            usage = response.headers.get("X-Gorgias-Account-Api-Call-Limit", "")
+            match = re.fullmatch(r"(\d{1,6})/(\d{1,6})", usage.strip())
+            if response.status_code == 429 or (
+                match and int(match[2]) > 0 and int(match[1]) * 4 >= int(match[2]) * 3
+            ):
+                # Give back a quarter of a standard window. dlt handles
+                # Retry-After separately. Count that wait toward this pause.
+                next_call = monotonic() + 5
+            return response
+
+    return attempt
 
 
 def before(value: datetime) -> str:
@@ -58,6 +95,10 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
     """Every table: the windowed ones over ``[start, end)``, the snapshots in
     full. Settings fail before any request."""
     settings = SETTINGS.read(env)
+    session = Client(raise_for_status=False).session
+    adapter = HTTPAdapter()
+    adapter.send = _paced(adapter.send)
+    session.mount("https://", adapter)
     synced_at = datetime.now(UTC)
     config: RESTAPIConfig = {
         "client": {
@@ -72,7 +113,7 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
                 "cursor_path": "meta.next_cursor",
                 "cursor_param": "cursor",
             },
-            "session": Client(raise_for_status=False).session,
+            "session": session,
         },
         "resources": [_resource(spec, start, end, synced_at) for spec in SPECS],
     }

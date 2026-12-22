@@ -53,8 +53,15 @@ for the whole window first, and a dlt paginator asks for each refused range
 again as its two halves, earlier half first, until every range fits. A
 normal day is one request; a range is never split below one second, the
 smallest VeraCore's whole-second bounds allow. VeraCore sends the refusal as
-HTTP 400 with `Error` set. An HTTP 404 fails the whole read without splitting
-or advancing past the refused interval, even for an empty response body.
+HTTP 400 with `Error` set. A refusal carrying partial rows fails the read.
+Each successful list must explicitly contain its array. Only a paged package
+response can use `ShippingUnits: null` to mark the end.
+
+For `api/Orders` only, an HTTP 500 on a dated range longer than one hour
+uses the timeout split budget below. A 404 is empty only for `All` periods
+of at least one day with both `Orders: []` and the vendor's specific
+“unable to retrieve any orders” error for `All`. All other 404s fail the
+read, including missing routes and unconfirmed waiting lists.
 A transient HTTP 503 retries the same request, not two halves.
 Retry from the last confirmed interval. Orders, warehouse orders and canceled orders also
 split dated requests when VeraCore reports `Execution Timeout Expired`.
@@ -76,7 +83,8 @@ then for the window's orders of any status
 order lists when VeraCore refuses a range, and merges both on `id`. An
 unprocessed order is therefore read by every run, and its row is replaced
 once the window that holds its stream assignment is read. An order assigned
-between the two requests is read twice and loads once.
+between the two requests is read twice and loads once. The dated response
+wins, including its products, even if the date range was split.
 
 Multi-box orders can repeat identical shipments and shipping units. Each
 identical shipment counts once per order and each identical unit once per
@@ -113,8 +121,8 @@ other declared column it lacks is empty, and every other report column is
 dropped, including names, emails and street addresses.
 
 - `inventory_balances` sends no filter and keeps one copy per day. Each row
-  carries `_snapshot_date`, the day the read's window ends in the client's
-  reporting time zone, and a later read of the same day replaces only that
+  carries `_snapshot_date`, the day the read starts in the client's reporting
+  time zone, even on a historical request, and a later read of the same day replaces only that
   day's copy (dlt's `delete-insert` on `_snapshot_date`). A report with no
   rows adds no copy, and an earlier copy of the same day stays. Copies are
   never trimmed: the table grows by one copy of the report a day.

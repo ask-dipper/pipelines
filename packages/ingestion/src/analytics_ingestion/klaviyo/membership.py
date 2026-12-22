@@ -30,11 +30,14 @@ Row = dict[str, object]
 def parent_ids(client: RESTClient, parent: Entity) -> list[str]:
     """Every record id of ``parent``."""
     params = {f"fields[{parent.type}]": "id"}
-    return [
-        str(resource_object(record).get("id"))
-        for document in documents(client, parent.path, params)
-        for record in records(document)
-    ]
+    ids: dict[str, None] = {}
+    for document in documents(client, parent.path, params):
+        for record in records(document):
+            identity = resource_object(record).get("id")
+            if not isinstance(identity, str) or not identity.strip() or identity in ids:
+                raise ValueError("Missing or repeated Klaviyo membership parent ID")
+            ids[identity] = None
+    return list(ids)
 
 
 def _pages(client: RESTClient, child: Entity, parent_id: str) -> Iterator[list[Row]]:

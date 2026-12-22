@@ -171,14 +171,23 @@ class FakeRoster:
             )
             return 200, {"data": newest[:EVENT_PAGE], "pagination": {"totalPages": 1}}
         index = int(params["pageIndex"])
-        page: object = rows[(index - 1) * PAGE : index * PAGE]
+        size = int(params["pageSize"]) if path == "/v2/referral-rewards" else PAGE
+        page: object = rows[(index - 1) * size : index * size]
         if path == "/v2/attributions":
             group: Record = {"summary": None, "attributions": page}
             page = [group]
         if path in ("/v2/clicks", "/v2/contacts"):
             return 200, page
-        pages = -(-len(rows) // PAGE)
-        return 200, {"data": page, "pagination": {"totalPages": pages}}
+        pages = -(-len(rows) // size)
+        return 200, {
+            "data": page,
+            "pagination": {
+                "totalPages": pages,
+                "pageSize": size,
+                "pageIndex": index,
+                "totalRecords": len(rows),
+            },
+        }
 
     def held(self, name: str) -> list[Record]:
         return {

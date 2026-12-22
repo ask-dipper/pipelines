@@ -194,11 +194,8 @@ REFERRAL_REWARDS = Listing(
         },
         required=(SYNCED_AT,),
     ),
-    # Roster can take a second or more per reward row it returns, and a page
-    # that needs over 120 seconds times out (seen 2026-11-17). Ten rows a page
-    # stays well inside that.
-    page_size=10,
-    total_path="result.pagination.totalPages",
+    # Verified against the same keys at 100 rows per request.
+    page_size=250,
 )
 CLICKS = Listing(
     TableSpec(

@@ -38,9 +38,13 @@ Roster's quirks, each seen against one account on 2026-11-16 and 17:
 
 - **Inclusive bounds.** A row stamped exactly at a window's end is read by
   both windows it touches; merge keeps one.
-- **Slow rewards.** Roster can take a second or more per reward row, and its
-  gateway answers 504 at 120 seconds. Rewards are read ten a page;
-  attributions 5,000 and the rest 250, the largest Roster accepts.
+- **Reward counts.** Read 250 rewards per page. If the gateway still returns
+  504 after retrying, start again at ten per page. Roster may reorder rows
+  with tied timestamps. Before loading any rewards, compare distinct IDs to
+  `totalRecords`. If short, read across repeated boundaries with different
+  page sizes, within one extra pass. Restart once if the total changes.
+  Conflicting copies or an unresolved gap fail the read. Memory use grows
+  with the number of rewards in the window.
 - **The events feed ignores the page.** Every page index answers the same
   newest 50 events in the window, whatever page size is asked for. Each
   request after the first ends at the oldest `createdAt` the last one
@@ -114,7 +118,7 @@ Offline tests prove the paging, window bounds, merge and snapshot. The
 events feed's paging and the deletion signal were probed live on
 2026-11-25, but no table has been loaded through this source yet: load one
 day and compare its counts with Roster's dashboard. That probe also saw two
-reward pages share a row, so reward paging may skip a row while rewards
-change. The feed's created events are no count of attributions: Roster
+reward pages share a row, which is why the loader checks distinct IDs.
+The feed's created events are no count of attributions: Roster
 repeated them 15 to 40 times for existing attributions from 2025-08-19 to
 2025-08-25, so attributions are read from their own list.

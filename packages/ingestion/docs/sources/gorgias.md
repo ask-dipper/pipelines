@@ -51,8 +51,10 @@ orchestrator and keeps no cursor. dlt pages, retries and merges.
   not documented. If Gorgias stops reading it, a read either fails or starts
   at the top of the list, slower but loading the same rows.
 - **Snapshots** ignore the window.
-- **Rate limit.** An API key may make 40 requests in 20 seconds. Past it,
-  Gorgias answers 429 with `Retry-After`, which dlt's retry waits out.
+- **Rate limit.** Gorgias allows 40 requests per 20 seconds. Each read spaces
+  attempts at least 625 ms apart, including retries. A 429 or reported account
+  usage of at least 75% pauses requests for five seconds. A longer `Retry-After`
+  still applies. Separate reads do not share a timer.
 
 ## Deletes and merges
 

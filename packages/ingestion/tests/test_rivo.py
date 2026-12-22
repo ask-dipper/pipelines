@@ -11,7 +11,7 @@ import requests
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.kit.windowed import WindowRead, load
 from analytics_ingestion.rivo.source import RIVO
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import source_rows
@@ -260,3 +260,11 @@ def test_a_record_without_attributes_fails_the_read(
 
     with pytest.raises(PipelineStepFailed, match="customers .* without attributes"):
         _ = load(RIVO, write_settings(tmp_path), (START, END), ["customers"])
+
+
+def test_coverage_never_extends_into_the_future(tmp_path: Path) -> None:
+    future = datetime(2999, 1, 1, tzinfo=UTC)
+    before = datetime.now(UTC)
+    opened = RIVO.read(write_settings(tmp_path), START, future)
+    assert isinstance(opened, WindowRead) and opened.coverage_end is not None
+    assert before <= opened.coverage_end <= datetime.now(UTC)

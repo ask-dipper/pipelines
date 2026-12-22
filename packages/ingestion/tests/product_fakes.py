@@ -284,11 +284,11 @@ class FakeCatalogShop:
                 if variables.get("after") is None:
                     self.searches.setdefault(name, []).append(search)
                 above = re.fullmatch(r"id:>(\d+)", search)
-                assert above is not None, search
+                assert not search or above is not None, search
                 matching = [
                     self._shape(n)
                     for n in sorted(store.values(), key=_number)
-                    if _number(n) > int(above[1])
+                    if above is None or _number(n) > int(above[1])
                 ]
                 start = int(str(variables.get("after") or 0))
                 return {name: nodes_page(matching, start, self.page_size)}

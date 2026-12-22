@@ -60,7 +60,7 @@ from analytics_ingestion.shopify.discount_queries import (
     SIDES,
 )
 from analytics_ingestion.shopify.errors import SourceError
-from analytics_ingestion.shopify.extract import Shop, listing, next_cursor
+from analytics_ingestion.shopify.extract import Shop, after_id, listing, next_cursor
 from analytics_ingestion.shopify.graphql import follow
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -94,6 +94,7 @@ TABLES = (
         "updated_at",
         TABLE_DESCRIPTIONS[DISCOUNTS_TABLE],
         nested=nested_tables(DISCOUNTS_TABLE, DISCOUNT_NESTED_TABLES),
+        prune_scope="shop_id",
     ),
     # The discount's updated_at, or the code's created_at for usable ones.
     Table(
@@ -244,7 +245,7 @@ def _pages(
     none once it is deleted."""
     document = CODES_AFTER if ascending else CODES_BEFORE
     while True:
-        search = f"id:>{at}" if ascending else f"id:<{at}"
+        search = after_id(at) if ascending else f"id:<{at}"
         data = client.query(
             document, {"id": discount_id, "search": search}, path="codes"
         )

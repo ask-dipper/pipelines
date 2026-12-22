@@ -44,6 +44,14 @@ type fails the load. A field Klaviyo adds is ignored until it is declared.
 
 ## How it reads
 
+If a key listing would delete every eligible profile row, the load fails
+before pruning. Check the account and the complete key listing before retrying.
+
+A response containing errors cannot replace a snapshot. Events must match
+both the requested time range and any metric filter. Membership reads reject
+missing or repeated parent IDs before starting workers. A profile ID page
+with a missing key or an empty page followed by another page fails the read.
+
 `source.KLAVIYO` is the source. Any caller loads it with
 `kit.windowed.load(KLAVIYO, env, (start, end), tables)`; it imports no
 orchestrator and keeps no cursor. Windowed tables read `[start, end)` at any
@@ -52,10 +60,18 @@ instants, so a consumer that loads hourly reads an hour of events.
 - **Requests.** Every request sends `revision: 2026-10-15` and
   `Authorization: Klaviyo-API-Key <key>`, follows `links.next` and names the
   declared fields. dlt's session retries rate limits and server errors and
-  honours `Retry-After`, one request at a time. Campaign messages come in
+  honours `Retry-After` per reader. Campaign messages come in
   the campaigns' own pages (`include=campaign-messages`). Flow messages are
   not read: Klaviyo reads them one flow action at a time at 60 requests a
   minute, so `flow_daily` carries each message's name instead.
+- **Parallel reads.** Both settings in `klaviyo.json` are optional strings
+  and default to `"1"`. `event_readers` accepts `"1"`, `"2"` or `"3"`.
+  Larger whole-second windows can be read concurrently in disjoint ranges
+  of at least one hour each. Each reader buffers at most one pending page;
+  all feed one writer. `profile_readers: "2"` scans the profile ID listing
+  from both ends. Both scans must be strictly ordered and agree where they
+  meet. An empty or inconsistent paired scan fails before replacing the
+  listing. More readers can use more of the account's rate limit.
 - **Membership.** Klaviyo has no membership change feed, so membership reads
   every list's and segment's profiles, 100 a page (`klaviyo/membership.py`).
   Read one list at a time, a live account on 2026-11-25 passed four hours

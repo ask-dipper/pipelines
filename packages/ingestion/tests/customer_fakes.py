@@ -248,12 +248,13 @@ class FakeCustomerShop:
         self.calls.append("page")
         search = str(variables["search"])
         match = re.search(r"id:>(\d+)", search)
-        assert match is not None and "sortKey: ID" in query
+        assert "id:>0" not in search and "sortKey: ID" in query
         matching = [
             c
             for c in sorted(self.customers.values(), key=_number)
             if str(c["id"]) not in self.hidden
-            and _number(c) > max(int(match[1]), int(_after(variables) or 0))
+            and _number(c)
+            > max(int(match[1]) if match else 0, int(_after(variables) or 0))
             and matches_window(str(c["updatedAt"]), search)
         ]
         page = matching[: self.page_size]

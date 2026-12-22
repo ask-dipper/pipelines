@@ -76,9 +76,21 @@ def test_profile_ids_prune_the_profiles_klaviyo_deleted_or_merged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     env = environment(tmp_path)
-    _ = fake(monkeypatch)
+    _ = fake(
+        monkeypatch,
+        events=[[event("E1", []), event("E2", [], profile="P9")]],
+        profiles=[
+            [
+                record("profile", "P1", updated="2026-11-10T13:00:00Z"),
+                record("profile", "P9", updated="2026-11-10T13:00:00Z"),
+            ]
+        ],
+    )
     _ = load(KLAVIYO, env, WINDOW, ["profiles"])
-    assert rows(tmp_path, "select id from raw_klaviyo.profiles") == [("P1",)]
+    assert rows(tmp_path, "select id from raw_klaviyo.profiles order by id") == [
+        ("P1",),
+        ("P9",),
+    ]
 
     # P1 has since been deleted, or merged into P9.
     klaviyo = fake(monkeypatch, profiles=[[record("profile", "P9")]])
@@ -90,7 +102,7 @@ def test_profile_ids_prune_the_profiles_klaviyo_deleted_or_merged(
         "page[size]": ["100"],
     }
     assert rows(tmp_path, "select id from raw_klaviyo.profile_ids") == [("P9",)]
-    assert rows(tmp_path, "select count(*) from raw_klaviyo.profiles") == [(0,)]
+    assert rows(tmp_path, "select id from raw_klaviyo.profiles") == [("P9",)]
 
 
 def test_flow_figures_cover_the_account_days_the_window_touches(
@@ -279,3 +291,13 @@ def test_included_and_excluded_metrics_cannot_both_be_set(
     with pytest.raises(ValueError, match="not both"):
         _ = load(KLAVIYO, environment(tmp_path, settings), WINDOW, ["events"])
     assert not klaviyo.requests
+
+
+def test_wrong_metric_fails_the_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pages: dict[str, list[Page]] = {"events@M1": [[event("E1", [], "M2")]]}
+    _ = fake(monkeypatch, **pages)
+    env = environment(tmp_path, {"api_key": KEY, "included_metric_ids": "M1"})
+    with pytest.raises(PipelineStepFailed, match="different metric"):
+        _ = load(KLAVIYO, env, WINDOW, ["events"])

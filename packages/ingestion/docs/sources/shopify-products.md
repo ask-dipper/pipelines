@@ -24,6 +24,9 @@ Inventory items, levels and locations belong to the inventory source.
 
 ## How it reads
 
+ID searches start without an ID filter. Only a real page boundary adds one.
+A search warning stops the read rather than accepting a possibly ignored filter.
+
 `windowed()` is the source: the manifest above and one dlt source with a
 resource per table. A load ignores its window. Each resource pages its Admin
 GraphQL connection sorted by ID, so a record changed during the read keeps

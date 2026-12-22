@@ -1,8 +1,8 @@
 """Exact Admin GraphQL documents for the raw customer source.
 
 Selections are grouped by field group so access can be probed and recorded per
-group. Every listing is sorted by ID, takes a ``$search`` that ends in
-``id:>N`` and follows its ``$after`` cursor (``extract.listing``).
+group. Every listing is sorted by ID and follows its ``$after`` cursor.
+Only a restarted search adds ``id:>N`` to its filters (``extract.listing``).
 """
 
 from __future__ import annotations

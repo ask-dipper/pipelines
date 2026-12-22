@@ -22,6 +22,10 @@ class RetryableSourceError(SourceError):
         self.throttled = throttled
 
 
+class ShopifyServerError(RetryableSourceError):
+    """Shopify reported a server error inside the GraphQL response."""
+
+
 class AccessDenied(SourceError):
     """Shopify denied access to a selected field (scope or protected data)."""
 

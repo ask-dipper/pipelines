@@ -154,7 +154,7 @@ class Api:
 @dataclass(frozen=True)
 class Asked:
     """One read: the connection's settings, its window and the day the
-    window ends in the reporting time zone."""
+    read starts in the reporting time zone."""
 
     settings: Mapping[str, Value] = field(repr=False)
     window: tuple[datetime, datetime]

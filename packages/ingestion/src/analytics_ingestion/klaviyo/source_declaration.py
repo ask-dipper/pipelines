@@ -68,6 +68,27 @@ SETTINGS = SettingsFile(
             pattern=r"[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
             rule="Klaviyo list ids separated by commas",
         ),
+        Field(
+            "profile_readers",
+            "Profile ID readers",
+            "One (default) or two concurrent readers for a full profile ID snapshot. "
+            "Both scans must meet before the snapshot can be used for deletion checks.",
+            secret=False,
+            required=False,
+            pattern=r"[12]",
+            rule="1 or 2",
+        ),
+        Field(
+            "event_readers",
+            "Event readers",
+            "One (default), two or three concurrent readers for larger event windows. "
+            "Does not change the time range, the selected metrics or the "
+            "number of writers.",
+            secret=False,
+            required=False,
+            pattern=r"[123]",
+            rule="1, 2 or 3",
+        ),
     ),
 )
 

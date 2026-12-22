@@ -154,7 +154,7 @@ def listing(
 
     path = CREATED_AT.get(label)
     if path is None:
-        return _sorted(fetch, label, lambda node: _number(node, label), _after_id)
+        return _sorted(fetch, label, lambda node: _number(node, label), after_id)
     return _sorted(fetch, label, lambda node: _created(node, path), _from_second)
 
 
@@ -195,8 +195,9 @@ def _sorted[K: (int, datetime)](
             raise SourceError(f"A search of {label} brought no new node")
 
 
-def _after_id(top: int | None) -> str:
-    return f"id:>{top or 0}"
+def after_id(top: int | None) -> str:
+    """Start without an ID filter. Only a real paging boundary belongs in a search."""
+    return f"id:>{top}" if top else ""
 
 
 def _from_second(top: datetime | None) -> str:

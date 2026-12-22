@@ -2,9 +2,10 @@
 of the Sheets ``values`` endpoint, and the reference Dagster consumer runs
 one unpartitioned asset per tab."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import unquote
+from zoneinfo import ZoneInfo
 
 import dagster as dg
 import pytest
@@ -14,7 +15,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.defs.sources import build_definitions
 from analytics_ingestion.google_sheets import source
-from analytics_ingestion.kit import partitioned
+from analytics_ingestion.kit import partitioned, windowed
 from analytics_ingestion.kit.windowed import WindowedSource, load
 from tests.client_files import client
 from tests.conftest import ThrottledAdapter
@@ -218,9 +219,15 @@ def test_daily_snapshots_keep_one_copy_per_reporting_day(
 
     # 22:00 and 23:30 on 1 January in New York, then 00:30 on 2 January: one
     # UTC date, two reporting days.
-    _ = load(sheets, env, run_at(3))
+    captures = iter(run_at(h, m)[1] for h, m in [(3, 0), (4, 30), (5, 30)])
+
+    def today(zone: ZoneInfo) -> date:
+        return next(captures).astimezone(zone).date()
+
+    monkeypatch.setattr(windowed, "capture_day", today)
+    _ = load(sheets, env, WINDOW)
     tabs[("sheet-1", 42)].values = [["SKU", "On hand"], ["A-1", "4"], ["B-2", "9"]]
-    _ = load(sheets, env, run_at(4, 30))
+    _ = load(sheets, env, WINDOW)
 
     assert rows(tmp_path, copies) == [
         ("2026-01-01", "A-1", "4"),
@@ -229,7 +236,7 @@ def test_daily_snapshots_keep_one_copy_per_reporting_day(
 
     tabs[("sheet-1", 42)].values = [["SKU", "On hand"], ["A-1", "3"]]
     tabs[("sheet-1", 0)].values = [["SKU"], ["C-3"]]
-    _ = load(sheets, env, run_at(5, 30))
+    _ = load(sheets, env, WINDOW)
 
     assert rows(tmp_path, copies) == [
         ("2026-01-01", "A-1", "4"),
@@ -452,3 +459,7 @@ def test_only_excluded_cells_leave_an_empty_typed_table(
 def test_range_is_outside_the_quoted_tab_title() -> None:
     tab = SheetTab("products", "sheet-1", 0, column_range="Z:AA")
     assert unquote(source.path(tab, "Bob's")) == "sheet-1/values/'Bob''s'!Z:AA"
+
+
+def test_null_cells_never_become_text_keys() -> None:
+    assert source.cells([[None, 0, False]]) == [["", "0", "False"]]

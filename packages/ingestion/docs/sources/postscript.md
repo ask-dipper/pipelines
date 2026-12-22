@@ -26,6 +26,9 @@ cannot load them.
 
 ## How it reads
 
+If a key listing would delete every eligible subscriber row, the load fails
+before pruning. Check the account and the complete key listing before retrying.
+
 `source.POSTSCRIPT` is the source: the manifest above and one dlt
 `rest_api` config for `https://api.postscript.io/api/v2/`, signed with the
 shop's private key as a bearer token. Postscript answers `/subscribers` 25

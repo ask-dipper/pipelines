@@ -41,6 +41,12 @@ and `ends_at` cover the order.
 
 ## How it reads
 
+ID searches start without an ID filter. Only a real page boundary adds one.
+A search warning stops the read rather than accepting a possibly ignored filter.
+
+If a key listing would delete every eligible discount row for a shop, the load fails
+before pruning. Check the account and the complete key listing before retrying.
+
 `windowed()` is the source: the manifest above and one dlt source with a
 resource per table. A load of `[start, end)` searches `discountNodes` for
 discounts whose `updated_at` falls in the window, sorted by creation time, reads each

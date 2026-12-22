@@ -14,6 +14,18 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+- Key listings that would erase every eligible row now fail before deletion.
+  Verify the account and ID list, including when a source really became empty.
+- Roster reconciles rewards by distinct ID. Gorgias paces requests, Shopify
+  rejects ignored searches and retries internal errors, and Meta distinguishes
+  throttling from access failures. Klaviyo validates filters and snapshot pages.
+- Klaviyo can read events with up to three readers and profile IDs with two.
+  `event_readers` and `profile_readers` both default to `"1"` in `klaviyo.json`.
+- VeraCore checks list completeness and splits long order queries on server
+  limits. Daily balances and Google Sheets copies use the actual reporting day
+  even on historical reads. Sheets nulls stay blank. Rivo no longer claims
+  coverage past the read time.
+
 ## 8.0.0
 
 - Breaking: Removed the `bigquery_estimate` Dagster job and its entry in

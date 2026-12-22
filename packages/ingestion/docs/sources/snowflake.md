@@ -38,6 +38,8 @@ snapshots, exactly as a [BigQuery connection's](bigquery.md#connections):
   is at or after that read's start. A keys read scans every key the table
   has; for a table too large to list each run, `prune_deletes: false` drops
   the keys snapshot, and rows deleted at the source then stay in raw.
+  If a key listing would delete every eligible table row, the load fails
+  before pruning. Check the account and the complete key listing before retrying.
 - **Snapshot**: it names nothing. Every load reads the whole table and
   replaces it, or with `keep_history: true` adds it as one more read, stamped
   with `_snapshot_at`.

@@ -33,6 +33,9 @@ in November 2026 and are not loaded. Rivo's API has no gift cards or reviews.
 
 ## How it reads
 
+Coverage ends at the earlier of the UTC end sent to Rivo (whole seconds)
+and the start of the read. Requesting tomorrow cannot confirm future events.
+
 `source.RIVO` is the source: the manifest above and one dlt `rest_api`
 config for `https://developer-api.rivo.io/merchant_api/v1/`, sending the
 shop's API key as the `Authorization` header itself (`Bearer` is refused).

@@ -103,6 +103,7 @@ TABLES = (
         "updated_at",
         TABLE_DESCRIPTIONS[ROOT_TABLE],
         nested=nested_tables(ROOT_TABLE, NESTED_TABLES),
+        prune_scope="shop_id",
     ),
     Table(IDS_TABLE, KEY, None, TABLE_DESCRIPTIONS[IDS_TABLE], prunes=ROOT_TABLE),
 )

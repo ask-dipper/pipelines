@@ -55,11 +55,10 @@ from analytics_ingestion.klaviyo.events import (
     PROFILES_TABLE,
     attribution_rows,
     event_rows,
-    pages,
-    profile_ids,
     profile_rows,
 )
 from analytics_ingestion.klaviyo.membership import members
+from analytics_ingestion.klaviyo.readers import event_pages, profile_ids
 from analytics_ingestion.klaviyo.reports import (
     CAMPAIGN_VALUES,
     FLOW_DAILY,
@@ -154,9 +153,7 @@ def _activity(
     """Events, attributions and conversion profiles from one read of the
     window's pages of events, and the flow series report."""
     start, end = window
-    found = pages(
-        client, window, settings.excluded_metric_ids, settings.included_metric_ids
-    )
+    found = event_pages(client, settings, window)
     events = dlt.resource(found, name="event_pages")
 
     def step(
@@ -201,7 +198,9 @@ def klaviyo(
     yield from _definitions(client, lambda: rest_client(settings.api_key), settings)
     found = dlt.resource(_created(values()), name=CAMPAIGN_VALUES.name)
     yield _hinted(CAMPAIGN_VALUES.name, found)
-    listed = dlt.resource(_created(profile_ids(client)), name=PROFILE_IDS.name)
+    listed = dlt.resource(
+        _created(profile_ids(client, settings)), name=PROFILE_IDS.name
+    )
     yield _hinted(PROFILE_IDS.name, listed)
     yield from _activity(client, settings, metric, (start, end))
 

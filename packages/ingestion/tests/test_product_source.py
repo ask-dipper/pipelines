@@ -172,8 +172,8 @@ def test_a_catalog_past_the_node_limit_restarts_after_the_last_id(
 
     assert (report["products_rows"], report["collections_rows"]) == (5, 3)
     assert shop.searches == {
-        "products": ["id:>0", "id:>2", "id:>4"],
-        "collections": ["id:>0", "id:>8"],
+        "products": ["", "id:>2", "id:>4"],
+        "collections": ["", "id:>8"],
     }
 
 

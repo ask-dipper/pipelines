@@ -49,7 +49,6 @@ class Listed:
         return graphql_post(body, self._route)
 
     def _route(self, query: str, variables: JsonObject) -> JsonObject:
-        del query
         self.pages += 1
         search = str(variables["search"])
         after = variables.get("after")
@@ -68,7 +67,7 @@ class Listed:
         more = self.endless or start + self.size < len(matching)
         # Customers are listed by ID, orders by creation.
         return {
-            ("customers" if above else "orders"): {
+            ("customers" if "customers(" in query else "orders"): {
                 "nodes": [
                     {
                         "id": f"gid://shopify/Order/{n}",
@@ -89,7 +88,8 @@ class Listed:
 def read(shop: Listed, by_id: bool = False) -> list[int]:
     budget = Budget(ExecutionLimits(), sleeper=no_sleep)
     client = ShopifyClient("fixture.myshopify.com", "fixture", budget, shop)
-    found = listing(client, DOCUMENT, "customers" if by_id else "orders", "")
+    label = "customers" if by_id else "orders"
+    found = listing(client, DOCUMENT.replace("orders", label), label, "")
     return [int(str(node["id"]).rsplit("/", 1)[-1]) for node in found]
 
 
@@ -120,7 +120,7 @@ def test_a_listing_by_id_restarts_after_the_last_id(
     shop = Listed([(n, 1) for n in (10, 20, 30, 40, 50)])
 
     assert read(shop, by_id=True) == [10, 20, 30, 40, 50]
-    assert shop.searches == ["id:>0", "id:>30"]
+    assert shop.searches == ["", "id:>30"]
 
 
 @pytest.mark.parametrize(

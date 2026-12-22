@@ -8,6 +8,7 @@ import pytest
 import requests
 
 from analytics_ingestion.kit import windowed
+from analytics_ingestion.meta_ads import graph
 from analytics_ingestion.meta_ads.source import META_ADS_INSIGHTS, META_ADS_OBJECTS
 from tests.conftest import ThrottledAdapter
 from tests.meta_fakes import Row
@@ -80,3 +81,20 @@ def test_live_requests_retry_meta_transient_errors(
 
     assert report["ad_insights_rows"] == 0
     assert not failures
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "limited"),
+    [(403, 4, True), (403, 200, False), (429, 0, True), (500, 2, False)],
+)
+def test_graph_error_preserves_status_and_distinguishes_throttling(
+    status: int, code: int, limited: bool, throttled_adapter: ThrottledAdapter
+) -> None:
+    _ = throttled_adapter(
+        "graph.facebook.com", json.dumps({"error": {"code": code}}), [status]
+    )
+    response = requests.get("https://graph.facebook.com/", timeout=1)
+    with pytest.raises(graph.MetaApiError) as error:
+        graph.check(response)
+    assert error.value.http_status == status
+    assert isinstance(error.value, graph.MetaRateLimit) == limited

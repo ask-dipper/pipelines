@@ -17,8 +17,8 @@ connection's dataset, `raw_google_sheets_<connection>`. The tab's first row name
 snake_case (`Product Name` loads as `product_name`). Every cell loads as the
 text the sheet displays, such as `$10.00` or `1/2/2026`, so a column's type
 never changes with what someone types in it; staging casts. A column with a
-blank header and a row with no values are left out, and a blank cell is
-null. Two headers that name the same column, such as `SKU` and `sku `, fail
+blank header and a row with no values are left out, and a blank cell or an explicit API null stays
+null, never the text `None`. Two headers that name the same column, such as `SKU` and `sku `, fail
 the load.
 
 Each load replaces the table, so it always holds the tab as last read, and
@@ -27,8 +27,8 @@ a tab emptied upstream empties its table.
 ### Daily snapshots
 
 A tab with `daily_snapshots: true` keeps one copy per day instead. Each row
-carries `_snapshot_date`, the day the run started in the client's reporting
-time zone. A later read on the same day replaces that day's copy and leaves
+carries `_snapshot_date`, the day the read starts in the client's reporting
+time zone, even when the requested window is historical. A later read on the same day replaces that day's copy and leaves
 every earlier day as it was. So the table answers "what did the tab say on
 this day", and a consumer filters to the latest `_snapshot_date` for the tab
 as last read.

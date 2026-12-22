@@ -68,6 +68,8 @@ class Table:
     nested: Nested = field(default_factory=dict[str, Sequence[tuple[str, str]]])
     # The windowed table whose every key this snapshot lists.
     prunes: str | None = None
+    # Refuse complete deletion independently for each value of this key.
+    prune_scope: str | None = None
 
     def __post_init__(self) -> None:
         if self.prunes is not None and self.windowed:
@@ -147,6 +149,11 @@ def utc_text(moment: datetime, offset: str = "Z") -> str:
     """``moment`` as most APIs take a window bound: UTC ISO 8601 in whole
     seconds, ending in ``offset``, ``Z`` or ``+00:00``."""
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S") + offset
+
+
+def capture_day(zone: ZoneInfo) -> date:
+    """Live snapshots show current values even during a historical read."""
+    return datetime.now(zone).date()
 
 
 def local_days(start: datetime, end: datetime, time_zone: str) -> tuple[date, date]:

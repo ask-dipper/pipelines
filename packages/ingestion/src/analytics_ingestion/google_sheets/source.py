@@ -19,7 +19,7 @@ it. Columns without a header and rows without a value are left out.
 
 A load replaces a tab's table. A tab with ``daily_snapshots`` instead keeps
 one copy per day: its rows are stamped with ``_snapshot_date``, the day the
-window ends in ``time_zone``, and merged on it, so a later read of the same
+read starts in ``time_zone``, and merged on it, so a later read of the same
 day replaces only that day's copy.
 
 ``google_sheets_<name>.json`` holds ``service_account``, a key for a service account
@@ -47,6 +47,7 @@ from google.auth.transport.requests import Request
 from analytics_ingestion.google_sheets.source_declaration import (
     SETTINGS as GOOGLE_SHEETS,
 )
+from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.settings_file import SettingsFile, json_value
@@ -76,8 +77,8 @@ def snapshot(name: str, tabs: Sequence[SheetTab], time_zone: str) -> WindowedSou
     settings = GOOGLE_SHEETS.connection(name)
     zone = ZoneInfo(time_zone)
 
-    def window(env: Mapping[str, str], _start: datetime, end: datetime) -> DltSource:
-        return read(env, settings, tabs, end.astimezone(zone).date())
+    def window(env: Mapping[str, str], _start: datetime, _end: datetime) -> DltSource:
+        return read(env, settings, tabs, windowed.capture_day(zone))
 
     return WindowedSource(f"{SOURCE}.{name}", tables, window)
 
@@ -270,5 +271,7 @@ def cells(values: object) -> list[list[str]]:
     for row in cast(list[object], values):
         if not isinstance(row, list):
             raise ValueError("Google Sheets values must be a list of rows")
-        rows.append([str(cell) for cell in cast(list[object], row)])
+        rows.append(
+            ["" if cell is None else str(cell) for cell in cast(list[object], row)]
+        )
     return rows

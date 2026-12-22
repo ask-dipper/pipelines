@@ -23,7 +23,7 @@ the metrics ``klaviyo.json`` excludes, such as a bulk sync, are not read,
 nor are aggregate metrics, which have no events.
 """
 
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from datetime import datetime
 
@@ -35,6 +35,7 @@ from analytics_ingestion.klaviyo.api import (
     Entity,
     Field,
     Relationship,
+    Settings,
     Table,
     documents,
     entity_table,
@@ -137,29 +138,31 @@ PROFILE_IDS = Table(
 )
 
 
-def _metric_ids(client: RESTClient) -> list[str]:
-    params = {"fields[metric]": "name"}
-    return [
-        str(resource_object(item).get("id"))
-        for document in documents(client, "metrics", params)
-        for item in records(document)
-    ]
+def selected_metrics(client: RESTClient, settings: Settings) -> list[str] | None:
+    """Resolve exclusions once, even if multiple readers share the work."""
+    if settings.included_metric_ids:
+        return sorted(settings.included_metric_ids)
+    if not settings.excluded_metric_ids:
+        return None
+    selected: list[str] = []
+    for document in documents(client, "metrics", {"fields[metric]": "name"}):
+        for item in records(document):
+            identity = resource_object(item).get("id")
+            if (
+                not isinstance(identity, str)
+                or not identity.isascii()
+                or not identity.isalnum()
+            ):
+                raise ValueError("Invalid Klaviyo metric ID")
+            if identity not in settings.excluded_metric_ids:
+                selected.append(identity)
+    return selected
 
 
 def pages(
-    client: RESTClient,
-    window: tuple[datetime, datetime],
-    excluded: Collection[str] = (),
-    included: Collection[str] = (),
+    client: RESTClient, window: tuple[datetime, datetime], metrics: list[str] | None
 ) -> Iterator[dict[str, object]]:
-    """Every page of the events in ``window``, with their included
-    attributions. Metric and profile ids come in each event's relationships,
-    so those records are not included.
-
-    Klaviyo filters events by one metric at a time and cannot leave one out,
-    so with ``included`` metrics only those are queried directly, while with
-    ``excluded`` metrics the events are read metric by metric for every other
-    metric the account has."""
+    """One filter per selected metric, or one unfiltered chain for all events."""
     start, end = window
     bounds = f"greater-or-equal(datetime,{iso(start)}),less-than(datetime,{iso(end)})"
     params = {
@@ -168,20 +171,44 @@ def pages(
         "sort": "datetime",
         "page[size]": "1000",
     }
-    if included:
-        for metric in sorted(included):
-            only = f'and(equals(metric_id,"{metric}"),{bounds})'
-            yield from _metric_pages(client, {**params, "filter": only})
-        return
-    if not excluded:
-        yield from documents(
-            client, EVENTS.path, {**params, "filter": f"and({bounds})"}
+
+    def checked(
+        chain: Iterator[dict[str, object]], metric: str | None
+    ) -> Iterator[dict[str, object]]:
+        for page in chain:
+            for item in records(page):
+                record = resource_object(item)
+                value = resource_object(record.get("attributes")).get("datetime")
+                try:
+                    at = (
+                        datetime.fromisoformat(value)
+                        if isinstance(value, str)
+                        else None
+                    )
+                except ValueError:
+                    at = None
+                if at is None or at.tzinfo is None or not start <= at < end:
+                    raise ValueError(
+                        "Klaviyo event missing or outside its requested time range"
+                    )
+                if (
+                    metric is not None
+                    and related_id(
+                        resource_object(record.get("relationships")), "metric"
+                    )
+                    != metric
+                ):
+                    raise ValueError("Klaviyo returned an event for a different metric")
+            yield page
+
+    if metrics is None:
+        yield from checked(
+            documents(client, EVENTS.path, {**params, "filter": f"and({bounds})"}), None
         )
         return
-    for metric in _metric_ids(client):
-        if metric not in excluded:
-            only = f'and(equals(metric_id,"{metric}"),{bounds})'
-            yield from _metric_pages(client, {**params, "filter": only})
+    for metric in metrics:
+        only = f'and(equals(metric_id,"{metric}"),{bounds})'
+        yield from checked(_metric_pages(client, {**params, "filter": only}), metric)
 
 
 # What Klaviyo answers, with a 400, for an aggregate metric's events.
@@ -230,14 +257,6 @@ def attribution_rows(page: Mapping[str, object]) -> Iterator[dict[str, object]]:
 
 
 PROFILE_BATCH = 100
-
-
-def profile_ids(client: RESTClient) -> Iterator[list[dict[str, object]]]:
-    """Every profile's id, a page at a time; ``created`` is the smallest
-    attribute to ask for."""
-    params = {"fields[profile]": "created", "page[size]": "100"}
-    for document in documents(client, PROFILES.path, params):
-        yield [{"id": resource_object(item).get("id")} for item in records(document)]
 
 
 def profile_rows(

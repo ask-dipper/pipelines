@@ -48,6 +48,13 @@ each loaded package.
 
 ## How it reads
 
+The shared Shopify client rejects search warnings even when data is present.
+If GraphQL returns only internal server errors, the client discards any partial
+data and retries the same page within the existing request budget.
+
+If a key listing would delete every eligible order row for a shop, the load fails
+before pruning. Check the account and the complete key listing before retrying.
+
 `windowed()` is the source: the manifest above and one dlt source with a
 resource per table. A load of `[start, end)` searches `orders` for orders
 whose `updated_at` falls in the window, 50 a request with the first page of

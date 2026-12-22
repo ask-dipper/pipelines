@@ -49,6 +49,8 @@ class Settings:
     excluded_metric_ids: frozenset[str] = frozenset()
     excluded_list_ids: frozenset[str] = frozenset()
     included_metric_ids: frozenset[str] = frozenset()
+    profile_readers: int = 1
+    event_readers: int = 1
 
     @classmethod
     def read(cls, env: Mapping[str, str]) -> "Settings":
@@ -68,6 +70,8 @@ class Settings:
             excluded,
             _ids(values.get("excluded_list_ids")),
             included,
+            profile_readers=int(str(values.get("profile_readers", "1"))),
+            event_readers=int(str(values.get("event_readers", "1"))),
         )
 
 
@@ -118,6 +122,8 @@ def documents(
             if len(page) != 1:
                 raise ValueError("Klaviyo returned no single document")
             document = resource_object(cast(object, page[0]))
+            if document.get("errors"):
+                raise ValueError("Klaviyo returned errors alongside data")
             if not isinstance(document.get("data"), list if body is None else dict):
                 raise ValueError("Klaviyo returned a malformed data member")
             unfinished = more_pages(document)

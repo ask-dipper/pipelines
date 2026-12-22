@@ -30,6 +30,7 @@ before switching.
 | [Client configuration](docs/client-configuration.md) | The `client.yaml` blocks each source reads, schedules and lanes |
 | [A client's own pipes](docs/pipes.md) | Pipes a client keeps in its repository: checks, loads, Python resources |
 | [Adding a source](docs/adding-a-source.md) | Everything a new source needs, in order |
+| [Source comparison](docs/source-comparison.md) | Connector-by-connector review of extraction fixes and differences |
 | [Volume rehearsal](docs/volume.md) | Measure a busy read, an overlap, a correction and recovery against a clean rebuild |
 | [Replay studies](docs/replay-studies.md) | Busy-day recovery and synthetic Postscript and Northbeam deliveries |
 

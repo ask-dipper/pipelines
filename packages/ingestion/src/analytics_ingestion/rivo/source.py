@@ -35,7 +35,6 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import cast, override
 
-from dlt.extract.source import DltSource
 from dlt.sources.helpers.requests import Request, Response
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth
 from dlt.sources.helpers.rest_client.paginators import BaseReferencePaginator
@@ -45,7 +44,7 @@ from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.rest import Row, TableSpec, resource
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.windowed import WindowedSource, utc_text
+from analytics_ingestion.kit.windowed import WindowedSource, WindowRead, utc_text
 from analytics_ingestion.rivo.source_declaration import SETTINGS
 from analytics_ingestion.rivo.tables import SPECS
 
@@ -82,9 +81,10 @@ class SinceId(BaseReferencePaginator):
         request.params = params
 
 
-def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-    """The windowed tables over ``[start, end)``, the snapshots in full.
-    Settings fail before any request."""
+def read(env: Mapping[str, str], start: datetime, end: datetime) -> WindowRead:
+    """The windowed tables over ``[start, end)``, the snapshots in full,
+    reporting exact UTC coverage clamped to ``now``. Settings fail before
+    any request."""
     config: RESTAPIConfig = {
         "client": {
             "base_url": BASE_URL,
@@ -97,7 +97,9 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         },
         "resources": [_resource(spec, start, end) for spec in SPECS],
     }
-    return rest_api_source(config, name=SOURCE, max_table_nesting=0)
+    source = rest_api_source(config, name=SOURCE, max_table_nesting=0)
+    bound = min(end.astimezone(UTC).replace(microsecond=0), datetime.now(UTC))
+    return WindowRead(source, bound)
 
 
 def _resource(spec: TableSpec, start: datetime, end: datetime) -> EndpointResource:

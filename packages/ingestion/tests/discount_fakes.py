@@ -279,9 +279,9 @@ class FakeDiscountShop:
         if "codes(first" in query:
             self.calls.append("codes")
             match = re.fullmatch(r"id:([<>])(\d+)", str(variables["search"]))
-            assert match is not None
-            at, codes = int(match[2]), objs(data["codes"])
-            if match[1] == "<":
+            assert not variables["search"] or match is not None
+            at, codes = int(match[2]) if match else 0, objs(data["codes"])
+            if match and match[1] == "<":
                 codes = [c for c in codes[::-1] if _number(c["id"]) < at]
             else:
                 codes = [c for c in codes if _number(c["id"]) > at]

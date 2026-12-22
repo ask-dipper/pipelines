@@ -2,8 +2,10 @@
 
 from datetime import timedelta
 from pathlib import Path
+from typing import cast
 
 import pytest
+from dlt.extract.source import DltSource
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import load
@@ -271,3 +273,73 @@ def test_a_window_of_orders_over_the_cap_is_halved(
         ("All", "01", "02"),
         ("All", "02", "03"),
     ]
+
+
+@pytest.mark.parametrize("body", ["{}", '{"Orders":null}', '{"Orders":[{}]}'])
+def test_orders_require_explicit_list(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, body: str
+) -> None:
+    api = FakeVeraCore().install(throttled_adapter)
+    api.errors["api/Orders"] = [None, (200, body)]
+    with pytest.raises(PipelineStepFailed, match="malformed Orders"):
+        _ = load(VERACORE, environment(tmp_path), (START, END), ["orders"])
+
+
+def test_server_limit_splits_the_order_period_not_the_waiting_list(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    api = FakeVeraCore().install(throttled_adapter)
+    api.errors["api/Orders"] = [None, (500, "<html>timeout</html>")]
+    report = load(VERACORE, environment(tmp_path), (START, END), ["orders"])
+    assert report["orders_rows"] == 3
+    _, whole, left, right = api.asked("api/Orders")
+    assert (
+        left[LOW] == whole[LOW]
+        and left[HIGH] == right[LOW]
+        and right[HIGH] == whole[HIGH]
+    )
+
+
+def test_explicit_empty_orders_on_quiet_days(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    api = FakeVeraCore().install(throttled_adapter)
+    api.errors["api/Orders"] = [
+        None,
+        (
+            404,
+            (
+                '{"Orders":[],"Error":"Unable to retrieve any orders '
+                'for the provided parameters: Status = All"}'
+            ),
+        ),
+    ]
+    report = load(VERACORE, environment(tmp_path), (START, END), ["orders"])
+    assert report["orders_rows"] == 1
+
+
+def test_range_refusal_with_partial_rows_cannot_be_merged(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    api = FakeVeraCore().install(throttled_adapter)
+    api.errors["api/Orders"] = [
+        None,
+        (400, '{"Error":"5000+ orders","Orders":[{"Id":1}]}'),
+    ]
+    with pytest.raises(PipelineStepFailed, match="rows alongside a range refusal"):
+        _ = load(VERACORE, environment(tmp_path), (START, END), ["orders"])
+
+
+def test_stream_assignment_wins_before_merge(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    api = FakeVeraCore().install(throttled_adapter)
+    api.errors["api/Orders"] = [
+        (200, '{"Orders":[{"ID":"2","CurrentOrderStatus":"Unprocessed"}]}')
+    ]
+    api.most["api/Orders"] = 1
+    opened = VERACORE.read(environment(tmp_path), START, END)
+    assert isinstance(opened, DltSource)
+    found = cast(list[dict[str, object]], list(opened.with_resources("orders")))
+    assert len(found) == 2
+    assert [row["current_order_status"] for row in found] == ["Complete", "Complete"]

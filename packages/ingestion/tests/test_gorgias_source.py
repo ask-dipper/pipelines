@@ -5,6 +5,11 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+from requests import PreparedRequest, Response
+from requests.adapters import HTTPAdapter
+
+from analytics_ingestion.gorgias import source
 from analytics_ingestion.gorgias.source import GORGIAS
 from analytics_ingestion.kit.windowed import load
 from tests.conftest import ThrottledAdapter
@@ -162,3 +167,34 @@ def test_an_event_keeps_only_the_details_staging_reads(
         "select id, data__score, data__body_text, data__source_ticket__id "
         "from raw_gorgias.events where id >= 10 order by 1",
     ) == [(10, 4, "Quick reply.", None), (11, None, None, 8)]
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    waits: list[float] = []
+    monkeypatch.setattr(source, "sleep", waits.append)
+    monkeypatch.setattr(source, "monotonic", lambda: sum(waits))
+    return waits
+
+
+def test_account_limit_pauses_the_next_request(
+    tmp_path: Path,
+    clock: list[float],
+    monkeypatch: pytest.MonkeyPatch,
+    throttled_adapter: ThrottledAdapter,
+) -> None:
+    _ = FakeGorgias().install(throttled_adapter)
+    send = HTTPAdapter.send
+
+    def busy(
+        adapter: HTTPAdapter, request: PreparedRequest, **_kwargs: object
+    ) -> Response:
+        response = send(adapter, request)
+        response.headers["X-Gorgias-Account-Api-Call-Limit"] = (
+            "30/40" if not clock else "29/40"
+        )
+        return response
+
+    monkeypatch.setattr(HTTPAdapter, "send", busy)
+    _ = load(GORGIAS, environment(tmp_path), (START, END), ["tickets"])
+    assert clock[:2] == [5, 0.625]

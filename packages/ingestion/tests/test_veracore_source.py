@@ -268,3 +268,15 @@ def test_a_bad_host_fails_before_any_request(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match=r"veracore_oms.json host must be"):
         _ = load(VERACORE, environment(tmp_path, settings), (START, END))
+
+
+def test_null_packages_is_a_terminal_page_but_missing_is_not(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    api = FakeVeraCore().install(throttled_adapter)
+    env = environment(tmp_path)
+    api.errors["api/GetPackages"] = [(200, '{"ShippingUnits":null}'), (200, "{}")]
+    report = load(VERACORE, env, (START, END), ["packages"])
+    assert report["packages_rows"] == 0
+    with pytest.raises(PipelineStepFailed, match="malformed ShippingUnits"):
+        _ = load(VERACORE, env, (START, END), ["packages"])

@@ -229,8 +229,7 @@ CODE_DISCOUNTS = (
 
 
 def _codes_by(order: str) -> str:
-    """A code discount's codes past an ID in ``order``: ``$search`` is
-    ``id:>N`` going up or ``id:<N`` going down."""
+    """Start unfiltered, then use ``id:>N`` going up or ``id:<N`` going down."""
     return (
         "query($id: ID!, $search: String!) { node(id: $id) { id "
         "... on DiscountCodeNode { "

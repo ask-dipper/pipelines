@@ -1,11 +1,13 @@
 """VeraCore's Dynamic Reporting tables: a task, its status, then its rows."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
+from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.veracore import reports
 from analytics_ingestion.veracore.source import source
@@ -86,13 +88,18 @@ def test_a_column_loads_from_its_alias_and_other_headings_are_dropped(
 
 
 def test_balances_keep_one_copy_per_day(
-    tmp_path: Path, throttled_adapter: ThrottledAdapter
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     veracore = FakeVeraCore().install(throttled_adapter)
     env = environment(tmp_path)
-    # The day is the one the window ends in, in the reporting time zone:
-    # 03:00 UTC on the 11th is still the 10th in New York.
-    evening = (START, datetime(2026, 1, 11, 3, tzinfo=UTC))
+    # Read one old window on two reporting days. 03:00 UTC is still the 10th.
+    captures = iter(datetime(2026, 1, 11, h, tzinfo=UTC) for h in (2, 3, 6))
+
+    def today(zone: ZoneInfo) -> date:
+        return next(captures).astimezone(zone).date()
+
+    monkeypatch.setattr(windowed, "capture_day", today)
+    evening = (START, END)
     _ = load(VERACORE, env, evening, ["inventory_balances"])
     veracore.reports.held["Inventory (By Warehouse)"] = [
         {**STOCK, "Product Version On Hand Quantity": "12"}
@@ -105,7 +112,7 @@ def test_balances_keep_one_copy_per_day(
     _ = load(
         VERACORE,
         env,
-        (START, datetime(2026, 1, 12, tzinfo=UTC)),
+        evening,
         ["inventory_balances"],
     )
 

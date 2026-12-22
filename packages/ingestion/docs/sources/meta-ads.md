@@ -69,6 +69,10 @@ Each source loads its own dataset (`raw_<source>`):
 
 ## How it reads
 
+Graph errors preserve the final HTTP status. A 429 or a Meta throttle code
+raises `MetaRateLimit` (a `MetaApiError`), even when the HTTP response looks
+like an access denial. Other permission failures remain ordinary API errors.
+
 `source.META_ADS_OBJECTS`, `source.META_ADS_INSIGHTS`,
 `source.META_ADS_BREAKDOWNS`, and `source.META_ADS_HOURLY` are the four
 sources: each has its manifest and one dlt source per window. Any caller loads

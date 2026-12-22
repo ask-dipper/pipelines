@@ -22,6 +22,7 @@ from analytics_ingestion.shopify.errors import (
     BudgetExhausted,
     QueryRejected,
     RetryableSourceError,
+    ShopifyServerError,
     SourceError,
 )
 from analytics_ingestion.shopify.jsonvalue import (
@@ -375,6 +376,22 @@ class ShopifyClient:
         errors = result.get("errors")
         if errors:
             self._raise_graphql_errors(result, errors)
+        # An exact count or a complete page can still cover the wrong period
+        # if Shopify ignored a filter. Diagnostics can echo the input query.
+        extensions = as_object(result.get("extensions", {}), "extensions")
+        for entry in objects(extensions.get("search", []), "extensions.search"):
+            warnings = objects(entry.get("warnings", []), "extensions.search.warnings")
+            if warnings:
+                # Only report known names: even a field may echo the query.
+                fields = [
+                    key
+                    for key in ("id", "created_at", "updated_at")
+                    if any(w.get("field") == key for w in warnings)
+                ]
+                detail = f" for {', '.join(fields)}" if fields else ""
+                raise SourceError(
+                    f"Shopify returned a search warning{detail}. Verify the filters"
+                )
         return as_object(result.get("data"), "data")
 
     def _check_status(self, response: HttpResponse) -> None:
@@ -409,6 +426,10 @@ class ShopifyClient:
                 self._throttle_wait(result),
                 throttled=True,
             )
+        # A GraphQL read can report the equivalent of HTTP 500 inside a 200.
+        # Discard partial data and retry this same page within the original budget.
+        if codes == {"INTERNAL_SERVER_ERROR"}:
+            raise ShopifyServerError("Shopify reported an internal server error")
         if "ACCESS_DENIED" in codes:
             raise AccessDenied("Shopify denied access to a selected field")
         if codes & INVALID_FIELD_CODES:

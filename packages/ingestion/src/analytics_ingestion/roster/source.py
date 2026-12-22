@@ -3,24 +3,24 @@
 ``ROSTER`` is the source's public interface: its manifest, ``TABLES``, and
 ``kit.windowed.load``. It imports no orchestrator and keeps no cursor.
 
-``read`` is the whole source: a dlt ``rest_api`` config for Roster's v2
-lists. Attributions and referral rewards are read by ``updatedAt``, clicks
+Attributions and referral rewards are read by ``updatedAt``, clicks
 by ``createdAt`` and the events that record a deleted attribution or reward
 by ``createdAt``, each with Roster's ``<field>Min`` and ``<field>Max`` set to
-the window; contacts have no time to filter by, so they are a snapshot, read
-in full and replaced. dlt pages, retries and merges rows on
-Roster's ids, so reading a window twice is harmless. Roster's bounds are
-inclusive, so a row stamped exactly at the window's end is read by both
-windows it touches; merge keeps one.
+the window. Contacts have no time to filter by, so each read replaces the
+snapshot. The reward reader verifies distinct IDs against Roster's counts
+before dlt loads the result. Roster uses inclusive bounds. A row stamped
+exactly at the end of a window can appear in both reads. The merge keeps
+one copy by Roster ID.
 
 Every row carries ``_synced_at``, when the read that last returned it began.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import cast
 
+import dlt
 from dlt.extract.source import DltSource
 from dlt.sources.helpers.requests import Client
 from dlt.sources.helpers.rest_client.paginators import (
@@ -33,24 +33,20 @@ from requests import Request, Response
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.rest import resource
+from analytics_ingestion.kit.rest import Row, resource
+from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import text_value
+from analytics_ingestion.roster.rewards import iso, reward_records
 from analytics_ingestion.roster.source_declaration import SETTINGS
-from analytics_ingestion.roster.tables import LISTINGS, Listing, row
+from analytics_ingestion.roster.tables import LISTINGS, REFERRAL_REWARDS, Listing, row
 
 SOURCE = "roster"
 BASE_URL = "https://api.getroster.com"
 # Roster's gateway answers 504 at 120 seconds, so waiting longer cannot help.
 REQUEST_TIMEOUT_SECONDS = 125
-# A timed-out page times out again, so one more attempt is enough; the
-# consumer retries the whole window.
+# Allow one more attempt on a slow page. The next successful pull still
+# has to cover the entire open window.
 REQUEST_ATTEMPTS = 2
-
-
-def iso(value: datetime) -> str:
-    """``value`` as Roster writes times: UTC, to the millisecond."""
-    utc = value.astimezone(UTC).isoformat(timespec="milliseconds")
-    return utc.replace("+00:00", "Z")
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
@@ -58,18 +54,54 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
     Settings fail before any request."""
     token = text_value(SETTINGS.read(env), "api_token")
     synced_at = datetime.now(UTC)
+    session = Client(
+        request_timeout=REQUEST_TIMEOUT_SECONDS,
+        request_max_attempts=REQUEST_ATTEMPTS,
+        raise_for_status=False,
+    ).session
+    rewards = REFERRAL_REWARDS.spec
+
+    def fetch(params: dict[str, str | int]) -> object:
+        response = session.get(
+            BASE_URL + rewards.path,
+            params=params,
+            headers={"Authorization": f"Bearer {token}"},
+            allow_redirects=False,
+        )
+        if response.status_code == 504:
+            raise TimeoutError("Roster rewards timed out")
+        if response.status_code != 200:
+            raise ValueError(f"Roster rewards returned HTTP {response.status_code}")
+        return cast(object, response.json())
+
+    @dlt.resource(
+        name=rewards.name,
+        primary_key=list(rewards.key),
+        columns=rewards.columns(),
+        schema_contract=DECLARED_ONLY,
+        write_disposition="merge",
+    )
+    def referral_rewards() -> Iterator[Row]:
+        try:
+            for item in reward_records(fetch, start, end, REFERRAL_REWARDS.page_size):
+                yield row(rewards, item, synced_at)
+        except TimeoutError:
+            # Roster can spend a second per reward. Nothing is emitted until
+            # reconciliation, so a smaller pass never mixes two result sets.
+            for item in reward_records(fetch, start, end, 10):
+                yield row(rewards, item, synced_at)
+
     config: RESTAPIConfig = {
         "client": {
             "base_url": BASE_URL,
             "auth": {"type": "bearer", "token": token},
-            "session": Client(
-                request_timeout=REQUEST_TIMEOUT_SECONDS,
-                request_max_attempts=REQUEST_ATTEMPTS,
-                raise_for_status=False,
-            ).session,
+            "session": session,
         },
         "resources": [
-            _resource(listing, start, end, synced_at) for listing in LISTINGS.values()
+            referral_rewards
+            if listing is REFERRAL_REWARDS
+            else _resource(listing, start, end, synced_at)
+            for listing in LISTINGS.values()
         ],
     }
     return rest_api_source(config, name=SOURCE, max_table_nesting=0)

@@ -22,6 +22,9 @@ declared.
 
 ## How it reads
 
+If a key listing would delete every eligible response row, the load fails
+before pruning. Check the account and the complete key listing before retrying.
+
 `source.FAIRING` is the source: the manifest above and one dlt `rest_api`
 config for `https://app.fairing.co/api/`. `responses` asks `/responses` for
 `updated_at_min` and `updated_at_max` set to the window, oldest update
