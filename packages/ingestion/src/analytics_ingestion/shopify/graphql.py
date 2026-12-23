@@ -57,12 +57,18 @@ class Nested:
         return f"{name}({arguments}) {{ nodes {{ {fields} }} {PAGE_INFO} }}"
 
 
-def follow_query(kind: str, name: str, connection: Nested) -> str:
-    """The rest of a ``kind`` node's ``name`` connection."""
+def node_query(kind: str, selection: str) -> str:
+    """A document reading ``selection`` of the ``kind`` node ``$id``, after
+    ``$after``: the shape ``follow`` reads."""
     return (
         f"query($id: ID!, $after: String) {{ node(id: $id) {{ id ... on {kind} "
-        f"{{ {connection.select(name, follow=True)} }} }} }}"
+        f"{{ {selection} }} }} }}"
     )
+
+
+def follow_query(kind: str, name: str, connection: Nested) -> str:
+    """The rest of a ``kind`` node's ``name`` connection."""
+    return node_query(kind, connection.select(name, follow=True))
 
 
 def rest(

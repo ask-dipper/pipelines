@@ -6,6 +6,7 @@ exactly the fields they select.
 
 from __future__ import annotations
 
+from analytics_ingestion.shopify.graphql import node_query
 from analytics_ingestion.shopify.queries import PAGE_INFO
 
 # Order.transactions and Order.refunds are truncating arrays, not connections.
@@ -139,11 +140,7 @@ def _order_connection(name: str, first: int, after: bool = False) -> str:
 
 
 def order_child_page_query(connection: str) -> str:
-    return (
-        "query($id: ID!, $after: String) { order(id: $id) { id "
-        + _order_connection(connection, 100, after=True)
-        + " } }"
-    )
+    return node_query("Order", _order_connection(connection, 100, after=True))
 
 
 def agreement_sales_query() -> str:
@@ -179,10 +176,10 @@ def refund_children_query() -> str:
 def refund_child_page_query(connection: str) -> str:
     """Follow-up page for one refund child connection."""
     fields = REFUND_CHILD_FIELDS[connection]
-    return (
-        "query($id: ID!, $after: String) { node(id: $id) { ... on Refund { "
+    return node_query(
+        "Refund",
         f"{connection}(first: {REFUND_CHILD_FOLLOW_PAGE}, after: $after) "
-        f"{{ nodes {{ {_money(fields)} }} {PAGE_INFO} }} }} }} }}"
+        f"{{ nodes {{ {_money(fields)} }} {PAGE_INFO} }}",
     )
 
 
@@ -238,11 +235,10 @@ def _listing(size: int, fragment: str) -> str:
 
 def order_lines_page_query() -> str:
     """Follow-up line items for one order beyond the inline first page."""
-    return (
-        "query($id: ID!, $after: String) { order(id: $id) { id "
+    return node_query(
+        "Order",
         f"lineItems(first: {LINE_ITEM_PAGE}, after: $after) {{ nodes {{ "
-        + _money(LINE_ITEM_FIELDS)
-        + f" }} {PAGE_INFO} }} }} }}"
+        f"{_money(LINE_ITEM_FIELDS)} }} {PAGE_INFO} }}",
     )
 
 
@@ -352,8 +348,8 @@ def order_extra_page_query(connection: str) -> str:
 def extra_lines_query(kind: str) -> str:
     """A following page of the lines of a fulfillment order or fulfillment."""
     connection, fields = EXTRA_LINES[kind]
-    return (
-        f"query($id: ID!, $after: String) {{ node(id: $id) {{ ... on {kind} {{ "
+    return node_query(
+        kind,
         f"{connection}(first: 100, after: $after) {{ nodes {{ {fields} }} "
-        f"{PAGE_INFO} }} }} }} }}"
+        f"{PAGE_INFO} }}",
     )

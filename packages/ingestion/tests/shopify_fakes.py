@@ -197,7 +197,7 @@ class FakeShop:
             if hook is not None:
                 hook(self)
             return {"nodes": nodes}
-        if "node(id: $id) { ... on Refund" in query:
+        if "node(id: $id) { id ... on Refund" in query:
             self.calls.append("refund_page")
             return {"node": self._refund_page(query, variables)}
         return self._route_orders(query, variables)
@@ -249,21 +249,21 @@ class FakeShop:
         if f"orders(first: {PAGE_SIZE}, after: $after, query: $search," in query:
             self.calls.append("orders_page")
             return {"orders": self._orders_page(variables)}
-        if "order(id: $id) { id lineItems(" in query:
+        if "... on Order { lineItems(" in query:
             self.calls.append("lines_page")
             identity = str(variables["id"])
             if identity not in self.orders:
-                return {"order": None}
+                return {"node": None}
             page = self._page(
                 self.lines[identity], int(str(variables["after"])), LINE_ITEM_PAGE
             )
-            return {"order": {"id": identity, "lineItems": page}}
-        if "order(id: $id) { id " in query and "order(id: $id) { id name" not in query:
+            return {"node": {"id": identity, "lineItems": page}}
+        if "node(id: $id) { id ... on Order {" in query:
             name = next(name for name in ORDER_CHILD_FIELDS if f"{name}(" in query)
             self.calls.append(f"order_page:{name}")
             identity = str(variables["id"])
             return {
-                "order": {
+                "node": {
                     "id": identity,
                     name: self._commercial_page(
                         identity, name, int(str(variables["after"])), 100
@@ -339,7 +339,10 @@ class FakeShop:
             connection,
             self.refund_children.get(str(variables["id"]), {}).get(connection, []),
         )
-        return {connection: self._page(nodes, int(str(variables["after"])), 250)}
+        return {
+            "id": variables["id"],
+            connection: self._page(nodes, int(str(variables["after"])), 250),
+        }
 
     @staticmethod
     def _refund_defaults(name: str, nodes: list[JsonObject]) -> list[JsonObject]:
