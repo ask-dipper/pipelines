@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 8.1.0
+
 - Key listings that would erase every eligible row now fail before deletion.
   Verify the account and ID list, including when a source really became empty.
 - Roster reconciles rewards by distinct ID. Gorgias paces requests, Shopify
