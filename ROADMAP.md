@@ -18,7 +18,7 @@ toolkit version and holds its own configuration and custom models
 
 | Concern | Tool | Decision |
 | --- | --- | --- |
-| Serving warehouse | DuckLake (default) or Snowflake, per client | [0038](docs/adrs/0038-serve-each-client-from-ducklake-or-snowflake.md) |
+| Serving warehouse | DuckLake (default), MotherDuck or Snowflake, per client | [0038](docs/adrs/0038-serve-each-client-from-ducklake-or-snowflake.md), [0096](docs/adrs/0096-add-motherduck-as-a-serving-warehouse.md) |
 | Local development | DuckDB | [0028](docs/adrs/0028-develop-locally-before-shared-snowflake-release.md), [0029](docs/adrs/0029-load-every-source-into-local-duckdb.md) |
 | Ingestion | dlt | [0017](docs/adrs/0017-ingest-data-with-dlt.md) |
 | Orchestration | Dagster | [0012](docs/adrs/0012-orchestrate-assets-with-dagster.md) |
@@ -122,8 +122,10 @@ The reporting layer stays out of the toolkit under ADR 0039.
   version. The sample client in `examples/sample-client` builds on the toolkit
   images and passes its checks offline. Every source reads its credentials from
   one folder of JSON files, shared by a system or scoped to a named connection.
-- `client.yaml` chooses DuckLake or Snowflake, and the loaders and dbt follow
-  it. The local development stack runs DuckLake with a Postgres catalog and
+- `client.yaml` chooses DuckLake, MotherDuck or Snowflake, and the loaders and
+  dbt follow it. MotherDuck has run synthetic loads and builds live, but no real
+  source or Compose stack yet
+  ([ADR 0096](docs/adrs/0096-add-motherduck-as-a-serving-warehouse.md)). The local development stack runs DuckLake with a Postgres catalog and
   has loaded a real Shopify day. It can also run a Snowflake client, and a
   read-only catalog login lets a reader outside the stack, such as Dipper,
   read a DuckLake. Full Snowflake warehouse acceptance remains unfinished. No
@@ -140,7 +142,8 @@ The reporting layer stays out of the toolkit under ADR 0039.
   folder, and `dbt_check` builds a draft in a scratch namespace
   ([0045](docs/adrs/0045-let-dbt-jobs-read-the-client-project-from-its-repository.md),
   [0052](docs/adrs/0052-keep-a-clients-dbt-project-in-transform.md)).
-- DuckLake and Snowflake admit up to three work runs and one warehouse check.
+- DuckLake, MotherDuck and Snowflake admit up to three work runs and one
+  warehouse check.
   DuckDB admits one warehouse run; all three admit a separate rules check.
   See the [instance settings](deploy/dagster/README.md).
 - `raw_look` reads a raw dataset's tables, columns and a few rows
