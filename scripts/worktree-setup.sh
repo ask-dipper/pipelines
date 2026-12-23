@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run in the destination checkout; the argument is the primary checkout.
+# Prepare the checkout this script is in; the argument is the primary checkout.
 set -eu
 
 if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then
@@ -7,11 +7,10 @@ if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then
     exit 2
 fi
 setup_primary=$(CDPATH='' cd -- "$1" && pwd)
+CDPATH='' cd -- "$(dirname -- "$0")/.."
 setup_destination=$(pwd -P)
-if [ ! -f packages/ingestion/pyproject.toml ]; then
-    echo 'Run worktree setup from the destination repository root' >&2
-    exit 2
-fi
+# This tree may be a folder of the checkout, the same one in each.
+setup_primary="$setup_primary/$(git rev-parse --show-prefix)"
 if ! command -v uv >/dev/null 2>&1; then
     echo 'Worktree setup requires uv on PATH' >&2
     exit 2
@@ -19,7 +18,7 @@ fi
 
 # Copy only the local stack's env file: no remote credentials or runtime state.
 setup_env=deploy/compose/.env.local
-setup_source="$setup_primary/$setup_env"
+setup_source="$setup_primary$setup_env"
 setup_target="$setup_destination/$setup_env"
 if [ -f "$setup_source" ] && [ ! -e "$setup_target" ] && [ ! -L "$setup_target" ]; then
     # Reject symlinks so the local file cannot point at a remote env file.

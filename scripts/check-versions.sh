@@ -1,6 +1,8 @@
 #!/bin/sh
 # Every exact pin (name==version) that more than one Python project declares
 # must name the same version everywhere: runtime, development and build pins.
+# Every project also has a [tool.uv] table, its own or that of a subtable:
+# without one, uv takes the settings of a parent folder.
 # Arguments replace the default: every project's pyproject.toml, found by its
 # place, so a new project is checked without being listed.
 set -eu
@@ -12,6 +14,10 @@ for versions_file do
     if [ ! -f "$versions_file" ]; then
         echo "Missing $versions_file" >&2
         exit 2
+    fi
+    if ! grep -Eq '^\[tool\.uv[].]' "$versions_file"; then
+        echo "$versions_file has no [tool.uv] table; add an empty one" >&2
+        exit 1
     fi
 done
 
@@ -37,4 +43,4 @@ done | sort | awk '
     }
     END { exit failed }
 '
-echo 'Pins shared by Python projects match.'
+echo 'Pins shared by Python projects match, and each has its own uv settings.'

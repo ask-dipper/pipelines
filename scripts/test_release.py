@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from release import (
+    TAG_PREFIX,
     cut,
     entries,
     next_version,
@@ -80,7 +81,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("- Breaking: a column is gone.", notes("5.0.0", body))
         restart = notes("4.1.0", unreleased(CHANGELOG))
         self.assertTrue(restart.startswith("**Upgrade: restart only.**"))
-        self.assertIn("`./scripts/platform local release v4.1.0`", restart)
+        self.assertIn(f"`./scripts/platform local release {TAG_PREFIX}4.1.0`", restart)
         self.assertTrue(
             notes("4.1.1", "- No step named.").startswith("**Upgrade: needs")
         )

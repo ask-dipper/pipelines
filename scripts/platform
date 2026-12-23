@@ -56,8 +56,13 @@ if ! CLIENT_DIR=$(CDPATH='' cd -- "$client_dir" 2>/dev/null && pwd); then
 fi
 export CLIENT_DIR
 
-# Each checkout gets its own stacks, so worktrees do not share volumes.
-checkout=$(basename "$repo_root" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_\n-' '-')
+# Each checkout gets its own stacks, so worktrees do not share volumes. In a
+# folder of a larger repository, the checkout is that repository's folder.
+checkout=$repo_root
+if [ -n "$(git rev-parse --show-prefix 2>/dev/null)" ]; then
+    checkout=$(git rev-parse --show-toplevel)
+fi
+checkout=$(basename "$checkout" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_\n-' '-')
 # Compose files added to deploy/compose/compose.yaml, in order.
 case "$target" in
     local)

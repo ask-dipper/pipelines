@@ -105,11 +105,12 @@ jobs:
           if [ "$on_main" = true ] && [ "$EVENT" != push ]; then
             pending=$(python3 scripts/release.py --pending)
           fi
-          version=$(cat VERSION)
+          . scripts/release-names.env
+          tag=$RELEASE_TAG_PREFIX$(cat VERSION)
           publish=false
-          if [ "$on_main" = true ] && [ -n "$(git tag --list "v$version")" ] &&
-            ! gh release view "v$version" --json tagName > /dev/null 2>&1; then
-            echo "v$version has no GitHub release yet, so this run publishes it."
+          if [ "$on_main" = true ] && [ -n "$(git tag --list "$tag")" ] &&
+            ! gh release view "$tag" --json tagName > /dev/null 2>&1; then
+            echo "$tag has no GitHub release yet, so this run publishes it."
             publish=true
           fi
           mode=gate lanes=$all base=
@@ -118,7 +119,7 @@ jobs:
             # Without one in this history, the whole gate runs. Another
             # branch, started by hand, compares with origin/main.
             if [ "$on_main" = true ]; then
-              base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$RELEASE_WORKFLOW/runs?branch=main&event=push&status=success&per_page=1" \
                 --jq '.workflow_runs[0].head_sha // empty') || base=
               if [ -n "$base" ] && ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
                 base=
@@ -141,7 +142,7 @@ jobs:
           print(json.dumps(lanes or ["docs"], separators=(",", ":")))')
             fi
           elif [ "$EVENT" = schedule ] && [ "$pending" != true ]; then
-            if [ -n "$(git log -1 --since='25 hours ago' --format=%H)" ]; then
+            if [ -n "$(git log -1 --since='25 hours ago' --format=%H -- .)" ]; then
               lanes='["upgrade"]'
             else
               echo 'main has not changed since the last rehearsal.'
@@ -153,7 +154,7 @@ jobs:
             release=true
             # Only the release job changes VERSION and the sample pin: check
             # every commit since the last release (ADR 0082).
-            last=$(git rev-list -n 1 "v$version")
+            last=$(git rev-list -n 1 "$tag")
             python3 scripts/ci_docs.py "$last" HEAD > /dev/null
           fi
           {
@@ -227,20 +228,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TESTED: ${{ github.sha }}
         run: |
-          git fetch --quiet --force origin 'refs/tags/nightly:refs/tags/nightly' 2> /dev/null || :
-          if git rev-parse --quiet --verify 'refs/tags/nightly^{commit}' > /dev/null &&
-            ! git merge-base --is-ancestor 'refs/tags/nightly^{commit}' "$TESTED"; then
-            echo "nightly is already past $TESTED."
+          . scripts/release-names.env
+          nightly=refs/tags/$NIGHTLY_TAG
+          git fetch --quiet --force origin "$nightly:$nightly" 2> /dev/null || :
+          if git rev-parse --quiet --verify "$nightly^{commit}" > /dev/null &&
+            ! git merge-base --is-ancestor "$nightly^{commit}" "$TESTED"; then
+            echo "$NIGHTLY_TAG is already past $TESTED."
             exit 0
           fi
-          git tag --force nightly "$TESTED"
-          git push --force origin refs/tags/nightly
+          git tag --force "$NIGHTLY_TAG" "$TESTED"
+          git push --force origin "$nightly"
           notes="$RUNNER_TEMP/nightly.md"
           python3 scripts/release.py --nightly-notes "$TESTED" "$notes"
-          if gh release view nightly --json tagName > /dev/null 2>&1; then
-            gh release edit nightly --notes-file "$notes" --prerelease --latest=false
+          if gh release view "$NIGHTLY_TAG" --json tagName > /dev/null 2>&1; then
+            gh release edit "$NIGHTLY_TAG" --notes-file "$notes" --prerelease --latest=false
           else
-            gh release create nightly --title "Pipelines nightly" --notes-file "$notes" \
+            gh release create "$NIGHTLY_TAG" --title "Pipelines nightly" --notes-file "$notes" \
               --prerelease --latest=false --verify-tag
           fi
 
@@ -267,16 +270,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          . scripts/release-names.env
           git fetch --quiet --tags origin main
-          version=$(git show FETCH_HEAD:VERSION)
-          if [ -z "$(git tag --list "v$version")" ]; then
-            echo "v$version has no tag yet."
-          elif gh release view "v$version" --json tagName > /dev/null 2>&1; then
-            echo "v$version has its GitHub release already."
+          version=$(git show FETCH_HEAD:./VERSION)
+          tag=$RELEASE_TAG_PREFIX$version
+          if [ -z "$(git tag --list "$tag")" ]; then
+            echo "Version $version has no tag yet."
+          elif gh release view "$tag" --json tagName > /dev/null 2>&1; then
+            echo "$tag has its GitHub release already."
           else
             notes="$RUNNER_TEMP/published.md"
-            git for-each-ref "refs/tags/v$version" --format='%(contents)' | tail -n +3 > "$notes"
-            gh release create "v$version" --title "Pipelines $version" --notes-file "$notes" --verify-tag
+            git for-each-ref "refs/tags/$tag" --format='%(contents)' | tail -n +3 > "$notes"
+            gh release create "$tag" --title "Pipelines $version" --notes-file "$notes" --verify-tag
           fi
       - name: Release
         if: needs.route.outputs.release == 'true' && needs.gate.result == 'success'
@@ -291,9 +296,11 @@ jobs:
           fi
           notes="$RUNNER_TEMP/notes.md"
           version=$(python3 scripts/release.py --cut "$notes")
+          . scripts/release-names.env
+          tag=$RELEASE_TAG_PREFIX$version
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit --quiet --all --message "Release v$version"
-          { printf 'Pipelines %s\n\n' "$version"; cat "$notes"; } | git tag --annotate --cleanup=verbatim "v$version" --file -
-          git push --atomic origin HEAD:main "v$version"
-          gh release create "v$version" --title "Pipelines $version" --notes-file "$notes" --verify-tag --latest
+          { printf 'Pipelines %s\n\n' "$version"; cat "$notes"; } | git tag --annotate --cleanup=verbatim "$tag" --file -
+          git push --atomic origin HEAD:main "$tag"
+          gh release create "$tag" --title "Pipelines $version" --notes-file "$notes" --verify-tag --latest

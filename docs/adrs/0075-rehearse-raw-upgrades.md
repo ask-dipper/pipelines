@@ -39,8 +39,8 @@ Two gaps let that happen:
   the source's current raw schema with the same columns and values, a load
   and a dbt build succeed, and no run failed. It first compares the record of
   raw schema names with the previous release's, and fails when a name is
-  gone. The previous release is the last commit on main's own line before
-  this one that changes `VERSION`; `--from REV` names another. CI runs it on
+  gone. The previous release is the one whose tag names the version in
+  `VERSION`; `--from REV` names another. CI runs it on
   main each night, and a release runs it before it merges. `ci verify` runs
   it for a change to what the rehearsal runs or to the upgrade code, which
   the change router lists (`UPGRADE_PATHS` in `scripts/ci_docs.py`), and for

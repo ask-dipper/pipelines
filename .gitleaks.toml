@@ -4,6 +4,6 @@ useDefault = true
 
 [[allowlists]]
 description = "Documented offline fixture credentials"
-paths = ['''^deploy/compose/\.env\.local\.example$''']
+paths = ['''(^|/)deploy/compose/\.env\.local\.example$''']
 regexTarget = "line"
 regexes = ['''^DOCS_PASSWORD_HASH=''']

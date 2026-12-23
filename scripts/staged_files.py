@@ -48,10 +48,14 @@ def git(*arguments: str) -> str:
 
 
 def staged_files() -> list[Staged]:
-    """Files added, copied, modified or renamed in the index, with blob sizes."""
-    listed = git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z")
+    """Files of this folder added, copied, modified or renamed in the index, with
+    blob sizes."""
+    listed = git(
+        *("diff", "--cached", "--relative"),
+        *("--name-only", "--diff-filter=ACMR", "-z"),
+    )
     return [
-        Staged(path, int(git("cat-file", "-s", f":{path}")))
+        Staged(path, int(git("cat-file", "-s", f":./{path}")))
         for path in listed.split("\0")
         if path
     ]

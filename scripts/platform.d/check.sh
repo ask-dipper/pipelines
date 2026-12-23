@@ -60,7 +60,6 @@ fi
 # which sets CI: on a developer machine it leaves the machine too slow to use.
 # There, a local check compares with where the checkout left main, and a ci
 # check needs a base.
-check_changes=1
 if [ -z "${CI:-}" ]; then
     if [ -z "$check_base" ]; then
         if [ "${ANALYTICS_ENVIRONMENT:-}" != local ]; then
@@ -76,11 +75,6 @@ if [ -z "${CI:-}" ]; then
         echo "Unknown base: $check_base" >&2
         exit 2
     }
-    # The router reads an empty change as an unknown one and selects everything.
-    if [ -z "$(git diff --no-renames --name-only "$check_base" &&
-        git ls-files --others --exclude-standard)" ]; then
-        check_changes=0
-    fi
 fi
 
 # One decision for the whole check (ADR 0026). The router compares the base
@@ -92,18 +86,15 @@ check_route=$(python3 scripts/ci_docs.py ${check_base:+"$check_base"}) || exit $
 check_dbt=${ANALYTICS_DBT_CHECKS:-$(printf '%s\n' "$check_route" | sed -n 's/^dbt_checks=//p')}
 if [ -n "$check_package" ]; then
     check_packages=$check_package
-elif [ "$check_changes" -eq 0 ]; then
-    check_packages=
 else
     check_packages=$(printf '%s\n' "$check_route" | sed -n 's/^packages=//p' | tr -d '[]",')
 fi
 # Every dbt test runs only in a full check (no base) or when asked for. With
 # a base, here or in CI, a change that selects them all runs the changed ones,
-# so a range that also touches tooling still tests the models it changes.
-if [ -z "${CI:-}" ] && [ "$check_changes" -eq 0 ]; then
-    echo "Nothing differs from $check_base."
-    check_dbt=none
-elif [ "$check_dbt" = all ] && [ -n "$check_base" ] && [ -z "${ANALYTICS_DBT_CHECKS:-}" ]; then
+# so a range that also touches tooling still tests the models it changes. A
+# base from before this tree joined its repository has no models to compare with.
+if [ "$check_dbt" = all ] && [ -n "$check_base" ] && [ -z "${ANALYTICS_DBT_CHECKS:-}" ] &&
+    git cat-file -e "$check_base:./packages/transformations" 2>/dev/null; then
     case " $check_packages " in
         *" transformations "*)
             echo 'Every dbt test runs only in a full check; this run checks the changed dbt tests.'

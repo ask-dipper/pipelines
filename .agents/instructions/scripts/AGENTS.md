@@ -22,17 +22,23 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
 - Add a command when it encodes ordering, safety rules, or target knowledge.
   Use `scripts/platform <target> compose ...` for plain Compose operations.
 - Keep scripts POSIX `sh` and ShellCheck-clean; CI runs ShellCheck on `scripts/`.
+- This tree may be a folder of a larger repository with its own `VERSION` and
+  tags. Read a commit's file as `REV:./file`, list changes with `--relative`,
+  and archive with `git archive REV path`: `REV:./folder` archives nothing and
+  still exits 0. `test-nested-checkout.sh` runs the scripts that way.
 
 ## Other scripts
 
+- `release-names.env` holds the release tag's prefix, the nightly tag and the
+  workflow's file name. Read them from there.
 - `ci_docs.py` classifies a diff into required check lanes, checks documentation
   links and instruction symlinks, and fails a `contract.json` change that leaves
   `CHANGELOG.md` untouched. `test_ci_docs.py` covers it.
 - `check-python.sh` is the per-package Python gate run inside check images;
   it also fails an import its package does not declare.
   `check-scripts.sh` and `validate-scripts.sh` lint and test the shared scripts.
-  `check-versions.sh` checks version pins. `check-scripts.sh` also runs the
-  duplicate-code check over each package's source.
+  `check-versions.sh` checks version pins and each project's `[tool.uv]` table.
+  `check-scripts.sh` also runs the duplicate-code check over each package's source.
 - `check_suppressions.py` fails a suppression comment that names no rule or gives
   no reason, and holds each file's suppression count within `suppressions.json`
   (`--tighten` lowers allowances); `platform ci check` runs it.
