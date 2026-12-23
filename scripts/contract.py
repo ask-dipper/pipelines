@@ -39,6 +39,7 @@ breaks users and needs a major version; a changed tuning value does not
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import cast
@@ -64,6 +65,8 @@ RECORDS = {
 }
 # Bump when the layout of contract.json itself changes.
 FORMAT = 1
+# A staging column as json.dumps prints it, over four lines.
+COLUMN = re.compile(r'\{\n\s+("name": "[^"]*"),\n\s+("type": "[^"]*")\n\s+\}')
 
 
 def _read(path: Path) -> dict[str, object]:
@@ -101,7 +104,9 @@ def build(root: Path) -> str:
     # under client_yaml.blocks.<block>.$defs on one line each.
     definitions = {"calendar": client["calendar"]}
     expanded = json.dumps(definitions, indent=2).replace("\n", "\n        ")
-    text = json.dumps(contract, indent=2)
+    # A column takes one line too: the file stays below the 500 KB that a
+    # commit accepts.
+    text = COLUMN.sub(r"{\1, \2}", json.dumps(contract, indent=2))
     return (
         text.replace(f'"$defs": {expanded}', f'"$defs": {json.dumps(definitions)}')
         + "\n"

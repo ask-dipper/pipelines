@@ -27,6 +27,8 @@ first whether an upgrade needs any step.
   coverage past the read time.
 - Klaviyo event and Roster reward loads no longer fail when a window starts
   inside a second or millisecond. Scheduled loads were not affected.
+- `contract.json` prints each staging column on one line, which makes the file
+  a fifth smaller. Its content is unchanged. Upgrade step: none.
 
 ## 8.0.0
 
