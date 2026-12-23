@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import re
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import cast
 
+from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.schema import DECIMAL_PRECISION, DECIMAL_SCALE
 from analytics_ingestion.shopify.errors import ContractError, SourceError
 
@@ -27,14 +28,10 @@ def load_json(raw: str | bytes, what: str) -> object:
 
 
 def as_object(value: object, field: str) -> JsonObject:
-    if not isinstance(value, dict):
+    found = json_object(value)
+    if found is None:
         raise SourceError(f"Expected object: {field}")
-    result: JsonObject = {}
-    for key, child in cast(dict[object, object], value).items():
-        if not isinstance(key, str):
-            raise SourceError(f"Expected string keys: {field}")
-        result[key] = child
-    return result
+    return found
 
 
 def as_list(value: object, field: str) -> list[object]:
@@ -134,17 +131,13 @@ def parse_decimal(value: object, field: str) -> Decimal:
     """Exact decimal from Shopify's string form; reject lossy destination storage."""
     if not isinstance(value, str) or not _DECIMAL.fullmatch(value):
         raise ContractError(f"Expected decimal string: {field}")
-    try:
-        amount = Decimal(value)
-    except InvalidOperation:
-        raise ContractError(f"Invalid decimal: {field}") from None
     whole, _, fraction = value.lstrip("-").partition(".")
     if (
         len(fraction.rstrip("0")) > DECIMAL_SCALE
         or len(whole.lstrip("0")) > DECIMAL_PRECISION - DECIMAL_SCALE
     ):
         raise ContractError(f"Decimal exceeds raw precision: {field}")
-    return amount
+    return Decimal(value)
 
 
 def gid(value: object, kind: str, field: str) -> str:
