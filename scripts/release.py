@@ -1,6 +1,6 @@
 """The release a passing push to main makes (ADR 0082).
 
-check.yml runs it. `--pending` prints whether "## Unreleased" in CHANGELOG.md
+The workflow runs it. `--pending` prints whether "## Unreleased" in CHANGELOG.md
 has entries. `--cut NOTES` raises VERSION, sets the sample client's pin to it,
 moves the entries under the new version, writes the GitHub release's notes to
 NOTES and prints the version. `--nightly-notes COMMIT NOTES` writes the
@@ -15,6 +15,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
+# scripts/release-names.env, which the shell scripts and the workflow source.
+NAMES = dict(
+    line.split("=", 1)
+    for line in (ROOT / "scripts/release-names.env").read_text().splitlines()
+    if line and not line.startswith("#")
+)
+TAG_PREFIX = NAMES["RELEASE_TAG_PREFIX"]
+WORKFLOW = NAMES["RELEASE_WORKFLOW"]
 PIN_FILE = "examples/sample-client/toolkit.env"
 PIN = re.compile(r"^TOOLKIT_VERSION=.*$", re.MULTILINE)
 
@@ -122,8 +130,9 @@ def notes(version: str, body: str) -> str:
     """The GitHub release's notes: whether a client moves to it with a restart
     alone, or which entries need a step, then the version's changes."""
     move = (
-        f"build its images with `./scripts/platform local release v{version}`, "
-        f"set `TOOLKIT_VERSION={version}` in the client's `toolkit.env`, run its "
+        "build its images with "
+        f"`./scripts/platform local release {TAG_PREFIX}{version}`, set "
+        f"`TOOLKIT_VERSION={version}` in the client's `toolkit.env`, run its "
         "`./check`, and restart its stack (`pnpm client:restart <client>` in Dipper)"
     )
     steps = [entry for entry in entries(body) if needs_step(entry)]

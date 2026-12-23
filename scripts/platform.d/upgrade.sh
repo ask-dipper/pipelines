@@ -13,14 +13,16 @@ if [ "$#" -ne 0 ] && { [ "$#" -ne 2 ] || [ "$1" != --from ] || [ -z "$2" ]; }; t
     echo 'Usage: scripts/platform <local|ci> upgrade [--from REV]' >&2
     exit 2
 fi
-# A release is a commit on main's own line that changes VERSION (ADR 0036).
-# The last one before this commit is what clients run now.
-upgrade_from=${2:-$(git log --first-parent -1 --format=%H HEAD^ -- VERSION)}
-upgrade_from=$(git rev-parse --verify --quiet "$upgrade_from^{commit}") || {
-    echo "Unknown revision: ${2:-the last release}" >&2
+# Only a release changes VERSION (ADR 0082), so the tag of the version it names
+# is the last release, what clients run now.
+# shellcheck source=/dev/null
+. scripts/release-names.env
+upgrade_name=${2:-$RELEASE_TAG_PREFIX$(cat VERSION)}
+upgrade_from=$(git rev-parse --verify --quiet "$upgrade_name^{commit}") || {
+    echo "Unknown revision: $upgrade_name (a missing release tag needs git fetch)" >&2
     exit 2
 }
-upgrade_old=$(git show "$upgrade_from:VERSION")
+upgrade_old=$(git show "$upgrade_from:./VERSION")
 # Its own project and image tag for each run, so that cleanup removes only
 # what this run made.
 upgrade_new=rehearsal-${ANALYTICS_PROJECT#analytics-}-$$
@@ -141,7 +143,7 @@ trap 'exit 143' TERM
 echo "Rehearsing an upgrade from toolkit $upgrade_old ($upgrade_from)."
 # Before any image builds: the record of raw schema names may only grow.
 upgrade_names=packages/ingestion/tests/fixtures/raw_schema_names.json
-{ git show "$upgrade_from:$upgrade_names" 2>/dev/null || :; } |
+{ git show "$upgrade_from:./$upgrade_names" 2>/dev/null || :; } |
     python3 scripts/upgrade_rehearsal.py names "$upgrade_names"
 
 mkdir -p "$upgrade_work/base" "$upgrade_work/sources" "$upgrade_work/tls"

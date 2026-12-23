@@ -77,7 +77,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 mkdir -p "$SOURCE_SETTINGS_HOST_DIR" "$REHEARSAL_TLS_DIR" "$CLIENT_DIR"
-git archive HEAD:examples/sample-client > "$lake_work/client.tar"
+git -C examples/sample-client archive HEAD > "$lake_work/client.tar"
 tar -xf "$lake_work/client.tar" -C "$CLIENT_DIR"
 # Explicit runs make measured loads and builds comparable across fresh catalogs.
 sed 's/build_after_loads: true/build_after_loads: false/' "$CLIENT_DIR/client.yaml" > "$lake_work/benchmark.yaml"

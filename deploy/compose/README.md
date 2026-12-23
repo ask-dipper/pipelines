@@ -42,7 +42,8 @@ target.
 
 Each checkout gets its own local stack, named `analytics-<checkout folder>`
 (for example `analytics-pipelines`), so worktrees do not share volumes or a
-network. Set `ANALYTICS_PROJECT` to choose another name, and
+network. When this tree is a folder of a larger repository, the checkout folder
+is that repository's. Set `ANALYTICS_PROJECT` to choose another name, and
 `DAGSTER_PORT`/`DOCS_PORT` to select different local ports.
 
 ## One configuration path for code locations and runs

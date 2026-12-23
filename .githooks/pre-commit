@@ -6,6 +6,12 @@ if ! command -v gitleaks >/dev/null 2>&1; then
     echo "pre-commit: gitleaks is not installed; install it (brew install gitleaks)" >&2
     exit 1
 fi
+# Git sets GIT_DIR in a linked worktree, and then takes the current folder for
+# the worktree's root. Name the real one before entering this tree, which may be
+# a folder of a larger repository.
+GIT_WORK_TREE=$(git rev-parse --show-toplevel)
+export GIT_WORK_TREE
+CDPATH='' cd -- "$(dirname -- "$0")/.."
 gitleaks git --pre-commit --staged --redact --no-banner .
 python3 scripts/staged_files.py
 python3 scripts/client_identifiers.py

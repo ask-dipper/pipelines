@@ -1,4 +1,9 @@
-"""Classify a Git diff and check changed docs and the changelog, without Docker."""
+"""Classify a Git diff and check changed docs and the changelog, without Docker.
+
+Every path is relative to this tree's root, the current folder, which may be a
+folder of a larger repository: changes outside it are left out. A change is a
+list of paths, or None when it is unknown.
+"""
 
 import contextlib
 import json
@@ -8,7 +13,7 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from release import PIN_FILE, release_problems
+from release import PIN_FILE, TAG_PREFIX, WORKFLOW, release_problems
 
 
 def is_doc(name: str) -> bool:
@@ -89,9 +94,9 @@ UPGRADE_PATHS = (
 )
 
 
-def needs_upgrade(names: list[str]) -> bool:
+def needs_upgrade(names: list[str] | None) -> bool:
     """Whether a change needs the upgrade rehearsal; an unknown one does."""
-    if not names:
+    if names is None:
         return True
     folders = tuple(path for path in UPGRADE_PATHS if path.endswith("/"))
     return any(
@@ -100,12 +105,12 @@ def needs_upgrade(names: list[str]) -> bool:
     )
 
 
-def select_lanes(names: list[str]) -> tuple[list[str], bool]:
+def select_lanes(names: list[str] | None) -> tuple[list[str], bool]:
+    if names is None:
+        return list(LANES), True
     selected: set[str] = set()
     # The rehearsal is an integration check, also for a file under tests/.
     integration = needs_upgrade(names)
-    if not names:
-        return list(LANES), True
     for name in names:
         if is_doc(name) or name in ROOT_CHECKED or name in RELEASE_FILES:
             continue
@@ -175,10 +180,11 @@ def dbt_checks(name: str) -> str:
     return "all"
 
 
-def select_dbt_checks(names: list[str]) -> str:
-    if not names:
+def select_dbt_checks(names: list[str] | None) -> str:
+    if names is None:
         return "all"
-    return max((dbt_checks(name) for name in names), key=DBT_CHECK_ORDER.index)
+    checks = (dbt_checks(name) for name in names)
+    return max(checks, key=DBT_CHECK_ORDER.index, default="none")
 
 
 def git_paths(*args: str) -> list[str]:
@@ -189,9 +195,10 @@ def git_paths(*args: str) -> list[str]:
 def changed_paths(base: str, head: str | None = None) -> list[str]:
     """Paths that differ from base: in head, or in the working tree."""
     # No rename detection: both sides must qualify before skipping runtime checks.
+    diff = ("diff", "--relative", "--no-renames", "--name-only", "-z")
     if head is not None:
-        return git_paths("diff", "--no-renames", "--name-only", "-z", base, head)
-    return git_paths("diff", "--no-renames", "--name-only", "-z", base) + git_paths(
+        return git_paths(*diff, base, head)
+    return git_paths(*diff, base) + git_paths(
         "ls-files", "--others", "--exclude-standard", "-z"
     )
 
@@ -248,36 +255,51 @@ def git_text(*args: str) -> str:
     ).stdout
 
 
+def file_at(commit: str, name: str) -> str:
+    """A file of this tree at a commit; empty when the commit has none."""
+    return subprocess.run(
+        ["git", "show", f"{commit}:./{name}"], capture_output=True, text=True
+    ).stdout
+
+
+def has_tree(commit: str) -> bool:
+    """Whether a commit exists and has this tree, at the same place."""
+    found = subprocess.run(
+        ["git", "cat-file", "-e", f"{commit}:./"], stderr=subprocess.DEVNULL
+    )
+    return found.returncode == 0
+
+
 def check_releases(base: str, head: str | None = None) -> None:
     """Only the release job changes VERSION and the sample pin (ADR 0082): each
-    commit since base that changes them is a release with its tag."""
+    commit since base that changes them is a release with its tag. A commit
+    that adds this whole tree to a repository, or removes it, is not one."""
+    rule = (
+        f"Only the release job in {WORKFLOW} changes "
+        f"{' or '.join(RELEASE_FILES)} (ADR 0082)."
+    )
     if head is None and git_paths(
         "diff", "--name-only", "-z", "HEAD", "--", *RELEASE_FILES
     ):
-        message = (
-            f"{' or '.join(RELEASE_FILES)} changed. Only the release job in "
-            "check.yml changes them (ADR 0082)."
-        )
-        raise ValueError(message)
-    commits = git_text("rev-list", "--first-parent", f"{base}..{head or 'HEAD'}")
+        raise ValueError(f"A release file changed. {rule}")
+    commits = git_text(
+        *("rev-list", "--first-parent", f"{base}..{head or 'HEAD'}"),
+        *("--", *RELEASE_FILES),
+    )
     for commit in commits.split():
-        if not git_paths(
-            "diff", "--name-only", "-z", f"{commit}^1", commit, "--", *RELEASE_FILES
-        ):
+        if not has_tree(f"{commit}^1") or not has_tree(commit):
             continue
-        version = git_text("show", f"{commit}:VERSION").strip()
+        version = file_at(commit, "VERSION").strip()
         problems = release_problems(
-            version,
-            git_text("show", f"{commit}:CHANGELOG.md"),
-            git_text("show", f"{commit}:{PIN_FILE}"),
+            version, file_at(commit, "CHANGELOG.md"), file_at(commit, PIN_FILE)
         )
-        if not git_text("tag", "--points-at", commit, "--list", f"v{version}"):
-            problems.append(f"No tag v{version} points at it.")
+        tag = f"{TAG_PREFIX}{version}"
+        if not git_text("tag", "--points-at", commit, "--list", tag):
+            problems.append(f"No tag {tag} points at it.")
         if problems:
             message = (
                 f"{commit[:12]} changed a release file, but is not a release. "
-                "Only the release job in check.yml changes "
-                f"{' or '.join(RELEASE_FILES)} (ADR 0082). {' '.join(problems)}"
+                f"{rule} {' '.join(problems)}"
             )
             raise ValueError(message)
 
@@ -288,18 +310,17 @@ def main() -> None:
     if len(arguments) > 2:
         print("Usage: ci_docs.py [BASE [HEAD]]", file=sys.stderr)
         sys.exit(2)
-    names: list[str] = []
+    names: list[str] | None = None
     if arguments:
         with contextlib.suppress(subprocess.CalledProcessError, UnicodeError):
             names = changed_paths(*arguments)
     # An unknown change runs every check, including every Markdown link.
-    check_docs(names or git_paths("ls-files", "-z", "*.md"))
-    check_changelog(names)
-    if names:
+    check_docs(git_paths("ls-files", "-z", "*.md") if names is None else names)
+    if names is not None:
+        check_changelog(names)
         check_releases(*arguments)
-    print(
-        f"docs_only={str(bool(names) and all(is_doc(name) for name in names)).lower()}"
-    )
+    docs_only = names is not None and all(is_doc(name) for name in names)
+    print(f"docs_only={str(docs_only).lower()}")
     packages, integration = select_lanes(names)
     print(f"packages={json.dumps(packages)}")
     print(f"integration={str(integration).lower()}")
