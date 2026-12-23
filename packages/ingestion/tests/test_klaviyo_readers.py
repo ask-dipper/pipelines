@@ -1,7 +1,7 @@
 """Bounded parallel reads through the same dlt resources as serial loads."""
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from threading import Barrier
 from urllib.parse import parse_qs, urlencode
@@ -12,7 +12,15 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.klaviyo.api import Settings
 from analytics_ingestion.klaviyo.source import KLAVIYO
-from tests.klaviyo_fakes import WINDOW, FakeKlaviyo, environment, event, record, rows
+from tests.klaviyo_fakes import (
+    WINDOW,
+    FakeKlaviyo,
+    environment,
+    event,
+    fake,
+    record,
+    rows,
+)
 from tests.source_environment import KLAVIYO_KEY
 
 
@@ -108,6 +116,20 @@ def test_disjoint_concurrent_reads_feed_one_writer(
     first, middle, last = sorted(api.bounds)
     assert (first[0], last[1]) == WINDOW
     assert first[1] == middle[0] and middle[1] == last[0]
+
+
+def test_a_window_starting_inside_a_second_keeps_that_seconds_events(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Klaviyo filters take whole seconds, so it answers the whole of the
+    second a window starts in, which the window before left out."""
+    _ = fake(monkeypatch, events=[[event("E1", [])]])
+    start = datetime.fromisoformat("2026-11-10T12:00:00.500+00:00")
+
+    window = (start, start + timedelta(minutes=5))
+    report = load(KLAVIYO, environment(tmp_path), window, ["events"])
+
+    assert report["events_rows"] == 1
 
 
 @pytest.mark.parametrize(
