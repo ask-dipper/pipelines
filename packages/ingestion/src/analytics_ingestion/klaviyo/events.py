@@ -163,7 +163,8 @@ def pages(
     client: RESTClient, window: tuple[datetime, datetime], metrics: list[str] | None
 ) -> Iterator[dict[str, object]]:
     """One filter per selected metric, or one unfiltered chain for all events."""
-    start, end = window
+    # The filter takes whole seconds, so check events against the same bounds.
+    start, end = (bound.replace(microsecond=0) for bound in window)
     bounds = f"greater-or-equal(datetime,{iso(start)}),less-than(datetime,{iso(end)})"
     params = {
         "fields[event]": ",".join(f.name for f in EVENTS.fields),

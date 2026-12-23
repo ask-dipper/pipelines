@@ -116,6 +116,8 @@ def _collect(
     fetch: Fetch, start: datetime, end: datetime, size: int
 ) -> dict[int, Reward]:
     window = {"updatedAtMin": iso(start), "updatedAtMax": iso(end)}
+    # The filter takes whole milliseconds, so check rewards against the same bound.
+    start = start.replace(microsecond=start.microsecond // 1000 * 1000)
     accepted: dict[int, Reward] = {}
 
     def read(index: int, width: int, expected: int | None) -> tuple[int, set[int]]:

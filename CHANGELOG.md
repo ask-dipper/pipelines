@@ -25,6 +25,8 @@ first whether an upgrade needs any step.
   limits. Daily balances and Google Sheets copies use the actual reporting day
   even on historical reads. Sheets nulls stay blank. Rivo no longer claims
   coverage past the read time.
+- Klaviyo event and Roster reward loads no longer fail when a window starts
+  inside a second or millisecond. Scheduled loads were not affected.
 
 ## 8.0.0
 

@@ -1,5 +1,6 @@
 """A repeated ID can hide a different reward even on a full page."""
 
+from datetime import timedelta
 from math import ceil
 
 import pytest
@@ -56,3 +57,21 @@ def test_changed_total_restarts_without_mixing_the_two_reads() -> None:
         )
 
     assert len(list(reward_records(fetch, START, END, 250))) == 502
+
+
+def test_a_window_starting_inside_a_millisecond_keeps_its_rewards() -> None:
+    """Roster filters by whole milliseconds, so it answers the whole of the
+    millisecond a window starts in."""
+    start = START + timedelta(microseconds=500)
+
+    def fetch(params: dict[str, str | int]) -> object:
+        pagination = {"pageIndex": 1, "pageSize": 250, "totalRecords": 1}
+        return {
+            "success": True,
+            "result": {
+                "data": [reward(1, str(params["updatedAtMin"]))],
+                "pagination": {**pagination, "totalPages": 1},
+            },
+        }
+
+    assert len(list(reward_records(fetch, start, END, 250))) == 1
