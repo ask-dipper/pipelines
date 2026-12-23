@@ -79,6 +79,8 @@ UPGRADE_PATHS = (
     "scripts/platform",
     "scripts/platform.d/upgrade.sh",
     "scripts/platform.d/release.sh",
+    # Names the tag of the release that the rehearsal starts from.
+    "scripts/release-names.env",
     "scripts/upgrade_rehearsal.py",
     "scripts/run_context.py",
     "deploy/compose/",
@@ -272,8 +274,9 @@ def has_tree(commit: str) -> bool:
 
 def check_releases(base: str, head: str | None = None) -> None:
     """Only the release job changes VERSION and the sample pin (ADR 0082): each
-    commit since base that changes them is a release with its tag. A commit
-    that adds this whole tree to a repository, or removes it, is not one."""
+    commit since base that changes them is a release with its tag, or a merge
+    that brings one in with the same release files. A commit that adds this
+    whole tree to a repository, or removes it, is neither."""
     rule = (
         f"Only the release job in {WORKFLOW} changes "
         f"{' or '.join(RELEASE_FILES)} (ADR 0082)."
@@ -290,12 +293,20 @@ def check_releases(base: str, head: str | None = None) -> None:
         if not has_tree(f"{commit}^1") or not has_tree(commit):
             continue
         version = file_at(commit, "VERSION").strip()
-        problems = release_problems(
-            version, file_at(commit, "CHANGELOG.md"), file_at(commit, PIN_FILE)
-        )
         tag = f"{TAG_PREFIX}{version}"
-        if not git_text("tag", "--points-at", commit, "--list", tag):
-            problems.append(f"No tag {tag} points at it.")
+        # The commit itself and, for a merge, the commits it brings in.
+        added = git_text("rev-list", f"{commit}^1..{commit}").split()
+        tagged = git_text(
+            "for-each-ref", "--format=%(objectname) %(*objectname)", f"refs/tags/{tag}"
+        ).split()
+        release = next((found for found in added if found in tagged), None)
+        problems = release_problems(
+            version,
+            file_at(release or commit, "CHANGELOG.md"),
+            file_at(commit, PIN_FILE),
+        )
+        if release is None:
+            problems.append(f"No tag {tag} points at it, or at a commit it merges.")
         if problems:
             message = (
                 f"{commit[:12]} changed a release file, but is not a release. "

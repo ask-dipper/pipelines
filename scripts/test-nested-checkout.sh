@@ -159,6 +159,23 @@ nested_commit "Release $nested_next"
 nested_git tag "$RELEASE_TAG_PREFIX$nested_next"
 [ "$(cat "$nested_outer/VERSION")" = 9.9.9 ] || nested_fail "the release changed the outer VERSION"
 nested_run python3 scripts/ci_docs.py "$NESTED_REVISION" HEAD || nested_fail 'the release check failed'
+# On that release, the rehearsal starts from the one before it, also after a
+# change outside this folder. A later change here starts from that release.
+nested_rehearses_from() {
+    ! nested_run env PATH="$nested_path" ./scripts/platform local upgrade ||
+        nested_fail 'the rehearsal passed its stopping point'
+    nested_said "Rehearsing an upgrade from toolkit $1 "
+}
+nested_rehearses_from "$nested_version"
+echo later > "$nested_outer/outside.txt"
+nested_commit 'Another outside change'
+nested_rehearses_from "$nested_version"
+echo new > "$nested_root/new-file"
+nested_rehearses_from "$nested_next"
+rm "$nested_root/new-file"
+echo '-- changed again' >> "$nested_root/$nested_model"
+nested_rehearses_from "$nested_next"
+nested_git restore "$nested_root/$nested_model"
 
 # Worktree setup prepares this folder from the same folder of the primary
 # checkout, wherever it is started.

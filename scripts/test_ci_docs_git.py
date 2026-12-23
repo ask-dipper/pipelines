@@ -203,6 +203,61 @@ class GitRoutingTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("is not a release", result.stderr)
 
+    def test_a_merge_brings_in_only_a_tagged_release(self) -> None:
+        self.write_release("1.0.0")
+        base = self.commit("initial")
+        self.git("tag", f"{TAG_PREFIX}1.0.0")
+        self.git("checkout", "-b", "feature")
+        (self.root / "README.md").write_text("Text\n")
+        self.commit("A feature")
+        self.git("checkout", "main")
+        self.write_release("1.1.0")
+        self.commit("Release v1.1.0")
+        self.git("tag", f"{TAG_PREFIX}1.1.0")
+        changelog = self.root / "CHANGELOG.md"
+        text = changelog.read_text()
+        changelog.write_text(text.replace("Unreleased\n", "Unreleased\n\n- New.\n"))
+        main = self.commit("After the release")
+
+        # A branch updated from main after a release passes.
+        self.git("checkout", "feature")
+        self.git("merge", "--no-ff", "--message", "Update from main", "main")
+        for arguments in ([main], [main, "HEAD"], [base, "HEAD"]):
+            result = self.route(*arguments)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        # A merge that goes back to an older release fails.
+        self.git("checkout", "-b", "older", base)
+        (self.root / "README.md").write_text("Older\n")
+        self.commit("An older branch")
+        self.git("checkout", "main")
+        self.git("merge", "--no-ff", "--no-commit", "older")
+        self.write_release("1.0.0")
+        self.commit("Merge an older branch")
+        result = self.route(main, "HEAD")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"No tag {TAG_PREFIX}1.0.0", result.stderr)
+
+        # So does a merge of a branch that changed the files by hand.
+        self.git("checkout", "-b", "hand-made", base)
+        self.write_release("1.2.0")
+        self.commit("Hand-made")
+        self.git("checkout", "-b", "target", base)
+        self.git("merge", "--no-ff", "--message", "Merge it", "hand-made")
+        result = self.route(base, "HEAD")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"No tag {TAG_PREFIX}1.2.0", result.stderr)
+
+        # Or one that changes the sample pin while it brings in a release.
+        self.git("checkout", "-b", "pin", base)
+        self.git("merge", "--no-ff", "--no-commit", f"{TAG_PREFIX}1.1.0")
+        pin = self.root / "examples/sample-client/toolkit.env"
+        pin.write_text("TOOLKIT_VERSION=1.0.0\n")
+        self.commit("Merge main, but not its pin")
+        result = self.route(base, "HEAD")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is not a release", result.stderr)
+
     def test_deleting_a_release_file_fails(self) -> None:
         self.write_release("1.0.0")
         base = self.commit("initial")

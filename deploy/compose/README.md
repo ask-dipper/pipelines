@@ -341,12 +341,13 @@ nightly run on `main`. It also runs by itself:
 ./scripts/platform local upgrade --from REV   # from another commit
 ```
 
-It starts a stack on the previous release's images, building them from that
-release's commit if they don't exist, and loads made-up Shopify orders from a
-fixture on the stack's network into a local DuckLake. Then it restarts the
-same volumes on images built from the checkout as it is. Both the upgrade
-and storage rehearsals build the client image from the pinned toolkit first.
-Compose reuses that image during the snapshot so build logs cannot enter
+On a release's own commit, the first command starts from the release before
+it. The rehearsal starts a stack on the previous release's images, building
+them from that release's commit if they don't exist, and loads made-up
+Shopify orders from a fixture on the stack's network into a local DuckLake.
+Then it restarts the same volumes on images built from the checkout as it is.
+Both the upgrade and storage rehearsals build the client image from the
+pinned toolkit first. Compose reuses that image during the snapshot so build logs cannot enter
 the JSON used to compare the rows. The upgrade rehearsal passes when
 `raw_upgrade` finishes without help, every raw table loaded before the
 upgrade is under the source's current raw schema with the same columns and

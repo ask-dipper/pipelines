@@ -14,10 +14,15 @@ if [ "$#" -ne 0 ] && { [ "$#" -ne 2 ] || [ "$1" != --from ] || [ -z "$2" ]; }; t
     exit 2
 fi
 # Only a release changes VERSION (ADR 0082), so the tag of the version it names
-# is the last release, what clients run now.
+# is the last release, what clients run now. A checkout of that release itself
+# is rehearsed from the release before it, the changelog's second version.
 # shellcheck source=/dev/null
 . scripts/release-names.env
 upgrade_name=${2:-$RELEASE_TAG_PREFIX$(cat VERSION)}
+if [ "$#" -eq 0 ] && git diff --quiet "$upgrade_name" -- . 2>/dev/null &&
+    [ -z "$(git ls-files --others --exclude-standard)" ]; then
+    upgrade_name=$RELEASE_TAG_PREFIX$(awk '/^## [0-9]/ && ++n == 2 { print $2 }' CHANGELOG.md)
+fi
 upgrade_from=$(git rev-parse --verify --quiet "$upgrade_name^{commit}") || {
     echo "Unknown revision: $upgrade_name (a missing release tag needs git fetch)" >&2
     exit 2

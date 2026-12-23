@@ -82,6 +82,7 @@ class RoutingTests(unittest.TestCase):
             # A release was rehearsed before it was made (ADR 0082).
             (["VERSION", "examples/sample-client/toolkit.env"], False),
             (["scripts/platform.d/upgrade.sh"], True),
+            (["scripts/release-names.env"], True),
             (["deploy/compose/compose.yaml"], True),
             (["packages/ingestion/src/analytics_ingestion/kit/migrations.py"], True),
             (["packages/ingestion/tests/fixtures/raw_schema_names.json"], True),
