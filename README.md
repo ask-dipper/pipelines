@@ -1,3 +1,9 @@
+> [!IMPORTANT]
+> **Pipelines has moved** to the [`pipelines/` folder of ask-dipper/dipper](https://github.com/ask-dipper/dipper/tree/main/pipelines),
+> with its full history. 8.1.0 is the last release from this repository. Later ones are tagged
+> `pipelines-v<version>` there. To move a client, follow the upgrade steps in the
+> [changelog](https://github.com/ask-dipper/dipper/blob/main/pipelines/CHANGELOG.md).
+
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/pipelines-dark.png">
