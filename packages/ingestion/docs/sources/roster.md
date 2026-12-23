@@ -32,7 +32,8 @@ but records each delete there, with the deleted row's id as `subject_id` and
 `attribution` or `referralReward` as `subject_type`. The event's copy of the
 deleted row, which holds the ambassador's name and email, is not loaded. Any caller loads it with
 `kit.windowed.load(ROSTER, env, (start, end), tables)`; it imports no
-orchestrator and keeps no cursor. dlt pages, retries and merges.
+orchestrator and keeps no cursor. dlt pages, retries and merges, except that
+`roster.rewards` pages referral rewards itself to check their count.
 
 Roster's quirks, each seen against one account on 2026-11-16 and 17:
 

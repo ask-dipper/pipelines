@@ -33,7 +33,11 @@ For each table, decide which rows to read and which stored rows to replace.
 To remove deleted rows, declare a snapshot of all current keys and set
 `prunes` to the windowed table's name. For each missing key, `kit.prune`
 deletes the row and its nested rows if the window field predates the
-start of the load.
+start of the load. If the listing matches none of the rows it could delete,
+the load fails and nothing is pruned, since the listing may be empty or from
+another account. When one table holds several accounts or shops, set
+`prune_scope` to the primary key column that names them, such as `shop_id`,
+so each is checked on its own.
 
 Table names must be unique within the manifest. A pruning snapshot must
 declare the same primary key columns as its windowed table, even when it
