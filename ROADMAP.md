@@ -143,8 +143,8 @@ The reporting layer stays out of the toolkit under ADR 0039.
   ([0045](docs/adrs/0045-let-dbt-jobs-read-the-client-project-from-its-repository.md),
   [0052](docs/adrs/0052-keep-a-clients-dbt-project-in-transform.md)).
 - DuckLake, MotherDuck and Snowflake admit up to three work runs and one
-  warehouse check.
-  DuckDB admits one warehouse run; all three admit a separate rules check.
+  warehouse check. DuckDB admits one warehouse run. All four admit a separate
+  rules check.
   See the [instance settings](deploy/dagster/README.md).
 - `raw_look` reads a raw dataset's tables, columns and a few rows
   ([0055](docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)).

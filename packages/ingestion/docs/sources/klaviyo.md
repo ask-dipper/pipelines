@@ -38,6 +38,8 @@ type fails the load. A field Klaviyo adds is ignored until it is declared.
 | `klaviyo/api.py` | Client, settings, tables, and how a JSON:API record becomes a row |
 | `klaviyo/entities.py` | The snapshot entities and their declared columns |
 | `klaviyo/events.py` | Events, attributions and conversion profiles for a window |
+| `klaviyo/readers.py` | Parallel event readers and the profile ID listing |
+| `klaviyo/membership.py` | List and segment members |
 | `klaviyo/reports.py` | Conversion metric, campaign values and flow series reports |
 | `klaviyo/source.py` | The manifest (`KLAVIYO`) and `read`, one dlt resource per table |
 | `klaviyo/source_declaration.py`, `defs/sources.py` | The source's declaration, and the reference Dagster consumer built from it |
