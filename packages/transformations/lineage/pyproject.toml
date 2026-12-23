@@ -3,3 +3,6 @@ name = "analytics-column-lineage"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = ["dbt-colibri==0.3.7"]
+
+# Without a [tool.uv] table, uv would read the settings of a parent folder.
+[tool.uv]
