@@ -9,9 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
 
-from analytics_ingestion.kit.schema import DECIMAL_SCALE
 from analytics_ingestion.shopify.customer_model import (
     ApprovedMetafields,
     metafield_is_collected,
@@ -31,7 +29,7 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
     selected_value,
 )
-from analytics_ingestion.shopify.parse import metafield_row, tag_rows
+from analytics_ingestion.shopify.parse import metafield_row, number_value, tag_rows
 from analytics_ingestion.shopify.pipeline import Row
 
 # Shopify documents MailingAddress IDs with an optional model_name parameter.
@@ -52,18 +50,6 @@ def _default_address_id(node: JsonObject) -> str | None:
     if value is None:
         return None
     return address_gid(as_object(value, "defaultAddress").get("id"), "defaultAddress")
-
-
-def _coordinate(data: JsonObject, field: str) -> Decimal | None:
-    value = selected_value(data, field)
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ContractError(f"Expected number or null: {field}")
-    try:
-        return round(Decimal(str(value)), DECIMAL_SCALE)
-    except InvalidOperation:
-        raise ContractError(f"Invalid coordinate: {field}") from None
 
 
 def _consent(prefix: str, node: JsonObject | None) -> Row:
@@ -111,8 +97,8 @@ def parse_address(
         "country_name": optional_str(node, "country"),
         "country_code": optional_str(node, "countryCodeV2"),
         "time_zone": optional_str(node, "timeZone"),
-        "latitude": _coordinate(node, "latitude"),
-        "longitude": _coordinate(node, "longitude"),
+        "latitude": number_value(node, "latitude"),
+        "longitude": number_value(node, "longitude"),
         "are_coordinates_validated": validated,
         "address_validation_status": optional_str(node, "validationResultSummary"),
     }

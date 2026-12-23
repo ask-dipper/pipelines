@@ -22,7 +22,6 @@ from analytics_ingestion.shopify.errors import (
     BudgetExhausted,
     QueryRejected,
     RetryableSourceError,
-    ShopifyServerError,
     SourceError,
 )
 from analytics_ingestion.shopify.jsonvalue import (
@@ -429,7 +428,7 @@ class ShopifyClient:
         # A GraphQL read can report the equivalent of HTTP 500 inside a 200.
         # Discard partial data and retry this same page within the original budget.
         if codes == {"INTERNAL_SERVER_ERROR"}:
-            raise ShopifyServerError("Shopify reported an internal server error")
+            raise RetryableSourceError("Shopify reported an internal server error")
         if "ACCESS_DENIED" in codes:
             raise AccessDenied("Shopify denied access to a selected field")
         if codes & INVALID_FIELD_CODES:

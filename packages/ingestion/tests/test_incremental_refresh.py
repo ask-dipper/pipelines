@@ -43,7 +43,6 @@ def env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 CHANGES = Table("changes", ("day",), "at", "Fake changes.")
 PRUNING = Table("ids", ("day",), None, "Every fake key.", prunes="changes")
-IDS = dg.AssetKey(["raw", NAME, "ids"])
 CHANGED = dg.AssetKey(["raw", NAME, "changes"])
 
 

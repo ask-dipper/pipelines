@@ -134,6 +134,18 @@ def read_settings(
     return payload.settings
 
 
+def _secret(variable: str, path: Path) -> str:
+    """The secret in the file ``variable`` names, read when a load starts;
+    errors never include it."""
+    try:
+        secret = path.read_text().strip()
+    except OSError:
+        raise ValueError(f"{variable}: {path} must be readable") from None
+    if not secret:
+        raise ValueError(f"{variable}: {path} is empty")
+    return secret
+
+
 @dataclass(frozen=True)
 class Snowflake:
     """A Snowflake database, reached with key-pair authentication."""
@@ -174,18 +186,7 @@ class DuckLake:
     data_path: Path | Bucket
 
     def password(self) -> str:
-        """The password, read when a load starts; errors never include it."""
-        try:
-            password = self.password_path.read_text().strip()
-        except OSError:
-            raise ValueError(
-                f"{CATALOG_PASSWORD_VARIABLE}: {self.password_path} must be readable"
-            ) from None
-        if not password:
-            raise ValueError(
-                f"{CATALOG_PASSWORD_VARIABLE}: {self.password_path} is empty"
-            )
-        return password
+        return _secret(CATALOG_PASSWORD_VARIABLE, self.password_path)
 
     def credentials(self) -> DuckLakeCredentials:
         """Credentials for dlt. The password goes to libpq through
@@ -220,25 +221,15 @@ class MotherDuck:
     database: str
     token_path: Path
 
-    def token(self) -> str:
-        """The token, read when a load starts; errors never include it."""
-        try:
-            token = self.token_path.read_text().strip()
-        except OSError:
-            raise ValueError(
-                f"{MOTHERDUCK_TOKEN_VARIABLE}: {self.token_path} must be readable"
-            ) from None
-        if not token:
-            raise ValueError(f"{MOTHERDUCK_TOKEN_VARIABLE}: {self.token_path} is empty")
-        return token
-
     def credentials(self) -> MotherDuckCredentials:
         """Credentials for dlt. The token goes to DuckDB through
         ``MOTHERDUCK_TOKEN``, never into the connection string: DuckDB
         repeats that string in connection errors, which runs log. It is set
         for the whole process; a run process writes to one target, so it
         holds one token."""
-        os.environ[MOTHERDUCK_TOKEN] = self.token()
+        os.environ[MOTHERDUCK_TOKEN] = _secret(
+            MOTHERDUCK_TOKEN_VARIABLE, self.token_path
+        )
         return MotherDuckCredentials(f"md:{self.database}")
 
 
