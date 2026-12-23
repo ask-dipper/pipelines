@@ -8,6 +8,7 @@ import pytest
 from analytics_client_config import Audit, Audits, Refresh
 from analytics_client_config.run_tags import (
     DAILY_AUDIT_ROLE,
+    READ_FROM,
     REFRESH_ROLE,
     SCHEDULE_ROLE,
     TIME_SETTING,
@@ -20,7 +21,6 @@ from analytics_ingestion.kit.dagster import (
     REFRESH_HOUR,
     REFRESH_PRIORITY,
 )
-from analytics_ingestion.kit.incremental import READ_FROM
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from tests.dagster_runs import tick as evaluate_schedule
 from tests.source_environment import write_settings

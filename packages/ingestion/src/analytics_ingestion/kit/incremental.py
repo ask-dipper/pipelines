@@ -11,8 +11,6 @@ from datetime import UTC, datetime, timedelta
 
 import dagster as dg
 
-# A run tag: windowed tables read their partitions from this instant on.
-READ_FROM = "analytics/read_from"
 # How far before the last read's end an incremental refresh reads again, for
 # changes the source indexed late.
 OVERLAP = timedelta(minutes=5)

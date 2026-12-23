@@ -20,7 +20,8 @@ depends on it, so a runtime change here runs every CI lane. Start with
 - `tests/fixtures/contract.json` records every setting users may rely on. After changing a
   setting, update it and run `python3 scripts/contract.py --write` from the repository root;
   removing or changing a setting is a breaking change that needs a CHANGELOG entry.
-- Spell a run or job tag once, in `run_tags.py`; Dipper reads these tags.
+- Spell a run or job tag once, in `run_tags.py`; Dipper reads these tags
+  (checked: `scripts/run_tag_spellings.py`).
 
 ## Commands
 

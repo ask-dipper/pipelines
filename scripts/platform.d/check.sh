@@ -15,6 +15,8 @@ python3 scripts/adr_index.py || exit $?
 python3 scripts/dagster_instances.py || exit $?
 # No tracked file names a client; fixtures use made-up values.
 python3 scripts/client_identifiers.py || exit $?
+# Code imports each run tag from run_tags.py instead of spelling it again.
+python3 scripts/run_tag_spellings.py || exit $?
 # Every lint or type suppression names its rule and gives a reason.
 python3 scripts/check_suppressions.py || exit $?
 # Each agent guide stays within 80 lines, with a CLAUDE.md link beside it.
